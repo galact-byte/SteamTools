@@ -30,6 +30,3 @@ third_party/
 .cursor/
 webview_cdp_*.go
 
-# Trellis 本地开发工作流（不纳入产品仓库）
-.trellis/
-.gitattributes
