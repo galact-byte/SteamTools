@@ -8,6 +8,8 @@ export function CancelCompare(arg1:string):Promise<void>;
 
 export function CancelOwnedEnrich(arg1:string):Promise<void>;
 
+export function ClearLocalCaches(arg1:models.ClearCacheKinds):Promise<models.CacheKindStats>;
+
 export function CompareAchievements(arg1:string,arg2:number):Promise<models.AchievementCompareResult>;
 
 export function CompareFriends(arg1:string):Promise<models.FriendsCompareResult>;
@@ -17,8 +19,6 @@ export function CompareGameLibraries(arg1:string,arg2:boolean):Promise<models.Li
 export function ComparePlaytimeStats(arg1:string,arg2:boolean):Promise<models.PlaytimeStatsResult>;
 
 export function CompareWishlists(arg1:string):Promise<models.WishlistCompareResult>;
-
-export function ClearLocalCaches(arg1:models.ClearCacheKinds):Promise<models.CacheKindStats>;
 
 export function DeleteAccount(arg1:string):Promise<void>;
 
@@ -86,6 +86,8 @@ export function GetBadges():Promise<models.BadgesResult>;
 
 export function GetCacheStats():Promise<models.CacheKindStats>;
 
+export function GetEggSettings():Promise<models.EggSettings>;
+
 export function GetExchangeRates():Promise<models.ExchangeRatesDTO>;
 
 export function GetFriendList():Promise<models.FriendsResult>;
@@ -109,6 +111,10 @@ export function GetRecentlyPlayedGames():Promise<models.RecentGamesResult>;
 export function GetSteamCharts():Promise<models.SteamChartsResult>;
 
 export function GetSteamNews():Promise<models.NewsResult>;
+
+export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;
+
+export function GetStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
 
 export function GetUserStatsForGame(arg1:number):Promise<models.GameStatsResult>;
 
@@ -136,6 +142,8 @@ export function PeekSteamCharts():Promise<models.SteamChartsResult>;
 
 export function PeekSteamNews():Promise<models.NewsResult>;
 
+export function PeekStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
+
 export function RefreshAccountCache(arg1:string):Promise<models.AccountDTO>;
 
 export function RefreshExchangeRates():Promise<models.ExchangeRatesDTO>;
@@ -148,11 +156,17 @@ export function ResolveVanityURL(arg1:string,arg2:string):Promise<models.Resolve
 
 export function SaveAccountsBackupFile():Promise<string>;
 
+export function SaveEggSettings(arg1:boolean):Promise<void>;
+
 export function SaveManualRates(arg1:Record<string, number>):Promise<models.ExchangeRatesDTO>;
 
 export function SaveNetworkSettings(arg1:models.NetworkSettingsDTO):Promise<models.NetworkSettingsDTO>;
 
 export function SavePlainTextFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function SearchStoreBrowse(arg1:string,arg2:string,arg3:string,arg4:number,arg5:number):Promise<models.StoreBrowseSearchResult>;
+
+export function SeedOwnedQueryCache(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetActiveAccount(arg1:string):Promise<void>;
 

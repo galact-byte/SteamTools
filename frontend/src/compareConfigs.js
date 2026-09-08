@@ -15,7 +15,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对游戏库',
-    emptyDescription: '勾选至少 2 个已保存账号，查看共同游戏与各账号独有。也可折叠添加手动 SteamID。',
+    emptyDescription: '勾选至少 2 个账号后开始。先看重合度、独有与时长差，再下钻列表。也可折叠添加手动 SteamID。',
     hint: PUBLIC_HINT,
   },
   wishlist: {
@@ -27,7 +27,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '价格/折扣来自商店接口，Steam 更新可能随时失效。',
     isReverseApi: true,
     emptyTitle: '尚未比对愿望单',
-    emptyDescription: '选择至少 2 个公开愿望单的账号，查看共同愿望、独有项与折扣标记。',
+    emptyDescription: '选择至少 2 个公开愿望单账号。先看共同打折与优惠合计，独有列表可复制 AppID。',
     hint: PUBLIC_HINT,
   },
   achievement: {
@@ -39,7 +39,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对成就',
-    emptyDescription: '先填 AppID 或从已缓存游戏库下拉选择，再勾选至少 2 个账号。',
+    emptyDescription: '先选游戏再勾选至少 2 个账号。先看完成率差距，再下钻共同解锁、仅该号解锁与都未解锁。',
     hint: PUBLIC_HINT,
   },
   friends: {
@@ -51,7 +51,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '好友列表须公开；私密账号会跳过并提示，不中断批量流程。',
     isReverseApi: false,
     emptyTitle: '尚未比对好友',
-    emptyDescription: '选择至少 2 个好友列表公开的账号，查看共同好友与各账号独有好友。',
+    emptyDescription: '选择至少 2 个好友列表公开的账号。先看重合度，再点昵称打开 Steam 主页。',
     hint: PUBLIC_HINT,
   },
   playtime: {
@@ -63,7 +63,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未统计时长',
-    emptyDescription: '选择至少 2 个公开游戏库账号，汇总总时长、TOP 排行与跨账号对比。',
+    emptyDescription: '选择至少 2 个公开游戏库账号，看合计时长与跨账号差。单账号图表请用「游戏统计」。',
     hint: PUBLIC_HINT,
   },
   inspect: {
@@ -75,7 +75,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未检查账号',
-    emptyDescription: '勾选已保存账号，或折叠添加手动 SteamID，批量查看昵称、等级、游戏数、封禁与注册时间。',
+    emptyDescription: '勾选账号后批量查看昵称、等级、游戏数、封禁。1 小时内同组账号可直接出上次结果。',
     hint: PUBLIC_HINT,
   },
 }

@@ -1,0 +1,252 @@
+package steam
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"SteamTools/internal/models"
+	"SteamTools/internal/settings"
+)
+
+const (
+	browseFeaturedURL = "https://store.steampowered.com/api/featuredcategories"
+	browseSearchURL   = "https://store.steampowered.com/search/results/"
+	browseDetailsURL  = "https://store.steampowered.com/api/appdetails"
+	browseKindGap     = 1200 * time.Millisecond
+	browsePageSize    = 25
+)
+
+var (
+	browsePaceMu   sync.Mutex
+	browsePaceLast = map[string]time.Time{}
+	browseCapRe    = regexp.MustCompile(`(?i)<img[^>]+src="([^"]+)"`)
+	browsePctRe    = regexp.MustCompile(`discount_pct[^>]*>\s*(-?\d+)\s*%`)
+	browseFinalRe  = regexp.MustCompile(`discount_final_price[^>]*>([^<]+)`)
+	browseOrigRe   = regexp.MustCompile(`discount_original_price[^>]*>([^<]+)`)
+	browseTitleRe  = regexp.MustCompile(`(?s)class="title">([^<]+)</span>`)
+	browseAppRe    = regexp.MustCompile(`data-ds-appid="(\d+)"`)
+)
+
+func waitBrowseKind(kind string) {
+	browsePaceMu.Lock()
+	wait := browseKindGap - time.Since(browsePaceLast[kind])
+	browsePaceMu.Unlock()
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+	browsePaceMu.Lock()
+	browsePaceLast[kind] = time.Now()
+	browsePaceMu.Unlock()
+}
+
+func browseCC(cc string) string {
+	return settings.StoreCC(cc)
+}
+
+func browseLang(lang string) string {
+	if strings.EqualFold(strings.TrimSpace(lang), "english") {
+		return "english"
+	}
+	return "schinese"
+}
+
+func browseNow() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+func featuredCacheKey(cc, lang string) string {
+	return browseCC(cc) + "|" + browseLang(lang)
+}
+
+func searchCacheKey(term, cc, lang string, start, tagID int) string {
+	return strings.Join([]string{
+		browseCC(cc), browseLang(lang), strings.TrimSpace(term),
+		strconv.Itoa(tagID), strconv.Itoa(start),
+	}, "|")
+}
+
+func detailCacheKey(appID int, cc, lang string) string {
+	return strconv.Itoa(appID) + "|" + browseCC(cc) + "|" + browseLang(lang)
+}
+
+func stampFeatured(r models.StoreBrowseFeaturedResult, at time.Time, fromCache bool) models.StoreBrowseFeaturedResult {
+	r.FromCache = fromCache
+	r.CacheExpired = time.Since(at) > browseCacheTTL
+	r.CachedAt = at.UTC().Format(time.RFC3339)
+	return r
+}
+
+func stampSearch(r models.StoreBrowseSearchResult, at time.Time, fromCache bool) models.StoreBrowseSearchResult {
+	r.FromCache = fromCache
+	r.CacheExpired = time.Since(at) > browseCacheTTL
+	r.CachedAt = at.UTC().Format(time.RFC3339)
+	return r
+}
+
+func (c *Client) PeekStoreBrowseFeatured(cc, lang string) models.StoreBrowseFeaturedResult {
+	cached, at, ok := loadFeaturedCache(featuredCacheKey(cc, lang))
+	if !ok {
+		return models.StoreBrowseFeaturedResult{}
+	}
+	return stampFeatured(cached, at, true)
+}
+
+func (c *Client) GetStoreBrowseFeatured(cc, lang string) (models.StoreBrowseFeaturedResult, error) {
+	key := featuredCacheKey(cc, lang)
+	cached, at, has := loadFeaturedCache(key)
+	if has && time.Since(at) <= browseCacheTTL {
+		return stampFeatured(cached, at, true), nil
+	}
+	result, err := c.fetchBrowseFeatured(cc, lang)
+	if err != nil {
+		if has {
+			out := stampFeatured(cached, at, true)
+			out.Warning = "网络不可用，已显示过期缓存"
+			return out, nil
+		}
+		return models.StoreBrowseFeaturedResult{}, ErrBrowseUnavailable
+	}
+	saveFeaturedCache(key, result)
+	return result, nil
+}
+
+func (c *Client) fetchBrowseFeatured(cc, lang string) (models.StoreBrowseFeaturedResult, error) {
+	waitBrowseKind("featured")
+	params := url.Values{}
+	params.Set("cc", browseCC(cc))
+	params.Set("l", browseLang(lang))
+	body, status, err := c.getJSONWithUA(browseFeaturedURL, params, storeBrowserUA, true)
+	if err != nil && status == 0 {
+		return models.StoreBrowseFeaturedResult{}, err
+	}
+	if err := checkHTTPStatus(status); err != nil {
+		return models.StoreBrowseFeaturedResult{}, err
+	}
+	var parsed map[string]json.RawMessage
+	if json.Unmarshal(body, &parsed) != nil {
+		return models.StoreBrowseFeaturedResult{}, fmt.Errorf("parse")
+	}
+	out := models.StoreBrowseFeaturedResult{
+		Specials:    parseBrowseCategory(parsed["specials"]),
+		TopSellers:  parseBrowseCategory(parsed["top_sellers"]),
+		NewReleases: parseBrowseCategory(parsed["new_releases"]),
+		ComingSoon:  parseBrowseCategory(parsed["coming_soon"]),
+		CachedAt:    browseNow(),
+	}
+	n := len(out.Specials) + len(out.TopSellers) + len(out.NewReleases) + len(out.ComingSoon)
+	if n == 0 {
+		return models.StoreBrowseFeaturedResult{}, fmt.Errorf("empty")
+	}
+	return out, nil
+}
+
+func (c *Client) SearchStoreBrowse(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+	if start < 0 {
+		start = 0
+	}
+	key := searchCacheKey(term, cc, lang, start, tagID)
+	cached, at, has := loadSearchCache(key)
+	if has && time.Since(at) <= browseCacheTTL {
+		return stampSearch(cached, at, true), nil
+	}
+	result, err := c.fetchBrowseSearch(term, cc, lang, start, tagID)
+	if err != nil {
+		if has {
+			out := stampSearch(cached, at, true)
+			out.Warning = "网络不可用，已显示过期缓存"
+			return out, nil
+		}
+		return models.StoreBrowseSearchResult{}, ErrBrowseUnavailable
+	}
+	saveSearchCache(key, result)
+	return result, nil
+}
+
+func (c *Client) fetchBrowseSearch(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+	waitBrowseKind("search")
+	params := url.Values{}
+	params.Set("term", strings.TrimSpace(term))
+	params.Set("cc", browseCC(cc))
+	params.Set("l", browseLang(lang))
+	params.Set("json", "1")
+	params.Set("infinite", "1")
+	params.Set("start", strconv.Itoa(start))
+	params.Set("count", strconv.Itoa(browsePageSize))
+	params.Set("category1", "998")
+	params.Set("ndl", "1")
+	if tagID > 0 {
+		params.Set("tags", strconv.Itoa(tagID))
+	}
+	body, status, err := c.getJSONWithUA(browseSearchURL, params, storeBrowserUA, true)
+	if err != nil && status == 0 {
+		return models.StoreBrowseSearchResult{}, err
+	}
+	if err := checkHTTPStatus(status); err != nil {
+		return models.StoreBrowseSearchResult{}, err
+	}
+	var parsed struct {
+		Success     int    `json:"success"`
+		ResultsHTML string `json:"results_html"`
+		TotalCount  int    `json:"total_count"`
+		Start       int    `json:"start"`
+	}
+	if json.Unmarshal(body, &parsed) != nil {
+		return models.StoreBrowseSearchResult{}, fmt.Errorf("parse")
+	}
+	items := parseBrowseSearchHTML(parsed.ResultsHTML)
+	if len(items) == 0 && parsed.TotalCount == 0 {
+		return models.StoreBrowseSearchResult{Items: []models.StoreBrowseItem{}, CachedAt: browseNow()}, nil
+	}
+	return models.StoreBrowseSearchResult{
+		Items: items, Total: parsed.TotalCount, Start: start, CachedAt: browseNow(),
+	}, nil
+}
+
+func (c *Client) GetStoreBrowseDetails(appID int, cc, lang string) (models.StoreBrowseDetailResult, error) {
+	if appID <= 0 {
+		return models.StoreBrowseDetailResult{}, ErrInvalidAppID
+	}
+	key := detailCacheKey(appID, cc, lang)
+	cached, at, has := loadDetailCache(key)
+	if has && time.Since(at) <= browseCacheTTL {
+		cached.FromCache = true
+		return cached, nil
+	}
+	result, err := c.fetchBrowseDetails(appID, cc, lang)
+	if err != nil {
+		if has {
+			cached.FromCache = true
+			cached.Warning = "网络不可用，已显示过期缓存"
+			return cached, nil
+		}
+		return models.StoreBrowseDetailResult{}, ErrBrowseUnavailable
+	}
+	saveDetailCache(key, result)
+	return result, nil
+}
+
+func (c *Client) fetchBrowseDetails(appID int, cc, lang string) (models.StoreBrowseDetailResult, error) {
+	waitBrowseKind("details")
+	params := url.Values{}
+	params.Set("appids", strconv.Itoa(appID))
+	params.Set("cc", browseCC(cc))
+	params.Set("l", browseLang(lang))
+	body, status, err := c.getJSONWithUA(browseDetailsURL, params, storeBrowserUA, true)
+	if err != nil && status == 0 {
+		return models.StoreBrowseDetailResult{}, err
+	}
+	if err := checkHTTPStatus(status); err != nil {
+		return models.StoreBrowseDetailResult{}, err
+	}
+	item, ok := parseBrowseDetailBody(body, appID)
+	if !ok {
+		return models.StoreBrowseDetailResult{}, fmt.Errorf("parse")
+	}
+	return item, nil
+}

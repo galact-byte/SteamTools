@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { useEscapeTick } from '../composables/useAppConfirm.js'
 import { accountSelectMeta } from '../utils/accountCaption.js'
 import { regionShort } from '../utils/regions.js'
+import { colorOf } from '../utils/compareColors.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -105,6 +106,7 @@ function labelOf(id) {
         :key="a.id"
         class="acc-card"
         :class="{ on: selected.includes(a.id) }"
+        :style="{ '--acc-color': colorOf(a.steamId) }"
         @click="toggle(a.id)"
       >
         <input type="checkbox" :checked="selected.includes(a.id)" @click.stop @change="toggle(a.id)" />
@@ -183,6 +185,7 @@ function labelOf(id) {
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--border);
+  border-left: 3px solid var(--acc-color, var(--accent));
   border-radius: 10px;
   background: var(--surface);
   cursor: pointer;

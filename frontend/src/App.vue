@@ -43,6 +43,7 @@ import RecentGamesView from './components/RecentGamesView.vue'
 import GameStatsView from './components/GameStatsView.vue'
 import NewsView from './components/NewsView.vue'
 import PlayersOnlineView from './components/PlayersOnlineView.vue'
+import StoreBrowseView from './components/StoreBrowseView.vue'
 import LibraryCompareView from './components/LibraryCompareView.vue'
 import WishlistCompareView from './components/WishlistCompareView.vue'
 import PlaytimeStatsView from './components/PlaytimeStatsView.vue'
@@ -53,7 +54,9 @@ import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
+import EggMenu from './components/EggMenu.vue'
 import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
+import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
@@ -112,13 +115,19 @@ const navGroups = [
 
 const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
 const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
+const labNav = { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' }
+const visibleNavGroups = computed(() => {
+  if (!egg.pin) return navGroups
+  return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, labNav] })
+})
 const allNavItems = computed(() => {
   const items = [accountsNav, logsNav]
-  navGroups.forEach(g => items.push(...g.items))
+  visibleNavGroups.value.forEach(g => items.push(...g.items))
+  if (page.value === 'storebrowse' && !items.some(i => i.id === 'storebrowse')) items.push(labNav)
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players']
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse']
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned' }
 const multiAccountPages = ['compare', 'wishcompare', 'playtime', 'achcompare', 'inspect', 'friendcompare']
@@ -173,17 +182,18 @@ const statusText = computed(() => {
 })
 
 function groupContainsPage(group) {
-  return group.items.some(i => i.id === page.value)
+  return !!group?.items?.some(i => i.id === page.value)
 }
 function isGroupCollapsed(groupId) {
-  if (groupContainsPage(navGroups.find(g => g.id === groupId))) return false
+  if (groupContainsPage(visibleNavGroups.value.find(g => g.id === groupId))) return false
   return collapsedGroups.value[groupId] !== false
 }
 function toggleGroup(groupId) {
   collapsedGroups.value = { ...collapsedGroups.value, [groupId]: !isGroupCollapsed(groupId) }
 }
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', theme.value === 'dark' ? 'dark' : 'light')
+  const mode = egg.retro ? 'steam' : (theme.value === 'dark' ? 'dark' : 'light')
+  document.documentElement.setAttribute('data-theme', mode)
   localStorage.setItem('steamtools-theme', theme.value)
 }
 function toggleTheme() {
@@ -192,18 +202,22 @@ function toggleTheme() {
 }
 
 watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
+watch(() => egg.pin, (on) => {
+  if (!on && page.value === 'storebrowse') page.value = 'players'
+})
 
 watch(page, (p, prev) => {
   if (removedPages[p]) {
     page.value = removedPages[p]
     return
   }
-  navGroups.forEach(g => {
+  visibleNavGroups.value.forEach(g => {
     if (g.items.some(i => i.id === p)) collapsedGroups.value = { ...collapsedGroups.value, [g.id]: false }
   })
   if (prev && prev !== p) {
     setLoading(prev, false)
     batchProgress.value = null
+    bumpPage(p)
   }
   hydrateFromCache(p)
   if (p === 'gamestats') hydrateFromCache('owned')
@@ -434,6 +448,7 @@ async function runQuery(id, fn, cacheExtra, background) {
     if (!queryStillActive(id, seq)) return
     applyQuerySuccess(id, data, cacheExtra)
     logApp('info', id, action, '成功')
+    bumpQuery()
   } catch (e) {
     if (!queryStillActive(id, seq)) return
     logApiError(id, QUERY_API[id] || id, e)
@@ -600,6 +615,7 @@ async function handleSteamNewsQuery(silent) {
     setResult('news', data)
     setError('news', '')
     logApp('info', 'news', silent ? '静默刷新Steam官方新闻' : '刷新Steam官方新闻', '已更新')
+    bumpQuery()
     if (!silent && data?.warning) showToast(data.warning)
   } catch (e) {
     if (!queryStillActive('news', seq)) return
@@ -638,6 +654,7 @@ async function handleChartsQuery(silent) {
     setResult('players', data)
     setError('players', '')
     logApp('info', 'players', silent ? '静默刷新Steam榜单数据' : '刷新Steam榜单数据', '已更新')
+    bumpQuery()
     if (!silent && data?.warning) showToast(data.warning)
   } catch (e) {
     if (!queryStillActive('players', seq)) return
@@ -796,6 +813,8 @@ async function pollWishlistAccount(settings, accId, lastPrices) {
 
 onMounted(async () => {
   applyTheme()
+  startEggClock()
+  await hydrateEggSettings()
   bindTaskToast(showToast)
   ensureTaskSystem()
   navGroups.forEach(g => { collapsedGroups.value[g.id] = true })
@@ -817,6 +836,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  stopEggClock()
   if (typeof offBatchProgress === 'function') offBatchProgress()
   window.removeEventListener('keydown', onKeydown, true)
   if (monitorTimer) clearInterval(monitorTimer)
@@ -854,7 +874,7 @@ onUnmounted(() => {
           <span>{{ logsNav.label }}</span>
         </button>
 
-        <div v-for="group in navGroups" :key="group.id" class="nav-group">
+        <div v-for="group in visibleNavGroups" :key="group.id" class="nav-group">
           <button type="button" class="nav-group-head" @click="toggleGroup(group.id)">
             <span class="group-chevron" :class="{ open: !isGroupCollapsed(group.id) }">›</span>
             <span>{{ group.label }}</span>
@@ -864,7 +884,7 @@ onUnmounted(() => {
               v-for="item in group.items"
               :key="item.id"
               class="nav-item nested"
-              :class="{ active: page === item.id }"
+              :class="{ active: page === item.id, lab: item.id === 'storebrowse' }"
               @click="page = item.id"
             >
               <span class="nav-icon">{{ item.icon }}</span>
@@ -875,7 +895,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-credit">
-        <span>作者 SingSing</span>
+        <span class="credit-name" @click="onCreditClick">作者 SingSing</span>
       </div>
     </aside>
 
@@ -1005,6 +1025,7 @@ onUnmounted(() => {
             :accounts="accounts"
             :prefill-ids="comparePrefill"
             @toast="showToast"
+            @navigate="page = $event"
           />
           <AchievementCompareView
             v-else-if="page === 'achcompare'"
@@ -1107,6 +1128,13 @@ onUnmounted(() => {
             @open-game="openGameInfo"
             @toast="showToast"
           />
+          <StoreBrowseView
+            v-else-if="page === 'storebrowse'"
+            :accounts="accounts"
+            :active-id="activeAccountId"
+            :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
+            @toast="showToast"
+          />
         </section>
       </main>
 
@@ -1119,6 +1147,8 @@ onUnmounted(() => {
     <div v-if="toasts.length" class="toast-stack">
       <div v-for="t in toasts" :key="t.id" class="toast">{{ t.msg }}</div>
     </div>
+
+    <EggMenu :accounts="accounts" :active-id="activeAccountId" @toast="showToast" @navigate="page = $event" />
 
     <ConfirmDialog
       :open="confirmState.open"
@@ -1284,6 +1314,7 @@ onUnmounted(() => {
   color: rgba(199, 213, 224, 0.38);
   flex-shrink: 0;
 }
+.credit-name { cursor: inherit; }
 
 .main {
   display: flex;

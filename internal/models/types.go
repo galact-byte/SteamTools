@@ -593,3 +593,55 @@ type CacheKindStats struct {
 	FailClass int `json:"failClass"`
 	Query     int `json:"query"`
 }
+
+type EggSettings struct {
+	ShowLabNav bool `json:"showLabNav"`
+	Found      bool `json:"found"`
+}
+
+type StoreBrowseItem struct {
+	AppID           int    `json:"appId"`
+	Name            string `json:"name"`
+	Capsule         string `json:"capsule"`
+	Price           string `json:"price"`
+	PriceCents      int    `json:"priceCents"`
+	InitialPrice    string `json:"initialPrice"`
+	InitialCents    int    `json:"initialCents"`
+	DiscountPercent int    `json:"discountPercent"`
+	Currency        string `json:"currency"`
+	IsFree          bool   `json:"isFree"`
+}
+
+type StoreBrowseFeaturedResult struct {
+	Specials     []StoreBrowseItem `json:"specials"`
+	TopSellers   []StoreBrowseItem `json:"topSellers"`
+	NewReleases  []StoreBrowseItem `json:"newReleases"`
+	ComingSoon   []StoreBrowseItem `json:"comingSoon"`
+	CachedAt     string            `json:"cachedAt"`
+	FromCache    bool              `json:"fromCache"`
+	CacheExpired bool              `json:"cacheExpired"`
+	Warning      string            `json:"warning"`
+}
+
+type StoreBrowseSearchResult struct {
+	Items        []StoreBrowseItem `json:"items"`
+	Total        int               `json:"total"`
+	Start        int               `json:"start"`
+	CachedAt     string            `json:"cachedAt"`
+	FromCache    bool              `json:"fromCache"`
+	CacheExpired bool              `json:"cacheExpired"`
+	Warning      string            `json:"warning"`
+}
+
+type StoreBrowseDetailResult struct {
+	AppID       int      `json:"appId"`
+	Name        string   `json:"name"`
+	HeaderImage string   `json:"headerImage"`
+	Summary     string   `json:"summary"`
+	Screenshots []string `json:"screenshots"`
+	Dlc         []int    `json:"dlc"`
+	Price       string   `json:"price"`
+	StoreURL    string   `json:"storeUrl"`
+	Warning     string   `json:"warning"`
+	FromCache   bool     `json:"fromCache"`
+}

@@ -17,4 +17,5 @@ var (
 	ErrChartsUnavailable   = errors.New("榜单获取失败，请检查代理或稍后重试")
 	ErrNewsUnavailable     = errors.New("新闻获取失败，请检查代理或稍后重试")
 	ErrBansUnavailable     = errors.New("VAC信息查询失败，请检查网络或稍后重试")
+	ErrBrowseUnavailable   = errors.New("商店浏览失败，请检查代理或稍后重试")
 )

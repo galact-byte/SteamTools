@@ -1,6 +1,7 @@
 <script setup>
 import { ref, toRef, computed } from 'vue'
 import { useDataTable } from '../composables/useDataTable.js'
+import { egg } from '../utils/egg.js'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
@@ -12,14 +13,26 @@ const props = defineProps({
   emptyTitle: { type: String, default: '无匹配数据' },
   initialSortKey: { type: String, default: '' },
   initialSortDir: { type: String, default: 'asc' },
+  summaryItems: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
-const columnsRef = toRef(props, 'columns')
+const displayColumns = computed(() => {
+  const cols = [...(props.columns || [])]
+  if (!egg.forceAppId || cols.some(c => c.key === 'appId')) return cols
+  const has = (props.rows || []).some(r => r && r.appId != null && r.appId !== '')
+  if (!has) return cols
+  const idx = cols.findIndex(c => c.key === 'name' || c.key === 'gameName')
+  const col = { key: 'appId', label: 'AppID', width: '100px' }
+  if (idx >= 0) cols.splice(idx, 0, col)
+  else cols.unshift(col)
+  return cols
+})
+const columnsRef = displayColumns
 const rowsRef = toRef(props, 'rows')
 const { search, sortKey, sortDir, filteredRows, toggleSort, exportCSV, exportJSON } =
   useDataTable(rowsRef, columnsRef, { sortKey: props.initialSortKey, sortDir: props.initialSortDir })
-const exportFields = computed(() => (props.columns || []).filter(c => c.key !== '_actions').map(c => ({
+const exportFields = computed(() => (displayColumns.value || []).filter(c => c.key !== '_actions').map(c => ({
   key: c.key,
   label: c.label,
   accessor: c.accessor,
@@ -50,7 +63,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
         <thead>
           <tr>
             <th
-              v-for="col in columns"
+              v-for="col in displayColumns"
               :key="col.key"
               :style="col.width ? { width: col.width } : {}"
               :class="{ sortable: col.sortable !== false, active: sortKey === col.key }"
@@ -63,7 +76,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
         </thead>
         <tbody>
           <tr v-for="(row, ri) in filteredRows" :key="ri">
-            <td v-for="col in columns" :key="col.key">
+              <td v-for="col in displayColumns" :key="col.key">
               <slot :name="'cell-' + col.key" :row="row" :value="col.accessor ? col.accessor(row) : row[col.key]">
                 {{ col.accessor ? col.accessor(row) : row[col.key] }}
               </slot>
@@ -77,6 +90,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
       :file-name="exportName"
       :fields="exportFields"
       :rows="filteredRows"
+      :summary-items="summaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />

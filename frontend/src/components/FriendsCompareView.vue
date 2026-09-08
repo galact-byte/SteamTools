@@ -7,6 +7,8 @@ import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
 import { openSteamProfile } from '../utils/compareFormat.js'
+import { colorOf } from '../utils/compareColors.js'
+import { overlapPct, friendsHeadline } from '../utils/compareInsights.js'
 import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -30,6 +32,8 @@ const common = computed(() => result.value?.common || [])
 const union = computed(() => result.value?.union || [])
 const exclusive = computed(() => result.value?.exclusive || [])
 const failures = computed(() => failuresFromResult(result.value))
+const okAccounts = computed(() => (result.value?.accounts || []).filter(a => a.status === 'ok'))
+const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
 
 const exportFields = computed(() => {
   const fields = [
@@ -75,21 +79,34 @@ const filteredRows = computed(() => {
   )
 })
 
+const accountTexts = computed(() => okAccounts.value.map(a =>
+  `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${a.gameCount || 0} 好友`
+))
+const headline = computed(() => friendsHeadline(union.value.length, common.value.length, accountTexts.value))
 const summaryItems = computed(() => [
   { label: '好友总数', value: union.value.length },
   { label: '共同好友', value: common.value.length },
-  {
-    label: '各账号好友数',
-    value: (result.value?.accounts || [])
-      .filter(a => a.status === 'ok')
-      .map(a => `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${a.gameCount || 0}`)
-      .join(' · ') || '—',
-  },
+  { label: '重合度', value: overlapPct(common.value.length, union.value.length) },
+  { label: '各账号好友数', value: accountTexts.value.join(' · ') || '—' },
 ])
+const venn = computed(() => {
+  if (!pair.value) return null
+  const [a, b] = pair.value
+  return {
+    aLabel: formatAccountCaption(a, props.accounts),
+    bLabel: formatAccountCaption(b, props.accounts),
+    aOnly: exclusive.value.find(x => x.steamId === a)?.friends?.length || 0,
+    bOnly: exclusive.value.find(x => x.steamId === b)?.friends?.length || 0,
+    both: common.value.length,
+    aColor: colorOf(a),
+    bColor: colorOf(b),
+  }
+})
 
 async function onSubmit(payload) {
-  await replaceCompare('friends', payload)
+  const mode = await replaceCompare('friends', payload)
   tab.value = 'common'
+  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
 }
 
 async function exportJSON() {
@@ -116,17 +133,24 @@ async function exportJSON() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    :from-cache="!!job.fromCache"
+    :cached-at="job.cachedAt || ''"
     progress-kind="friends"
     @submit="onSubmit"
     @cancel="cancelCompare('friends')"
     @toast="emit('toast', $event)"
   >
-    <CompareSummary :items="summaryItems" />
+    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
     <div class="toolbar">
       <div class="tabs">
-        <button v-for="t in tabs" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
-          {{ t.label }} <span class="badge">{{ t.count }}</span>
-        </button>
+        <button
+          v-for="t in tabs"
+          :key="t.id"
+          class="tab"
+          :class="{ active: tab === t.id }"
+          :style="t.id.startsWith('exclusive-') ? { '--tab-color': colorOf(t.id.slice(10)) } : {}"
+          @click="tab = t.id"
+        >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
         <input v-model="search" type="search" class="search" placeholder="搜索昵称" />
@@ -141,7 +165,6 @@ async function exportJSON() {
           <tr>
             <th style="width:48px"></th>
             <th>昵称</th>
-            <th style="width:90px">在线状态</th>
             <th>个人资料</th>
           </tr>
         </thead>
@@ -153,7 +176,6 @@ async function exportJSON() {
             <td>
               <a href="#" class="gname" @click.prevent="openSteamProfile(row.steamId)">{{ row.personaName || row.steamId }}</a>
             </td>
-            <td>—</td>
             <td>
               <a href="#" class="gname" @click.prevent="openSteamProfile(row.steamId)">打开主页</a>
             </td>
@@ -166,6 +188,7 @@ async function exportJSON() {
       file-name="friends_compare"
       :fields="exportFields"
       :rows="filteredRows"
+      :summary-items="summaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
@@ -176,7 +199,7 @@ async function exportJSON() {
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); }
-.tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tab.active { background: var(--accent-soft); border-color: var(--tab-color, var(--accent)); color: var(--tab-color, var(--accent)); font-weight: 600; }
 .badge { margin-left: 4px; opacity: 0.75; }
 .export-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }

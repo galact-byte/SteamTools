@@ -798,6 +798,50 @@ export namespace models {
 		    return a;
 		}
 	}
+	export class CacheKindStats {
+	    store: number;
+	    wishlist: number;
+	    review: number;
+	    genre: number;
+	    failClass: number;
+	    query: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CacheKindStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.wishlist = source["wishlist"];
+	        this.review = source["review"];
+	        this.genre = source["genre"];
+	        this.failClass = source["failClass"];
+	        this.query = source["query"];
+	    }
+	}
+	export class ClearCacheKinds {
+	    store: boolean;
+	    wishlist: boolean;
+	    review: boolean;
+	    genre: boolean;
+	    failClass: boolean;
+	    query: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ClearCacheKinds(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.wishlist = source["wishlist"];
+	        this.review = source["review"];
+	        this.genre = source["genre"];
+	        this.failClass = source["failClass"];
+	        this.query = source["query"];
+	    }
+	}
 	export class CompareAccountCell {
 	    steamId: string;
 	    playtimeForever: number;
@@ -923,6 +967,20 @@ export namespace models {
 		}
 	}
 	
+	export class EggSettings {
+	    showLabNav: boolean;
+	    found: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EggSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.showLabNav = source["showLabNav"];
+	        this.found = source["found"];
+	    }
+	}
 	export class ExchangeRatesDTO {
 	    rates: Record<string, number>;
 	    manual: Record<string, number>;
@@ -1557,51 +1615,7 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ok = source["ok"];
 	        this.proxy = source["proxy"];
-	    this.message = source["message"];
-	    }
-	}
-	export class CacheKindStats {
-	    store: number;
-	    wishlist: number;
-	    review: number;
-	    genre: number;
-	    failClass: number;
-	    query: number;
-
-	    static createFrom(source: any = {}) {
-	        return new CacheKindStats(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.store = source["store"];
-	        this.wishlist = source["wishlist"];
-	        this.review = source["review"];
-	        this.genre = source["genre"];
-	        this.failClass = source["failClass"];
-	        this.query = source["query"];
-	    }
-	}
-	export class ClearCacheKinds {
-	    store: boolean;
-	    wishlist: boolean;
-	    review: boolean;
-	    genre: boolean;
-	    failClass: boolean;
-	    query: boolean;
-
-	    static createFrom(source: any = {}) {
-	        return new ClearCacheKinds(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.store = source["store"];
-	        this.wishlist = source["wishlist"];
-	        this.review = source["review"];
-	        this.genre = source["genre"];
-	        this.failClass = source["failClass"];
-	        this.query = source["query"];
+	        this.message = source["message"];
 	    }
 	}
 	export class RecentGameItem {
@@ -1748,6 +1762,153 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.boards = this.convertValues(source["boards"], SteamChartBoard);
+	        this.cachedAt = source["cachedAt"];
+	        this.fromCache = source["fromCache"];
+	        this.cacheExpired = source["cacheExpired"];
+	        this.warning = source["warning"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class StoreBrowseDetailResult {
+	    appId: number;
+	    name: string;
+	    headerImage: string;
+	    summary: string;
+	    screenshots: string[];
+	    dlc: number[];
+	    price: string;
+	    storeUrl: string;
+	    warning: string;
+	    fromCache: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseDetailResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.appId = source["appId"];
+	        this.name = source["name"];
+	        this.headerImage = source["headerImage"];
+	        this.summary = source["summary"];
+	        this.screenshots = source["screenshots"];
+	        this.dlc = source["dlc"];
+	        this.price = source["price"];
+	        this.storeUrl = source["storeUrl"];
+	        this.warning = source["warning"];
+	        this.fromCache = source["fromCache"];
+	    }
+	}
+	export class StoreBrowseItem {
+	    appId: number;
+	    name: string;
+	    capsule: string;
+	    price: string;
+	    priceCents: number;
+	    initialPrice: string;
+	    initialCents: number;
+	    discountPercent: number;
+	    currency: string;
+	    isFree: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.appId = source["appId"];
+	        this.name = source["name"];
+	        this.capsule = source["capsule"];
+	        this.price = source["price"];
+	        this.priceCents = source["priceCents"];
+	        this.initialPrice = source["initialPrice"];
+	        this.initialCents = source["initialCents"];
+	        this.discountPercent = source["discountPercent"];
+	        this.currency = source["currency"];
+	        this.isFree = source["isFree"];
+	    }
+	}
+	export class StoreBrowseFeaturedResult {
+	    specials: StoreBrowseItem[];
+	    topSellers: StoreBrowseItem[];
+	    newReleases: StoreBrowseItem[];
+	    comingSoon: StoreBrowseItem[];
+	    cachedAt: string;
+	    fromCache: boolean;
+	    cacheExpired: boolean;
+	    warning: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseFeaturedResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.specials = this.convertValues(source["specials"], StoreBrowseItem);
+	        this.topSellers = this.convertValues(source["topSellers"], StoreBrowseItem);
+	        this.newReleases = this.convertValues(source["newReleases"], StoreBrowseItem);
+	        this.comingSoon = this.convertValues(source["comingSoon"], StoreBrowseItem);
+	        this.cachedAt = source["cachedAt"];
+	        this.fromCache = source["fromCache"];
+	        this.cacheExpired = source["cacheExpired"];
+	        this.warning = source["warning"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class StoreBrowseSearchResult {
+	    items: StoreBrowseItem[];
+	    total: number;
+	    start: number;
+	    cachedAt: string;
+	    fromCache: boolean;
+	    cacheExpired: boolean;
+	    warning: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseSearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], StoreBrowseItem);
+	        this.total = source["total"];
+	        this.start = source["start"];
 	        this.cachedAt = source["cachedAt"];
 	        this.fromCache = source["fromCache"];
 	        this.cacheExpired = source["cacheExpired"];

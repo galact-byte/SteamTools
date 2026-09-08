@@ -163,6 +163,10 @@ func (a *App) PeekCachedWishlistPrices(appIDsCSV, cc string) (models.AppDetailsR
 	return models.AppDetailsResult{Items: items, Count: len(items)}, nil
 }
 
+func (a *App) SeedOwnedQueryCache(steamID, dataJSON, at string) error {
+	return a.steam.SeedOwnedQueryCache(steamID, dataJSON, at)
+}
+
 func (a *App) PeekCachedAppReviews(appIDsCSV, cc string) (models.AppReviewsResult, error) {
 	ids, err := a.parseAppIDs(appIDsCSV, 10000)
 	if err != nil {
@@ -509,4 +513,31 @@ func (a *App) GetCacheStats() models.CacheKindStats {
 
 func (a *App) ClearLocalCaches(kinds models.ClearCacheKinds) models.CacheKindStats {
 	return a.steam.ClearCaches(kinds)
+}
+
+func (a *App) GetEggSettings() models.EggSettings {
+	return settings.LoadEgg()
+}
+
+func (a *App) SaveEggSettings(showLabNav bool) error {
+	return settings.SaveEgg(showLabNav)
+}
+
+func (a *App) PeekStoreBrowseFeatured(cc, lang string) models.StoreBrowseFeaturedResult {
+	return a.steam.PeekStoreBrowseFeatured(cc, lang)
+}
+
+func (a *App) GetStoreBrowseFeatured(cc, lang string) (models.StoreBrowseFeaturedResult, error) {
+	a.logProxy("商店浏览")
+	return a.steam.GetStoreBrowseFeatured(cc, lang)
+}
+
+func (a *App) SearchStoreBrowse(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+	a.logProxy("商店搜索")
+	return a.steam.SearchStoreBrowse(term, cc, lang, start, tagID)
+}
+
+func (a *App) GetStoreBrowseDetails(appID int, cc, lang string) (models.StoreBrowseDetailResult, error) {
+	a.logProxy("商店详情")
+	return a.steam.GetStoreBrowseDetails(appID, cc, lang)
 }

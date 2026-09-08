@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -25,27 +26,41 @@ type ownedGamesResponse struct {
 }
 
 func (c *Client) GetOwnedGames(steamID, webKey, cc string) (models.OwnedGamesResult, error) {
-	return c.fetchOwnedGames(steamID, webKey, false, cc, false)
+	return c.fetchOwnedGames(context.Background(), steamID, webKey, false, cc, false)
 }
 
-func (c *Client) GetOwnedGamesForCompare(steamID, webKey, cc string) (models.OwnedGamesResult, error) {
-	return c.fetchOwnedGames(steamID, webKey, true, cc, false)
+func (c *Client) GetOwnedGamesForCompare(ctx context.Context, steamID, webKey, cc string) (models.OwnedGamesResult, error) {
+	if cached, ok := peekOwnedQuery(steamID); ok {
+		go c.silentRefreshOwned(steamID, webKey, true, cc)
+		return cached, nil
+	}
+	return c.fetchOwnedGames(ctx, steamID, webKey, true, cc, false)
 }
 
 func (c *Client) GetOwnedGamesLite(steamID, webKey string, includePlayedFree bool) (models.OwnedGamesResult, error) {
-	return c.fetchOwnedGames(steamID, webKey, includePlayedFree, "CN", false)
+	return c.fetchOwnedGames(context.Background(), steamID, webKey, includePlayedFree, "CN", false)
 }
 
-func (c *Client) fetchOwnedGames(steamID, webKey string, includePlayedFree bool, cc string, enrich bool) (models.OwnedGamesResult, error) {
+func (c *Client) silentRefreshOwned(steamID, webKey string, includePlayedFree bool, cc string) {
+	_, _ = c.fetchOwnedGames(context.Background(), steamID, webKey, includePlayedFree, cc, false)
+}
+
+func (c *Client) fetchOwnedGames(ctx context.Context, steamID, webKey string, includePlayedFree bool, cc string, enrich bool) (models.OwnedGamesResult, error) {
 	if err := ValidateSteamID(steamID); err != nil {
 		return models.OwnedGamesResult{}, err
 	}
 	if webKey == "" {
 		return models.OwnedGamesResult{}, ErrWebKeyRequired
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return models.OwnedGamesResult{}, err
+	}
 
 	params := ownedGamesParams(webKey, steamID, includePlayedFree)
-	body, status, err := c.getJSON(ownedGamesURL, params)
+	body, status, err := c.getJSONCtx(ctx, ownedGamesURL, params)
 	if err != nil && status == 0 {
 		return models.OwnedGamesResult{}, err
 	}
@@ -53,12 +68,12 @@ func (c *Client) fetchOwnedGames(steamID, webKey string, includePlayedFree bool,
 		return models.OwnedGamesResult{}, ErrForbidden
 	}
 	if status == 404 {
-		return c.fetchOwnedGamesFallback(steamID, webKey, includePlayedFree, cc, enrich)
+		return c.fetchOwnedGamesFallback(ctx, steamID, webKey, includePlayedFree, cc, enrich)
 	}
 	if err := checkHTTPStatus(status); err != nil {
 		return models.OwnedGamesResult{}, err
 	}
-	return c.parseOwnedGames(body, cc, enrich)
+	return c.parseOwnedGames(steamID, body, cc, enrich)
 }
 
 func ownedGamesParams(webKey, steamID string, includePlayedFree bool) url.Values {
@@ -74,9 +89,9 @@ func ownedGamesParams(webKey, steamID string, includePlayedFree bool) url.Values
 	return params
 }
 
-func (c *Client) fetchOwnedGamesFallback(steamID, webKey string, includePlayedFree bool, cc string, enrich bool) (models.OwnedGamesResult, error) {
+func (c *Client) fetchOwnedGamesFallback(ctx context.Context, steamID, webKey string, includePlayedFree bool, cc string, enrich bool) (models.OwnedGamesResult, error) {
 	params := ownedGamesParams(webKey, steamID, includePlayedFree)
-	body, status, err := c.getJSON("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/", params)
+	body, status, err := c.getJSONCtx(ctx, "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/", params)
 	if err != nil && status == 0 {
 		return models.OwnedGamesResult{}, err
 	}
@@ -86,10 +101,10 @@ func (c *Client) fetchOwnedGamesFallback(steamID, webKey string, includePlayedFr
 	if err := checkHTTPStatus(status); err != nil {
 		return models.OwnedGamesResult{}, err
 	}
-	return c.parseOwnedGames(body, cc, enrich)
+	return c.parseOwnedGames(steamID, body, cc, enrich)
 }
 
-func (c *Client) parseOwnedGames(body []byte, cc string, enrich bool) (models.OwnedGamesResult, error) {
+func (c *Client) parseOwnedGames(steamID string, body []byte, cc string, enrich bool) (models.OwnedGamesResult, error) {
 	var parsed ownedGamesResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return models.OwnedGamesResult{}, fmt.Errorf("%w: %v", ErrNetwork, err)
@@ -115,6 +130,7 @@ func (c *Client) parseOwnedGames(body []byte, cc string, enrich bool) (models.Ow
 	if result.Count == 0 && parsed.Response.GameCount == 0 {
 		result.Warning = "游戏库为空，可能是账号游戏库设为私密或确实无游戏"
 	}
+	persistOwnedQuery(steamID, result)
 	return result, nil
 }
 

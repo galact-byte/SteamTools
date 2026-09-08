@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import AccountMultiSelect from './AccountMultiSelect.vue'
 import SteamIdTagList from './SteamIdTagList.vue'
@@ -11,6 +11,9 @@ import { parseSteamIdTokens, tokensToText } from '../utils/steamIdList.js'
 import { useBatchProgress } from '../composables/useBatchProgress.js'
 import { useQueryHotkey } from '../composables/useAppConfirm.js'
 import { ensureTaskSystem } from '../utils/enrichTasks.js'
+import { hydrateCompareKind } from '../utils/compareJobs.js'
+import { readRecent, recentLabel } from '../utils/compareRecent.js'
+import { cacheAgeText } from '../utils/compareResultCache.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -22,6 +25,8 @@ const props = defineProps({
   failures: { type: Array, default: () => [] },
   restoreAppId: { type: [Number, String], default: '' },
   progressKind: { type: String, default: '' },
+  fromCache: { type: Boolean, default: false },
+  cachedAt: { type: String, default: '' },
 })
 
 const emit = defineEmits(['submit', 'toast', 'cancel'])
@@ -31,6 +36,7 @@ const manualText = ref('')
 const manualOpen = ref(false)
 const appId = ref('')
 const checkboxOn = ref(false)
+const triedRecent = ref(false)
 const batchProgress = useBatchProgress(props.progressKind)
 const queryTick = useQueryHotkey()
 
@@ -48,6 +54,8 @@ const validIds = computed(() => {
   return [...set]
 })
 const invalidTokens = computed(() => manualTokens.value.filter(t => !t.valid))
+const recent = computed(() => props.progressKind ? readRecent(props.progressKind) : null)
+const recentText = computed(() => recent.value ? recentLabel(recent.value.steamIds, props.accounts) : '')
 
 const canSubmit = computed(() => {
   if (validIds.value.length < props.config.minAccount) return false
@@ -57,8 +65,9 @@ const canSubmit = computed(() => {
 
 const progressText = computed(() => {
   const p = batchProgress.value
+  if (p?.message) return p.message
   if (p?.total) return `正在查询 ${p.current}/${p.total} 账号`
-  return p?.message || '正在后台比对…'
+  return '正在后台比对…'
 })
 
 function applyPrefill(raw) {
@@ -75,15 +84,33 @@ function applyPrefill(raw) {
   if (extra.length) manualOpen.value = true
 }
 
+function applyRecent() {
+  const rec = recent.value
+  if (!rec?.steamIds) return
+  applyPrefill(rec.steamIds)
+  checkboxOn.value = !!rec.includeZero
+  if (rec.appId) appId.value = String(rec.appId)
+}
+
 watch(() => [props.prefillIds, props.accounts], () => {
-  if (props.prefillIds?.trim()) applyPrefill(props.prefillIds)
+  if (props.prefillIds?.trim()) {
+    applyPrefill(props.prefillIds)
+    return
+  }
+  if (triedRecent.value || !props.accounts.length) return
+  triedRecent.value = true
+  applyRecent()
 }, { immediate: true })
 
 watch(() => props.restoreAppId, (v) => {
   if (v) appId.value = String(v)
 }, { immediate: true })
 
-watch(queryTick, () => { submit() })
+watch(queryTick, () => { submit(false) })
+
+onMounted(() => {
+  if (props.progressKind) hydrateCompareKind(props.progressKind)
+})
 
 function removeToken(steamId) {
   manualText.value = tokensToText(manualTokens.value.filter(t => t.steamId !== steamId))
@@ -103,13 +130,18 @@ async function copyIds() {
   }
 }
 
-function submit() {
-  if (!canSubmit.value) return
-  emit('submit', {
+function payload(force) {
+  return {
     steamIds: validIds.value.join('\n'),
     includeZero: checkboxOn.value,
     appId: parseInt(appId.value, 10) || 0,
-  })
+    force: !!force,
+  }
+}
+
+function submit(force) {
+  if (!canSubmit.value) return
+  emit('submit', payload(force))
 }
 </script>
 
@@ -129,8 +161,11 @@ function submit() {
         :min-select="config.minAccount"
         :show-chips="false"
       />
+      <button v-if="recentText" type="button" class="recent" @click="applyRecent">
+        最近比对：{{ recentText }}
+      </button>
       <button type="button" class="link fold" @click="manualOpen = !manualOpen">
-        {{ manualOpen ? '收起手动 SteamID' : '添加手动 SteamID' }}
+        {{ manualOpen ? '收起手动 SteamID' : '添加手动 SteamID（高级）' }}
       </button>
       <div v-if="manualOpen" class="manual">
         <textarea v-model="manualText" rows="3" placeholder="逗号或换行分隔，例如&#10;76561198000000000" />
@@ -138,13 +173,12 @@ function submit() {
       </div>
       <div class="quick-row">
         <span v-if="invalidTokens.length" class="invalid-hint">{{ invalidTokens.length }} 个无效 ID 已标红</span>
-        <span v-else class="valid-hint">已解析 <strong>{{ validIds.length }}</strong> 个有效 ID</span>
+        <span v-else class="valid-hint">已选 <strong>{{ validIds.length }}</strong> 个账号</span>
         <button type="button" class="link" :disabled="!validIds.length" @click="copyIds">复制 ID</button>
       </div>
     </section>
 
     <section class="block params">
-      <h3>{{ config.showAppIdInput ? '③ 比对参数' : '② 比对参数' }}</h3>
       <label v-if="config.showCheckbox" class="check">
         <input v-model="checkboxOn" type="checkbox" />
         {{ config.checkboxText }}
@@ -153,7 +187,14 @@ function submit() {
       <p v-if="config.riskTip" class="hint">{{ config.riskTip }}</p>
       <div class="action-row">
         <button v-if="loading" type="button" class="btn" @click="emit('cancel')">取消</button>
-        <button type="button" class="btn primary" :disabled="!canSubmit" @click="submit">
+        <button
+          v-if="hasResult && !loading"
+          type="button"
+          class="btn"
+          :disabled="!canSubmit"
+          @click="submit(true)"
+        >刷新比对</button>
+        <button type="button" class="btn primary" :disabled="!canSubmit" @click="submit(false)">
           {{ loading ? '重新比对' : config.actionBtnText }}
         </button>
       </div>
@@ -173,9 +214,9 @@ function submit() {
 
     <template v-else-if="hasResult">
       <p v-if="loading" class="run-hint">{{ progressText }}，可切换页面，完成后自动更新。</p>
+      <p v-else-if="fromCache" class="run-hint">来自 {{ cacheAgeText(cachedAt) || '1 小时内' }}缓存，短时间重复查看未请求 Steam。</p>
       <p v-else-if="error" class="run-hint err">{{ error }}</p>
       <ErrorSummary :items="failures" :accounts="accounts" />
-      <h3 class="result-h">{{ config.showAppIdInput ? '④ 比对结果' : '③ 比对结果' }}</h3>
       <div class="result-slot">
         <slot />
       </div>
@@ -200,6 +241,10 @@ function submit() {
 .block h3 { font-size: 13px; font-weight: 700; color: var(--text); }
 .params { gap: 8px; }
 .fold { align-self: flex-start; }
+.recent {
+  align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
+}
 .manual { display: flex; flex-direction: column; gap: 8px; }
 textarea {
   width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
@@ -221,6 +266,5 @@ textarea {
 .skeleton-row { height: 36px; margin-bottom: 8px; border-radius: 6px; }
 .run-hint { padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
 .run-hint.err { color: var(--danger); }
-.result-h { font-size: 13px; font-weight: 700; padding: 12px 16px 0; }
 .result-slot { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
 </style>

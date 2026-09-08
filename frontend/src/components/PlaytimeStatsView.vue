@@ -7,6 +7,9 @@ import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption } from '../utils/accountCaption.js'
 import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
+import { colorOf } from '../utils/compareColors.js'
+import { egg } from '../utils/egg.js'
+import { playtimeDeltaMin, formatDelta, playtimeHeadline } from '../utils/compareInsights.js'
 import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
@@ -17,7 +20,7 @@ const props = defineProps({
   accounts: { type: Array, default: () => [] },
   prefillIds: { type: String, default: '' },
 })
-const emit = defineEmits(['toast'])
+const emit = defineEmits(['toast', 'navigate'])
 const config = COMPARE_CONFIGS.playtime
 const exportOpen = ref(false)
 const search = ref('')
@@ -48,6 +51,7 @@ const exportFields = computed(() => {
       accessor: r => playtimeOf(r, id) || '',
     })
   }
+  fields.push({ key: 'delta', label: '时长差(分钟)', accessor: r => playtimeDeltaMin(r, validIds.value) })
   return fields
 })
 
@@ -78,22 +82,24 @@ watch(validIds, (ids) => {
   if (!ids.includes(topSid.value)) topSid.value = ids[0]
 }, { immediate: true })
 
+const okAccounts = computed(() => (result.value?.accounts || []).filter(a => a.status === 'ok'))
 const gameCount = computed(() => perGame.value.length)
-const avgPlaytime = computed(() => {
-  if (!gameCount.value) return 0
-  return Math.round((result.value?.totalPlaytimeAll || 0) / gameCount.value)
-})
-
+const accountTexts = computed(() => okAccounts.value.map(a =>
+  `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${formatPlaytime(a.totalPlaytime)} / ${a.gameCount || 0} 款`
+))
+const headline = computed(() => playtimeHeadline(formatPlaytime(result.value?.totalPlaytimeAll), accountTexts.value))
 const summaryItems = computed(() => [
-  { label: '总游戏时长', value: formatPlaytime(result.value?.totalPlaytimeAll) },
-  { label: '平均单游戏时长', value: formatPlaytime(avgPlaytime.value) },
-  { label: '游戏总数', value: gameCount.value },
+  { label: '合计时长', value: formatPlaytime(result.value?.totalPlaytimeAll) },
+  { label: '人均时长', value: okAccounts.value.length ? formatPlaytime(Math.round((result.value?.totalPlaytimeAll || 0) / okAccounts.value.length)) : '—' },
+  { label: '游戏数（并集）', value: gameCount.value },
+  { label: '各账号', value: accountTexts.value.join(' · ') || '—' },
 ])
 
 async function onSubmit(payload) {
-  await replaceCompare('playtime', payload)
+  const mode = await replaceCompare('playtime', payload)
   tab.value = 'rank'
   topSid.value = compareState.playtime.result?.validIds?.[0] || ''
+  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
 }
 
 async function exportCSV() {
@@ -133,12 +139,19 @@ function shareBase() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    :from-cache="!!job.fromCache"
+    :cached-at="job.cachedAt || ''"
     progress-kind="playtime"
     @submit="onSubmit"
     @cancel="cancelCompare('playtime')"
     @toast="emit('toast', $event)"
   >
-    <CompareSummary :items="summaryItems" />
+    <CompareSummary :items="summaryItems" :headline="headline" />
+    <p class="hint-row">
+      多账号对比在本页完成。单账号时长分布、类型占比请到
+      <button type="button" class="link" @click="emit('navigate', 'gamestats')">游戏统计</button>
+      （读本地缓存，不重复请求）。
+    </p>
     <div class="toolbar">
       <div class="tabs">
         <button class="tab" :class="{ active: tab === 'rank' }" @click="tab = 'rank'">总时长排行</button>
@@ -164,10 +177,12 @@ function shareBase() {
           <tr>
             <th style="width:56px">排名</th>
             <th>游戏名称</th>
+            <th v-if="egg.forceAppId" style="width:90px">AppID</th>
             <th style="width:140px">总时长</th>
-            <th v-for="id in validIds" :key="id" class="acct-col">
+            <th v-for="id in validIds" :key="id" class="acct-col" :style="{ color: colorOf(id) }">
               <AccountCaption :steam-id="id" :accounts="accounts" />
             </th>
+            <th v-if="tab === 'cross'" style="width:120px">时长差</th>
             <th style="width:80px">占比</th>
           </tr>
         </thead>
@@ -175,8 +190,10 @@ function shareBase() {
           <tr v-for="(row, i) in filteredRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
             <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
+            <td v-if="egg.forceAppId">{{ row.appId }}</td>
             <td>{{ formatPlaytime(rowMinutes(row)) }}</td>
             <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
+            <td v-if="tab === 'cross'">{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
             <td>{{ sharePercent(rowMinutes(row), shareBase()) }}</td>
           </tr>
         </tbody>
@@ -187,6 +204,7 @@ function shareBase() {
       file-name="playtime_stats"
       :fields="exportFields"
       :rows="filteredRows"
+      :summary-items="summaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
@@ -205,4 +223,6 @@ function shareBase() {
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .acct-col { min-width: 120px; max-width: 200px; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
+.hint-row { padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); margin: 0; }
+.link { color: var(--accent); background: none; border: none; padding: 0; font-size: 12px; cursor: pointer; }
 </style>

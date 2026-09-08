@@ -313,14 +313,17 @@ func (c *Client) summarizeReviews(appIDs []int, cc string) string {
 	return summarizeCounts(ok, region, nodata, fail)
 }
 
-func (c *Client) replaceStoreCtx() context.Context {
+func (c *Client) bindStoreCancel(parent context.Context) context.Context {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
 	c.cancelMu.Lock()
-	defer c.cancelMu.Unlock()
 	if c.storeCancel != nil {
 		c.storeCancel()
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	c.storeCancel = cancel
+	c.cancelMu.Unlock()
 	return ctx
 }
 
@@ -405,9 +408,13 @@ func (c *Client) ReplaceCompareCtx(kind string) context.Context {
 
 func (c *Client) CancelCompare(kind string) {
 	c.cancelMu.Lock()
-	defer c.cancelMu.Unlock()
 	if fn := c.compareCancel[kind]; fn != nil {
 		fn()
+	}
+	c.cancelMu.Unlock()
+	if kind == "library" || kind == "wishlist" {
+		c.CancelStoreEnrich()
+		c.CancelWishlistEnrich()
 	}
 }
 

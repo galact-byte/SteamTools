@@ -14,6 +14,10 @@ export function CancelOwnedEnrich(arg1) {
   return window['go']['main']['App']['CancelOwnedEnrich'](arg1);
 }
 
+export function ClearLocalCaches(arg1) {
+  return window['go']['main']['App']['ClearLocalCaches'](arg1);
+}
+
 export function CompareAchievements(arg1, arg2) {
   return window['go']['main']['App']['CompareAchievements'](arg1, arg2);
 }
@@ -32,10 +36,6 @@ export function ComparePlaytimeStats(arg1, arg2) {
 
 export function CompareWishlists(arg1) {
   return window['go']['main']['App']['CompareWishlists'](arg1);
-}
-
-export function ClearLocalCaches(arg1) {
-  return window['go']['main']['App']['ClearLocalCaches'](arg1);
 }
 
 export function DeleteAccount(arg1) {
@@ -166,16 +166,20 @@ export function GetBadges() {
   return window['go']['main']['App']['GetBadges']();
 }
 
+export function GetCacheStats() {
+  return window['go']['main']['App']['GetCacheStats']();
+}
+
+export function GetEggSettings() {
+  return window['go']['main']['App']['GetEggSettings']();
+}
+
 export function GetExchangeRates() {
   return window['go']['main']['App']['GetExchangeRates']();
 }
 
 export function GetFriendList() {
   return window['go']['main']['App']['GetFriendList']();
-}
-
-export function GetCacheStats() {
-  return window['go']['main']['App']['GetCacheStats']();
 }
 
 export function GetNetworkSettings() {
@@ -216,6 +220,14 @@ export function GetSteamCharts() {
 
 export function GetSteamNews() {
   return window['go']['main']['App']['GetSteamNews']();
+}
+
+export function GetStoreBrowseDetails(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetStoreBrowseDetails'](arg1, arg2, arg3);
+}
+
+export function GetStoreBrowseFeatured(arg1, arg2) {
+  return window['go']['main']['App']['GetStoreBrowseFeatured'](arg1, arg2);
 }
 
 export function GetUserStatsForGame(arg1) {
@@ -270,6 +282,10 @@ export function PeekSteamNews() {
   return window['go']['main']['App']['PeekSteamNews']();
 }
 
+export function PeekStoreBrowseFeatured(arg1, arg2) {
+  return window['go']['main']['App']['PeekStoreBrowseFeatured'](arg1, arg2);
+}
+
 export function RefreshAccountCache(arg1) {
   return window['go']['main']['App']['RefreshAccountCache'](arg1);
 }
@@ -294,6 +310,10 @@ export function SaveAccountsBackupFile() {
   return window['go']['main']['App']['SaveAccountsBackupFile']();
 }
 
+export function SaveEggSettings(arg1) {
+  return window['go']['main']['App']['SaveEggSettings'](arg1);
+}
+
 export function SaveManualRates(arg1) {
   return window['go']['main']['App']['SaveManualRates'](arg1);
 }
@@ -304,6 +324,14 @@ export function SaveNetworkSettings(arg1) {
 
 export function SavePlainTextFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['SavePlainTextFile'](arg1, arg2, arg3);
+}
+
+export function SearchStoreBrowse(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SearchStoreBrowse'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function SeedOwnedQueryCache(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SeedOwnedQueryCache'](arg1, arg2, arg3);
 }
 
 export function SetActiveAccount(arg1) {

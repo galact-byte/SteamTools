@@ -2,6 +2,7 @@ import { computed, reactive } from 'vue'
 import { gameNameOf } from './gameNameIndex.js'
 import { filterIgnored, ignoreIds, isEmptyDataFail, isIgnored, clearIgnored } from './enrichIgnore.js'
 import { classifyIgnoreKind, failKindOf, isClassifiedFail } from './failKind.js'
+import { bumpEnrich } from './egg.js'
 
 export const TASK_META = {
   store: { name: '补全商店信息（含标签）' },
@@ -333,6 +334,9 @@ export function notifyTaskFinished(type, result = {}) {
     return
   }
   finishTaskStatus(t, result)
+  if (!result.canceled && (t.type === 'store' || t.type === 'review' || t.type === 'genre')) {
+    bumpEnrich(result.success)
+  }
   persist()
   kickQueue(type)
   if (hadRunning && !anyRunning() && !suppressAllDoneToast) toast('所有后台任务已完成')

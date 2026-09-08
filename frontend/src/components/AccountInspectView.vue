@@ -5,6 +5,7 @@ import { formatAccountCaption, accountNote } from '../utils/accountCaption.js'
 import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
 import CompareShell from './CompareShell.vue'
+import CompareSummary from './CompareSummary.vue'
 import DataTable from './DataTable.vue'
 
 const props = defineProps({
@@ -19,6 +20,15 @@ const loading = computed(() => job.value.loading)
 const error = computed(() => job.value.error)
 const rows = computed(() => result.value?.rows || [])
 const failures = computed(() => failuresFromResult(result.value))
+const okN = computed(() => rows.value.filter(r => r.status === 'ok').length)
+const banN = computed(() => rows.value.filter(r => r.status === 'ok' && (r.vacBanned || r.numberOfGameBans > 0)).length)
+const headline = computed(() => `共 ${rows.value.length} 个账号，成功 ${okN.value}，封禁 ${banN.value}`)
+const summaryItems = computed(() => [
+  { label: '账号数', value: rows.value.length },
+  { label: '成功', value: okN.value },
+  { label: '失败 / 跳过', value: rows.value.length - okN.value },
+  { label: '有封禁', value: banN.value },
+])
 
 function banLabel(row) {
   if (row.vacBanned) return `VAC 封禁 (${row.numberOfVacBans})`
@@ -39,7 +49,8 @@ const tableColumns = computed(() => [
 ])
 
 async function onSubmit(payload) {
-  await replaceCompare('inspect', payload)
+  const mode = await replaceCompare('inspect', payload)
+  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
 }
 </script>
 
@@ -52,15 +63,24 @@ async function onSubmit(payload) {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    :from-cache="!!job.fromCache"
+    :cached-at="job.cachedAt || ''"
     progress-kind="inspect"
     @submit="onSubmit"
     @cancel="cancelCompare('inspect')"
     @toast="emit('toast', $event)"
   >
+    <CompareSummary :items="summaryItems" :headline="headline" />
     <div class="toolbar">
       <span>共 {{ rows.length }} 个账号</span>
     </div>
-    <DataTable :columns="tableColumns" :rows="rows" export-name="account_inspect" @toast="emit('toast', $event)" />
+    <DataTable
+      :columns="tableColumns"
+      :rows="rows"
+      :summary-items="summaryItems"
+      export-name="account_inspect"
+      @toast="emit('toast', $event)"
+    />
   </CompareShell>
 </template>
 

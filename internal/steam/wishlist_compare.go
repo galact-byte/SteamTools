@@ -20,19 +20,23 @@ func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByI
 	names := make(map[int]string)
 	allAppIDs := make(map[int]bool)
 	total := len(ids)
+	emitProgress(onProgress, 0, total, "", "正在获取愿望单…")
 
 	for i, id := range ids {
 		if err := abortCompare(ctx); err != nil {
 			return models.WishlistCompareResult{}, err
 		}
-		emitProgress(onProgress, i+1, total, id, "正在获取愿望单…")
 		status := models.CompareAccountStatus{SteamID: id, Region: regionOrCN(ccByID[id])}
-		wl, err := c.GetWishlist(id, ccByID[id])
+		wl, err := c.GetWishlistForCompare(ctx, id, ccByID[id])
 		if err != nil {
+			if isCanceled(err) {
+				return models.WishlistCompareResult{}, err
+			}
 			status.Status = compareStatusFailed
 			status.Message = wishlistErrMsg(err)
 			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
 			result.Accounts = append(result.Accounts, status)
+			emitProgress(onProgress, i+1, total, id, "已完成愿望单")
 			continue
 		}
 		if len(wl.Items) == 0 {
@@ -44,6 +48,7 @@ func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByI
 			}
 			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
 			result.Accounts = append(result.Accounts, status)
+			emitProgress(onProgress, i+1, total, id, "已完成愿望单")
 			continue
 		}
 
@@ -62,6 +67,7 @@ func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByI
 			}
 		}
 		libraries[id] = lib
+		emitProgress(onProgress, i+1, total, id, "已完成愿望单")
 	}
 
 	if len(result.ValidIDs) < 2 {
@@ -72,10 +78,7 @@ func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByI
 	if err := abortCompare(ctx); err != nil {
 		return models.WishlistCompareResult{}, err
 	}
-	priceMap, warn := c.fetchWishlistPrices(allAppIDs, result.ValidIDs, ccByID)
-	if warn != "" {
-		result.Messages = append(result.Messages, warn)
-	}
+	priceMap := c.peekWishlistPrices(allAppIDs, result.ValidIDs, ccByID)
 	result.Intersection = buildWishlistIntersection(result.ValidIDs, libraries, names, priceMap, ccByID)
 	result.Exclusive = buildWishlistExclusive(result.ValidIDs, libraries, names, priceMap, ccByID)
 	result.Union = buildWishlistUnion(result.ValidIDs, libraries, names, priceMap, ccByID)
@@ -95,21 +98,20 @@ func wishlistErrMsg(err error) string {
 	return err.Error()
 }
 
-func (c *Client) fetchWishlistPrices(appIDSet map[int]bool, validIDs []string, ccByID map[string]string) (map[string]map[int]models.AppDetailItem, string) {
+func (c *Client) peekWishlistPrices(appIDSet map[int]bool, validIDs []string, ccByID map[string]string) map[string]map[int]models.AppDetailItem {
 	if len(appIDSet) == 0 {
-		return nil, ""
+		return nil
 	}
 	appIDs := make([]int, 0, len(appIDSet))
 	for id := range appIDSet {
 		appIDs = append(appIDs, id)
 	}
 	sort.Ints(appIDs)
-	return c.fetchWishlistPricesByCC(appIDs, ccListOf(validIDs, ccByID))
+	return c.peekWishlistPricesByCC(appIDs, ccListOf(validIDs, ccByID))
 }
 
-func (c *Client) fetchWishlistPricesByCC(appIDs []int, ccList []string) (map[string]map[int]models.AppDetailItem, string) {
+func (c *Client) peekWishlistPricesByCC(appIDs []int, ccList []string) map[string]map[int]models.AppDetailItem {
 	out := make(map[string]map[int]models.AppDetailItem, len(ccList))
-	warn := ""
 	seen := map[string]bool{}
 	for _, cc := range ccList {
 		key := storeCC(cc)
@@ -117,11 +119,10 @@ func (c *Client) fetchWishlistPricesByCC(appIDs []int, ccList []string) (map[str
 			continue
 		}
 		seen[key] = true
-		items, w := c.FetchWishlistAppDetails(appIDs, key, nil)
-		out[key] = indexDetails(items)
-		warn = joinWarn(warn, w)
+		c.promoteWLCache(appIDs, key)
+		out[key] = indexDetails(c.PeekStoreCache(appIDs, key))
 	}
-	return out, warn
+	return out
 }
 
 func buildWishlistIntersection(validIDs []string, libraries map[string]map[int]models.WishlistItem, names map[int]string, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) []models.WishlistCompareRow {

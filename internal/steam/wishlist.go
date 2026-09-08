@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -27,20 +28,30 @@ type wishlistResponse struct {
 }
 
 func (c *Client) GetWishlist(steamID, cc string) (models.WishlistResult, error) {
-	return c.fetchWishlist(steamID, cc, false)
+	return c.fetchWishlist(context.Background(), steamID, cc, false, false)
 }
 
 func (c *Client) GetWishlistWithPrices(steamID, cc string) (models.WishlistResult, error) {
-	return c.fetchWishlist(steamID, cc, true)
+	return c.fetchWishlist(context.Background(), steamID, cc, true, false)
 }
 
-func (c *Client) fetchWishlist(steamID, cc string, withPrices bool) (models.WishlistResult, error) {
+func (c *Client) GetWishlistForCompare(ctx context.Context, steamID, cc string) (models.WishlistResult, error) {
+	return c.fetchWishlist(ctx, steamID, cc, false, true)
+}
+
+func (c *Client) fetchWishlist(ctx context.Context, steamID, cc string, withPrices, skipStore bool) (models.WishlistResult, error) {
 	if err := ValidateSteamID(steamID); err != nil {
+		return models.WishlistResult{}, err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
 		return models.WishlistResult{}, err
 	}
 	params := url.Values{}
 	params.Set("steamid", steamID)
-	body, status, err := c.getJSON(wishlistURL, params)
+	body, status, err := c.getJSONCtx(ctx, wishlistURL, params)
 	if err != nil && status == 0 {
 		return models.WishlistResult{}, err
 	}
@@ -59,7 +70,6 @@ func (c *Client) fetchWishlist(steamID, cc string, withPrices bool) (models.Wish
 	}
 
 	items := make([]models.WishlistItem, 0, len(rawItems))
-	needNames := make([]int, 0)
 	for _, raw := range rawItems {
 		name := firstRealName(raw.Name, raw.Title, raw.AppName)
 		if !isRealAppName(name) {
@@ -73,22 +83,24 @@ func (c *Client) fetchWishlist(steamID, cc string, withPrices bool) (models.Wish
 		}
 		if isRealAppName(name) {
 			persistAppName(raw.AppID, name)
-		} else {
-			needNames = append(needNames, raw.AppID)
 		}
 		items = append(items, item)
 	}
 
-	if len(needNames) > 0 {
-		details, _ := c.FetchWishlistAppDetails(needNames, cc, nil)
-		byID := indexDetails(details)
-		for i := range items {
-			if isRealAppName(items[i].Name) {
-				continue
-			}
-			if n := realDetailName(byID[items[i].AppID]); isRealAppName(n) {
-				items[i].Name = n
-				persistAppName(items[i].AppID, n)
+	c.fillWishlistNamesFromCache(items, cc)
+	if !skipStore {
+		needNames := missingWishlistNames(items)
+		if len(needNames) > 0 {
+			details, _ := c.FetchWishlistAppDetails(needNames, cc, nil)
+			byID := indexDetails(details)
+			for i := range items {
+				if isRealAppName(items[i].Name) {
+					continue
+				}
+				if n := realDetailName(byID[items[i].AppID]); isRealAppName(n) {
+					items[i].Name = n
+					persistAppName(items[i].AppID, n)
+				}
 			}
 		}
 	}
@@ -144,4 +156,31 @@ func applyWishlistDetail(item *models.WishlistItem, d models.AppDetailItem) {
 	item.IsDiscounted = d.IsDiscounted
 	item.IsFree = d.IsFree
 	item.PriceFailed = d.PriceFailed
+}
+
+func missingWishlistNames(items []models.WishlistItem) []int {
+	out := make([]int, 0)
+	for _, it := range items {
+		if !isRealAppName(it.Name) {
+			out = append(out, it.AppID)
+		}
+	}
+	return out
+}
+
+func (c *Client) fillWishlistNamesFromCache(items []models.WishlistItem, cc string) {
+	need := missingWishlistNames(items)
+	if len(need) == 0 {
+		return
+	}
+	byID := indexDetails(c.PeekWishlistStoreCache(need, cc))
+	for i := range items {
+		if isRealAppName(items[i].Name) {
+			continue
+		}
+		if n := realDetailName(byID[items[i].AppID]); isRealAppName(n) {
+			items[i].Name = n
+			persistAppName(items[i].AppID, n)
+		}
+	}
 }

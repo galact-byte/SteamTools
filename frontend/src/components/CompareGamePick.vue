@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
+import { readAppIdHistory } from '../utils/appIdHistory.js'
 
 const props = defineProps({
   modelValue: { type: [Number, String], default: '' },
@@ -17,6 +18,11 @@ const games = computed(() => {
     }
   }
   return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+})
+
+const recent = computed(() => {
+  const byId = new Map(games.value.map(g => [g.id, g.name]))
+  return readAppIdHistory().map(id => ({ id, name: byId.get(id) || `AppID ${id}` }))
 })
 
 function onInput(e) {
@@ -41,7 +47,14 @@ function onPick(e) {
         <option v-for="g in games" :key="g.id" :value="String(g.id)">{{ g.name }} ({{ g.id }})</option>
       </select>
     </label>
-    <p v-else class="hint">查询过拥有游戏后，可在此下拉选择。也可直接填 AppID。</p>
+    <label v-if="recent.length">
+      最近查询
+      <select :value="String(modelValue || '')" @change="onPick">
+        <option value="">未选择</option>
+        <option v-for="g in recent" :key="'r'+g.id" :value="String(g.id)">{{ g.name }} ({{ g.id }})</option>
+      </select>
+    </label>
+    <p v-if="!games.length" class="hint">查询过拥有游戏后，可在此下拉选择。也可直接填 AppID。</p>
   </div>
 </template>
 

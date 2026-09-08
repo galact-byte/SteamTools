@@ -30,7 +30,30 @@ func (c *Client) PeekStoreCache(appIDs []int, cc string) []models.AppDetailItem 
 }
 
 func (c *Client) PeekWishlistStoreCache(appIDs []int, cc string) []models.AppDetailItem {
-	return c.peekStoreCacheKeyed(appIDs, wishlistCacheCC(cc), false)
+	cc = storeCC(cc)
+	c.promoteWLCache(uniqueAppIDList(appIDs), cc)
+	return c.peekStoreCacheKeyed(appIDs, cc, true)
+}
+
+func (c *Client) promoteWLCache(ids []int, cc string) {
+	if len(ids) == 0 {
+		return
+	}
+	wl := wishlistCacheCC(cc)
+	c.hydratePriceCache(ids, cc)
+	c.hydratePriceCache(ids, wl)
+	c.detailMu.Lock()
+	defer c.detailMu.Unlock()
+	for _, id := range ids {
+		if item, ok := c.details[detailKey(id, cc)]; ok && !item.Pending {
+			continue
+		}
+		item, ok := c.details[detailKey(id, wl)]
+		if !ok || item.Pending {
+			continue
+		}
+		c.details[detailKey(id, cc)] = item
+	}
 }
 
 func (c *Client) peekStoreCacheKeyed(appIDs []int, cc string, withFailClass bool) []models.AppDetailItem {
@@ -86,25 +109,44 @@ func (c *Client) RefreshStoreItem(appID int, cc string) ([]models.AppDetailItem,
 }
 
 func (c *Client) FetchAppDetailsWithProgress(appIDs []int, cc string, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {
-	c.storeJobMu.Lock()
-	defer c.storeJobMu.Unlock()
-	if warn := storeBlockWarn(); warn != "" {
-		return nil, warn
+	return c.FetchAppDetailsWithCtx(nil, appIDs, cc, progress)
+}
+
+func storeWaitWarn(err error) string {
+	if isCanceled(err) {
+		return ""
 	}
-	ctx := c.replaceStoreCtx()
+	return "商店补价通道正忙或已取消"
+}
+
+func (c *Client) FetchAppDetailsWithCtx(parent context.Context, appIDs []int, cc string, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if err := c.acquireStoreJob(parent); err != nil {
+		return nil, storeWaitWarn(err)
+	}
+	defer c.releaseStoreJob()
+	ctx := c.bindStoreCancel(parent)
 	cc = storeCC(cc)
 	return c.runAppDetailsJob(ctx, appIDs, cc, cc, true, true, progress)
 }
 
 func (c *Client) FetchWishlistAppDetails(appIDs []int, cc string, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {
-	c.storeJobMu.Lock()
-	defer c.storeJobMu.Unlock()
-	if warn := storeBlockWarn(); warn != "" {
-		return nil, warn
+	region := storeCC(cc)
+	uniq := uniqueAppIDList(appIDs)
+	c.promoteWLCache(uniq, region)
+	if len(uniq) > 0 && len(c.uncachedIDs(uniq, region)) == 0 {
+		okN := c.countPriceOK(uniq, region)
+		emitStoreProgress(progress, len(uniq), len(uniq), 0, okN, nil)
+		return c.detailsInOrder(appIDs, region), ""
 	}
 	ctx := c.replaceWishlistCtx()
-	region := storeCC(cc)
-	return c.runAppDetailsJob(ctx, appIDs, region, wishlistCacheCC(region), true, false, progress)
+	if err := c.acquireStoreJob(ctx); err != nil {
+		return nil, storeWaitWarn(err)
+	}
+	defer c.releaseStoreJob()
+	return c.runAppDetailsJob(ctx, appIDs, region, region, true, false, progress)
 }
 
 func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cacheCC string, sendCC, classify bool, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {
@@ -131,6 +173,18 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 	okN := c.countPriceOK(uniq, cacheCC)
 	emitStoreProgress(progress, done, total, failN, okN, nil)
 	warn := ""
+	if len(need) == 0 {
+		if classify {
+			c.classifyGenresFromStore(uniq, cacheCC)
+		}
+		return c.detailsInOrder(appIDs, cacheCC), ""
+	}
+	if ctx.Err() != nil {
+		return c.detailsInOrder(appIDs, cacheCC), ""
+	}
+	if block := storeBlockWarn(); block != "" {
+		return c.detailsInOrder(appIDs, cacheCC), block
+	}
 	runIDWorkers(ctx, need, enrichWorkers, enrichGate("store"), func() time.Duration {
 		if c.stretchStore.Load() || pace.slowMode() {
 			return enrichSlowGap
@@ -368,7 +422,7 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 				return nil, err
 			}
 		}
-		lastErr = c.fetchAppDetailsBatch(appIDs, apiCC, cacheCC, sendCC)
+		lastErr = c.fetchAppDetailsBatch(ctx, appIDs, apiCC, cacheCC, sendCC)
 		if lastErr == nil {
 			break
 		}
@@ -387,7 +441,7 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 		if err := sleepCtx(ctx, priceRetryWait); err != nil {
 			return still, err
 		}
-		if err := c.fetchAppDetailsBatch(still, apiCC, cacheCC, sendCC); err != nil {
+		if err := c.fetchAppDetailsBatch(ctx, still, apiCC, cacheCC, sendCC); err != nil {
 			lastErr = err
 			if isCanceled(err) {
 				return still, err
@@ -402,14 +456,14 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 	return still, lastErr
 }
 
-func (c *Client) fetchAppDetailsBatch(appIDs []int, apiCC, cacheCC string, sendCC bool) error {
+func (c *Client) fetchAppDetailsBatch(ctx context.Context, appIDs []int, apiCC, cacheCC string, sendCC bool) error {
 	params := url.Values{}
 	params.Set("appids", joinAppIDs(appIDs))
 	params.Set("l", "schinese")
 	if sendCC {
 		params.Set("cc", strings.ToLower(storeCC(apiCC)))
 	}
-	body, status, err := c.getJSON(appDetailsURL, params)
+	body, status, err := c.getJSONCtx(ctx, appDetailsURL, params)
 	if err != nil && status == 0 {
 		return err
 	}

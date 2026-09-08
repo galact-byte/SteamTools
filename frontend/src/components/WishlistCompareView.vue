@@ -5,9 +5,13 @@ import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
 import { failuresFromResult } from '../utils/steamIdList.js'
 import { COMPARE_CONFIGS } from '../compareConfigs.js'
-import { exclusiveTabLabel } from '../utils/accountCaption.js'
+import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
 import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue } from '../utils/compareFormat.js'
+import { colorOf } from '../utils/compareColors.js'
+import { egg } from '../utils/egg.js'
+import { overlapPct, discountedRows, sumSaveByCurrency, wishlistHeadline } from '../utils/compareInsights.js'
+import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
@@ -86,10 +90,37 @@ const filteredRows = computed(() => {
   })
 })
 
+const deals = computed(() => discountedRows(intersection.value, 1))
+const hotDeals = computed(() => discountedRows(intersection.value, 50))
+const saveText = computed(() => sumSaveByCurrency(deals.value))
+const valueText = computed(() => sumWishlistValue(union.value))
+const headline = computed(() =>
+  wishlistHeadline(union.value.length, intersection.value.length, deals.value.length, saveText.value, valueText.value)
+)
+const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
+const venn = computed(() => {
+  if (!pair.value) return null
+  const [a, b] = pair.value
+  const aOnly = exclusive.value.find(x => x.steamId === a)?.items?.length || 0
+  const bOnly = exclusive.value.find(x => x.steamId === b)?.items?.length || 0
+  return {
+    aLabel: formatAccountCaption(a, props.accounts),
+    bLabel: formatAccountCaption(b, props.accounts),
+    aOnly,
+    bOnly,
+    both: intersection.value.length,
+    aColor: colorOf(a),
+    bColor: colorOf(b),
+  }
+})
+
 const summaryItems = computed(() => [
   { label: '总愿望单数', value: union.value.length },
   { label: '共同愿望', value: intersection.value.length },
-  { label: '总预估价值', value: sumWishlistValue(union.value) },
+  { label: '重合度', value: overlapPct(intersection.value.length, union.value.length) },
+  { label: '共同中打折', value: `${deals.value.length}（≥50% ${hotDeals.value.length}）` },
+  { label: '优惠合计', value: saveText.value },
+  { label: '总预估价值', value: valueText.value },
 ])
 
 function toggleSort(key) {
@@ -114,8 +145,23 @@ watch(loading, (now, was) => {
 })
 
 async function onSubmit(payload) {
-  await replaceCompare('wishlist', payload)
+  const mode = await replaceCompare('wishlist', payload)
   tab.value = 'intersection'
+  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
+}
+
+async function copyExclusiveIds() {
+  const ids = filteredRows.value.map(r => r.appId).filter(Boolean)
+  if (!ids.length) {
+    emit('toast', '当前列表没有 AppID')
+    return
+  }
+  try {
+    await ClipboardSetText(ids.join(','))
+    emit('toast', `已复制 ${ids.length} 个 AppID`)
+  } catch {
+    emit('toast', '复制失败')
+  }
 }
 
 async function exportCSV() {
@@ -142,17 +188,24 @@ async function exportCSV() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    :from-cache="!!job.fromCache"
+    :cached-at="job.cachedAt || ''"
     progress-kind="wishlist"
     @submit="onSubmit"
     @cancel="cancelCompare('wishlist')"
     @toast="emit('toast', $event)"
   >
-    <CompareSummary :items="summaryItems" />
+    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
     <div class="toolbar">
       <div class="tabs">
-        <button v-for="t in tabs" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
-          {{ t.label }} <span class="badge">{{ t.count }}</span>
-        </button>
+        <button
+          v-for="t in tabs"
+          :key="t.id"
+          class="tab"
+          :class="{ active: tab === t.id }"
+          :style="t.id.startsWith('exclusive-') ? { '--tab-color': colorOf(t.id.slice(10)) } : {}"
+          @click="tab = t.id"
+        >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
         <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / AppID" />
@@ -160,6 +213,7 @@ async function exportCSV() {
           <input type="checkbox" :checked="unifyOn" @change="setFxUnify($event.target.checked)" />
           统一基准货币
         </label>
+        <button class="btn" :disabled="!tabSid || !filteredRows.length" @click="copyExclusiveIds">复制 AppID</button>
         <button class="btn" :disabled="!validIds.length" @click="exportCSV">导出 CSV</button>
         <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
       </div>
@@ -170,6 +224,7 @@ async function exportCSV() {
         <thead>
           <tr>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
+            <th v-if="egg.forceAppId" style="width:90px">AppID</th>
             <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
             <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
             <th style="width:120px">原价</th>
@@ -179,6 +234,7 @@ async function exportCSV() {
         <tbody>
           <tr v-for="row in filteredRows" :key="row.appId">
             <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
+            <td v-if="egg.forceAppId">{{ row.appId }}</td>
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
               <PriceText
                 :price="row.price"
@@ -201,6 +257,7 @@ async function exportCSV() {
       file-name="wishlist_compare"
       :fields="exportFields"
       :rows="filteredRows"
+      :summary-items="summaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
@@ -211,7 +268,7 @@ async function exportCSV() {
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); }
-.tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tab.active { background: var(--accent-soft); border-color: var(--tab-color, var(--accent)); color: var(--tab-color, var(--accent)); font-weight: 600; }
 .badge { margin-left: 4px; opacity: 0.75; }
 .export-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }

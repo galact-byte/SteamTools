@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import {
   EnrichWishlistPrices,
   CancelOwnedEnrich,
+  PeekCachedStorePrices,
   PeekCachedWishlistPrices,
 } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
@@ -45,8 +46,12 @@ export async function peekWishlistCache(ids, cc) {
   if (wishlistStoreJob.cc && wishlistStoreJob.cc !== region) wishlistStoreJob.map = {}
   wishlistStoreJob.cc = region
   try {
-    const data = await PeekCachedWishlistPrices(ids.join(','), region)
+    const data = await PeekCachedStorePrices(ids.join(','), region)
     applyWishlistItems(data?.items || [])
+    const miss = ids.filter(id => !wishlistStoreJob.map[id])
+    if (!miss.length) return
+    const extra = await PeekCachedWishlistPrices(miss.join(','), region)
+    applyWishlistItems(extra?.items || [])
   } catch { /* ignore */ }
 }
 
@@ -76,9 +81,9 @@ export async function runWishlistStoreEnrich(ids, cc) {
   wishlistStoreJob.busy = true
   wishlistStoreJob.progress = {
     current: 0,
-    total: target.length,
+    total: 0,
     failed: 0,
-    message: `正在补全愿望单价格：已完成 0/${target.length}，失败0个`,
+    message: '等待商店通道…',
   }
   logPriceEnrichStart('wishlist', target.length, '愿望单')
   await logProxyUsage('wishlist', '愿望单价格')
@@ -94,7 +99,7 @@ export async function runWishlistStoreEnrich(ids, cc) {
 }
 
 function finishWishlistJob(ids, data) {
-  const canceled = wishlistStoreJob.cancelRequested
+  const canceled = wishlistStoreJob.cancelRequested || String(data?.warning || '').includes('已取消')
   if (data?.kind === 'network' && !canceled) {
     wishlistStoreJob.busy = false
     wishlistStoreJob.kind = 'network'

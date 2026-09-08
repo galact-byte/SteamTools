@@ -76,10 +76,13 @@ func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey s
 		if err := abortCompare(ctx); err != nil {
 			return models.LibraryCompareResult{}, err
 		}
-		emitProgress(onProgress, i+1, total, id, "正在获取游戏库…")
+		emitProgress(onProgress, i, total, id, "正在获取游戏库…")
 		status := models.CompareAccountStatus{SteamID: id, Region: regionOrCN(ccByID[id])}
-		owned, err := c.GetOwnedGamesForCompare(id, webKey, ccByID[id])
+		owned, err := c.GetOwnedGamesForCompare(ctx, id, webKey, ccByID[id])
 		if err != nil {
+			if isCanceled(err) {
+				return models.LibraryCompareResult{}, err
+			}
 			status.Status = compareStatusFailed
 			if errors.Is(err, ErrRateLimited) {
 				status.Message = "请求过于频繁 (429)，请稍后再试"
@@ -92,6 +95,7 @@ func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey s
 			}
 			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
 			result.Accounts = append(result.Accounts, status)
+			emitProgress(onProgress, i+1, total, id, "已完成游戏库")
 			continue
 		}
 		games := filterGames(owned.Games, includeZeroPlaytime)
@@ -104,6 +108,7 @@ func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey s
 			}
 			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
 			result.Accounts = append(result.Accounts, status)
+			emitProgress(onProgress, i+1, total, id, "已完成游戏库")
 			continue
 		}
 
@@ -121,6 +126,7 @@ func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey s
 			}
 		}
 		libraries[id] = lib
+		emitProgress(onProgress, i+1, total, id, "已完成游戏库")
 	}
 
 	if len(result.ValidIDs) < 2 {
@@ -131,7 +137,13 @@ func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey s
 	result.Intersection = buildIntersection(result.ValidIDs, libraries, names)
 	result.Exclusive = buildExclusive(result.ValidIDs, libraries, names)
 	result.Union = buildUnion(result.ValidIDs, libraries, names)
-	c.attachLibraryPrices(&result, libraries, ccByID)
+	if err := abortCompare(ctx); err != nil {
+		return result, err
+	}
+	c.attachLibraryPrices(ctx, &result, libraries, ccByID, onProgress)
+	if err := abortCompare(ctx); err != nil {
+		return result, err
+	}
 	return result, nil
 }
 
@@ -291,12 +303,12 @@ func pickName(appID int, ids []string, libraries map[string]map[int]models.Owned
 	return ""
 }
 
-func (c *Client) attachLibraryPrices(result *models.LibraryCompareResult, libraries map[string]map[int]models.OwnedGameItem, ccByID map[string]string) {
+func (c *Client) attachLibraryPrices(ctx context.Context, result *models.LibraryCompareResult, libraries map[string]map[int]models.OwnedGameItem, ccByID map[string]string, onProgress ProgressFunc) {
 	appIDs := uniqueAppIDsFromLibrary(libraries)
 	if len(appIDs) == 0 {
 		return
 	}
-	prices, warn := c.fetchPricesByCC(appIDs, ccListOf(result.ValidIDs, ccByID))
+	prices, warn := c.fetchPricesByCC(ctx, appIDs, ccListOf(result.ValidIDs, ccByID), onProgress)
 	if warn != "" {
 		result.Messages = append(result.Messages, warn)
 	}

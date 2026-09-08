@@ -37,6 +37,7 @@ export interface CompareSubmitPayload {
   steamIds: string
   includeZero: boolean
   appId: number
+  force?: boolean
 }
 
 export interface CompareFailure {

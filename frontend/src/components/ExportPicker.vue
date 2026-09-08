@@ -10,6 +10,7 @@ const props = defineProps({
   fields: { type: Array, default: () => [] },
   rows: { type: Array, default: () => [] },
   fileName: { type: String, default: 'export' },
+  summaryItems: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['close', 'toast'])
@@ -43,10 +44,22 @@ function cellOf(row, field) {
 
 function payload() {
   const cols = pickedFields()
+  const n = Math.max(2, cols.length)
+  const pad = (arr) => {
+    const row = arr.map(v => String(v ?? ''))
+    while (row.length < n) row.push('')
+    return row.slice(0, n)
+  }
+  const extra = []
+  if (props.summaryItems?.length) {
+    extra.push(pad(['汇总项', '数值']))
+    for (const s of props.summaryItems) extra.push(pad([s.label, s.value]))
+    extra.push(pad([]))
+  }
   return {
     fileName: props.fileName,
     headers: cols.map(c => c.label),
-    rows: props.rows.map(row => cols.map(c => String(cellOf(row, c)))),
+    rows: [...extra, ...props.rows.map(row => pad(cols.map(c => cellOf(row, c))))],
   }
 }
 

@@ -3,6 +3,7 @@ package steam
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,7 +33,7 @@ type Client struct {
 	details        map[string]models.AppDetailItem
 	reviewMu       sync.Mutex
 	reviews        map[string]models.AppReviewItem
-	storeJobMu     sync.Mutex
+	storeJobTok    chan struct{}
 	reviewJobMu    sync.Mutex
 	genreJobMu     sync.Mutex
 	cancelMu       sync.Mutex
@@ -49,29 +50,69 @@ type Client struct {
 }
 
 func NewClient() *Client {
+	tok := make(chan struct{}, 1)
+	tok <- struct{}{}
 	return &Client{
 		details:       map[string]models.AppDetailItem{},
 		reviews:       map[string]models.AppReviewItem{},
 		genres:        map[int]models.AppGenreItem{},
 		compareCancel: map[string]context.CancelFunc{},
+		storeJobTok:   tok,
+	}
+}
+
+func (c *Client) acquireStoreJob(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case <-c.storeJobTok:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) releaseStoreJob() {
+	select {
+	case c.storeJobTok <- struct{}{}:
+	default:
 	}
 }
 
 func (c *Client) throttle() {
+	_ = c.throttleCtx(context.Background())
+}
+
+func (c *Client) throttleCtx(ctx context.Context) error {
 	c.reqMu.Lock()
 	defer c.reqMu.Unlock()
 	if wait := minRequestGap - time.Since(c.lastReq); wait > 0 {
-		time.Sleep(wait)
+		if err := sleepCtx(ctx, wait); err != nil {
+			return err
+		}
 	}
 	c.lastReq = time.Now()
+	return nil
 }
 
 func (c *Client) getJSON(rawURL string, params url.Values) ([]byte, int, error) {
-	return c.getJSONWithUA(rawURL, params, userAgent, true)
+	return c.getJSONCtx(context.Background(), rawURL, params)
+}
+
+func (c *Client) getJSONCtx(ctx context.Context, rawURL string, params url.Values) ([]byte, int, error) {
+	return c.getJSONWithUACtx(ctx, rawURL, params, userAgent, true)
 }
 
 func (c *Client) getJSONWithUA(rawURL string, params url.Values, ua string, throttle bool) ([]byte, int, error) {
-	body, status, err := c.doGET(rawURL, params, ua, "application/json", throttle)
+	return c.getJSONWithUACtx(context.Background(), rawURL, params, ua, throttle)
+}
+
+func (c *Client) getJSONWithUACtx(ctx context.Context, rawURL string, params url.Values, ua string, throttle bool) ([]byte, int, error) {
+	body, status, err := c.doGETCtx(ctx, rawURL, params, ua, "application/json", throttle)
 	if err != nil {
 		return body, status, err
 	}
@@ -85,12 +126,21 @@ func (c *Client) getBody(rawURL string, params url.Values, ua, accept string) ([
 	if accept == "" {
 		accept = "*/*"
 	}
-	return c.doGET(rawURL, params, ua, accept, true)
+	return c.doGETCtx(context.Background(), rawURL, params, ua, accept, true)
 }
 
 func (c *Client) doGET(rawURL string, params url.Values, ua, accept string, throttle bool) ([]byte, int, error) {
+	return c.doGETCtx(context.Background(), rawURL, params, ua, accept, throttle)
+}
+
+func (c *Client) doGETCtx(ctx context.Context, rawURL string, params url.Values, ua, accept string, throttle bool) ([]byte, int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if throttle {
-		c.throttle()
+		if err := c.throttleCtx(ctx); err != nil {
+			return nil, 0, err
+		}
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -99,7 +149,7 @@ func (c *Client) doGET(rawURL string, params url.Values, ua, accept string, thro
 	if len(params) > 0 {
 		u.RawQuery = params.Encode()
 	}
-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, 0, wrapNet(err)
 	}
@@ -119,12 +169,21 @@ func (c *Client) doGET(rawURL string, params url.Values, ua, accept string, thro
 
 	resp, err := httpx.Do(req)
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, 0, err
+		}
 		return nil, 0, wrapNet(err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			if ctx.Err() != nil {
+				return nil, resp.StatusCode, ctx.Err()
+			}
+			return nil, resp.StatusCode, err
+		}
 		return nil, resp.StatusCode, wrapNet(err)
 	}
 	if resp.StatusCode == 429 {
