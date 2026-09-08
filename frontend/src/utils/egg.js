@@ -248,7 +248,8 @@ function startCelebrate() {
   void document.documentElement.offsetWidth
   egg.fxGen += 1
   egg.celebrate = true
-  document.documentElement.classList.add('egg-celebrate')
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!reduce) document.documentElement.classList.add('egg-celebrate')
   if (celebrateTimer) clearTimeout(celebrateTimer)
   celebrateTimer = window.setTimeout(() => {
     egg.celebrate = false

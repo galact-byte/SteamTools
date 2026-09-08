@@ -44,10 +44,7 @@ func (c *Client) ComparePlaytimeStats(ctx context.Context, steamIDsCSV, webKey s
 		games := filterGames(owned.Games, includeZeroPlaytimeFree)
 		if len(games) == 0 {
 			summary.Status = compareStatusExcluded
-			summary.Message = "游戏库为空，不参与统计"
-			if owned.Warning != "" {
-				summary.Message = owned.Warning
-			}
+			summary.Message = ownedSkipMessage(owned, includeZeroPlaytimeFree, "统计")
 			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, summary.Message))
 			result.Accounts = append(result.Accounts, summary)
 			continue

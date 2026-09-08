@@ -828,6 +828,7 @@ export namespace models {
 	    genre: number;
 	    failClass: number;
 	    query: number;
+	    browse: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new CacheKindStats(source);
@@ -841,6 +842,7 @@ export namespace models {
 	        this.genre = source["genre"];
 	        this.failClass = source["failClass"];
 	        this.query = source["query"];
+	        this.browse = source["browse"];
 	    }
 	}
 	export class ClearCacheKinds {
@@ -850,6 +852,7 @@ export namespace models {
 	    genre: boolean;
 	    failClass: boolean;
 	    query: boolean;
+	    browse: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ClearCacheKinds(source);
@@ -863,6 +866,7 @@ export namespace models {
 	        this.genre = source["genre"];
 	        this.failClass = source["failClass"];
 	        this.query = source["query"];
+	        this.browse = source["browse"];
 	    }
 	}
 	export class CompareAccountCell {
@@ -1934,6 +1938,7 @@ export namespace models {
 	    filter: string;
 	    adultOnly: boolean;
 	    chineseOnly: boolean;
+	    force: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new StoreBrowseQuery(source);
@@ -1952,6 +1957,7 @@ export namespace models {
 	        this.filter = source["filter"];
 	        this.adultOnly = source["adultOnly"];
 	        this.chineseOnly = source["chineseOnly"];
+	        this.force = source["force"];
 	    }
 	}
 	export class StoreBrowseSearchResult {

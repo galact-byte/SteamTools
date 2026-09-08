@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { formatAccountCaption } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 
 const props = defineProps({
   steamId: { type: String, default: '' },
@@ -8,11 +8,12 @@ const props = defineProps({
   note: { type: String, default: '' },
 })
 
-const text = computed(() => formatAccountCaption(props.steamId, props.accounts, props.note))
+const full = computed(() => formatAccountCaption(props.steamId, props.accounts, props.note))
+const text = computed(() => shortAccountLabel(props.steamId, props.accounts, props.note))
 </script>
 
 <template>
-  <span class="acct-caption" :title="text">{{ text }}</span>
+  <span class="acct-caption" :title="full">{{ text }}</span>
 </template>
 
 <style scoped>

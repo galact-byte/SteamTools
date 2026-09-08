@@ -21,8 +21,16 @@ export function formatAccountCaption(steamId, accounts = [], noteOverride) {
   return `${note}(${id})`
 }
 
+/** Compact label for chips, tabs, and table headers. Full ID stays in tooltips. */
+export function shortAccountLabel(steamId, accounts = [], noteOverride) {
+  const note = accountNote(steamId, accounts, noteOverride)
+  if (note) return note
+  const id = String(steamId || '')
+  return shortSteamId(id) || id
+}
+
 export function exclusiveTabLabel(steamId, accounts = [], noteOverride) {
-  return `${formatAccountCaption(steamId, accounts, noteOverride)} 独有`
+  return `${shortAccountLabel(steamId, accounts, noteOverride)} 独有`
 }
 
 function isRealSteamName(name, steamId) {

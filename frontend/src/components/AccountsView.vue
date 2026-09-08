@@ -239,12 +239,12 @@ function closeImportModal() {
 }
 
 async function confirmExport() {
-  const p = backupPassword.value
+  const p = backupPassword.value.trim()
   if (p.length < 6) {
     backupPassError.value = '密码至少 6 位'
     return
   }
-  if (p !== backupPassword2.value) {
+  if (p !== backupPassword2.value.trim()) {
     backupPassError.value = '两次密码不一致'
     return
   }
@@ -270,7 +270,7 @@ async function importBackup() {
 
 async function doImport(merge) {
   importOpen.value = false
-  const password = backupPassword.value
+  const password = backupPassword.value.trim()
   if (!merge) {
     const ok = await confirm({
       title: '替换全部账号',
@@ -372,7 +372,7 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
-const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0 })
+const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0 })
 const cachePick = ref({
   store: true,
   wishlist: true,
@@ -380,6 +380,7 @@ const cachePick = ref({
   genre: true,
   failClass: true,
   query: true,
+  browse: true,
 })
 const CACHE_KINDS = [
   { key: 'store', label: '商店价格' },
@@ -388,6 +389,7 @@ const CACHE_KINDS = [
   { key: 'genre', label: '标签' },
   { key: 'failClass', label: '补全失败分类' },
   { key: 'query', label: '页面查询缓存' },
+  { key: 'browse', label: '商店浏览' },
 ]
 const canClearCache = computed(() => CACHE_KINDS.some(k => cachePick.value[k.key]))
 
@@ -572,6 +574,7 @@ function clearedCount(backend, query, kinds) {
   if (kinds.genre) n += backend.genre || 0
   if (kinds.failClass) n += backend.failClass || 0
   if (kinds.query) n += query
+  if (kinds.browse) n += backend.browse || 0
   return n
 }
 

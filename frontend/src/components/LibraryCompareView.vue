@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { ExportLibraryCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures } from '../utils/storePrices.js'
-import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, lastPlayedOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
@@ -63,6 +63,7 @@ const tabs = computed(() => {
     list.push({
       id: `exclusive-${block.steamId}`,
       label: exclusiveTabLabel(block.steamId, props.accounts, block.label),
+      title: formatAccountCaption(block.steamId, props.accounts, block.label),
       count: block.games?.length || 0,
     })
   }
@@ -113,12 +114,15 @@ const exclusiveTexts = computed(() => exclusive.value.map(b =>
   `${formatAccountCaption(b.steamId, props.accounts, b.label)} 独有 ${b.games?.length || 0}`
 ))
 
-const headline = computed(() => libraryHeadline(union.value.length, intersection.value.length, exclusiveTexts.value))
+const headline = computed(() => libraryHeadline(union.value.length, intersection.value.length))
 
 const summaryItems = computed(() => [
   { label: '总游戏数', value: union.value.length },
   { label: '共同拥有', value: intersection.value.length },
   { label: '重合度', value: overlapPct(intersection.value.length, union.value.length) },
+])
+const exportSummaryItems = computed(() => [
+  ...summaryItems.value,
   { label: '各账号独有', value: exclusiveTexts.value.join(' · ') || '—' },
 ])
 
@@ -128,8 +132,10 @@ const venn = computed(() => {
   const aOnly = exclusive.value.find(x => x.steamId === a)?.games?.length || 0
   const bOnly = exclusive.value.find(x => x.steamId === b)?.games?.length || 0
   return {
-    aLabel: formatAccountCaption(a, props.accounts),
-    bLabel: formatAccountCaption(b, props.accounts),
+    aLabel: shortAccountLabel(a, props.accounts),
+    bLabel: shortAccountLabel(b, props.accounts),
+    aTitle: formatAccountCaption(a, props.accounts),
+    bTitle: formatAccountCaption(b, props.accounts),
     aOnly,
     bOnly,
     both: intersection.value.length,
@@ -181,6 +187,7 @@ async function exportCSV() {
           class="tab"
           :class="{ active: tab === t.id }"
           :style="t.id.startsWith('exclusive-') ? { '--tab-color': colorOf(t.id.slice(10)) } : {}"
+          :title="t.title"
           @click="tab = t.id"
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
@@ -216,8 +223,9 @@ async function exportCSV() {
               :key="id"
               class="sortable"
               :style="{ color: colorOf(id) }"
+              :title="formatAccountCaption(id, accounts)"
               @click="toggleSort('playtime')"
-            >{{ formatAccountCaption(id, accounts) }}{{ sortMark('playtime') }}</th>
+            >{{ shortAccountLabel(id, accounts) }}{{ sortMark('playtime') }}</th>
             <th class="sortable" @click="toggleSort('delta')">时长差{{ sortMark('delta') }}</th>
             <th style="width:140px">上次游玩</th>
           </tr>
@@ -238,7 +246,7 @@ async function exportCSV() {
       file-name="library_compare"
       :fields="exportFields"
       :rows="filteredRows"
-      :summary-items="summaryItems"
+      :summary-items="exportSummaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />

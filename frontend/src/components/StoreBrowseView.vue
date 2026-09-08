@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   PeekStoreBrowseTags,
   GetStoreBrowseTags,
@@ -212,7 +212,24 @@ async function loadFeatured() {
   await runSearch(true)
 }
 
-async function runSearch(reset) {
+function cacheAgeText(at) {
+  const t = Date.parse(at)
+  if (!t) return ''
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000))
+  if (m < 1) return '刚刚更新'
+  return `缓存于 ${m} 分钟前`
+}
+
+function maybeLoadMore() {
+  if (loading.value || loadingMore.value) return
+  if (total.value && list.value.length >= total.value) return
+  const el = sentinel.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  if (r.top < window.innerHeight + 140) runSearch(false)
+}
+
+async function runSearch(reset, force) {
   if (adultMode.value && !ready.value) return
   if (!category1.value) {
     list.value = []
@@ -230,6 +247,7 @@ async function runSearch(reset) {
   busy.value = true
   error.value = ''
   const my = ++reqSeq
+  let got = 0
   try {
     const data = await SearchStoreBrowse({
       term: search.value.trim(),
@@ -243,9 +261,11 @@ async function runSearch(reset) {
       filter: listMode.value || adultMode.value ? '' : (TAB_FILTER[tab.value] || ''),
       adultOnly: adultMode.value,
       chineseOnly: chineseOnly.value,
+      force: !!force && !!reset,
     })
     if (my !== reqSeq) return
-    warning.value = data.warning || ''
+    got = (data.items || []).length
+    warning.value = data.warning || (data.fromCache ? cacheAgeText(data.cachedAt) : '')
     list.value = reset ? (data.items || []) : [...list.value, ...(data.items || [])]
     total.value = data.total || list.value.length
     start.value = list.value.length
@@ -254,7 +274,13 @@ async function runSearch(reset) {
     if (my !== reqSeq) return
     if (!list.value.length) error.value = e?.message || String(e)
   } finally {
-    if (my === reqSeq) busy.value = false
+    if (my === reqSeq) {
+      busy.value = false
+      if (reset || got > 0) {
+        await nextTick()
+        if (my === reqSeq) maybeLoadMore()
+      }
+    }
   }
 }
 
@@ -317,7 +343,7 @@ function pickTab(id) {
 }
 
 function onRefresh() {
-  runSearch(true)
+  runSearch(true, true)
 }
 
 function scheduleReload(ms) {
@@ -384,6 +410,10 @@ function onScrollEnd(entries) {
   runSearch(false)
 }
 
+watch(() => props.region, (r) => {
+  const next = initCC(r)
+  if (cc.value !== next) cc.value = next
+})
 watch(cc, (now, prev) => {
   syncPriceSlider(prev)
   featured.value = null

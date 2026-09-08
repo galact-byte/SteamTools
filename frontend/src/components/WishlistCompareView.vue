@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { ExportWishlistCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
-import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
@@ -49,6 +49,7 @@ const tabs = computed(() => {
     list.push({
       id: `exclusive-${block.steamId}`,
       label: exclusiveTabLabel(block.steamId, props.accounts, block.label),
+      title: formatAccountCaption(block.steamId, props.accounts, block.label),
       count: block.items?.length || 0,
     })
   }
@@ -87,7 +88,7 @@ const hotDeals = computed(() => discountedRows(intersection.value, 50))
 const saveText = computed(() => sumSaveByCurrency(deals.value))
 const valueText = computed(() => sumWishlistValue(union.value))
 const headline = computed(() =>
-  wishlistHeadline(union.value.length, intersection.value.length, deals.value.length, saveText.value, valueText.value)
+  wishlistHeadline(union.value.length, intersection.value.length, deals.value.length)
 )
 const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
 const venn = computed(() => {
@@ -96,8 +97,10 @@ const venn = computed(() => {
   const aOnly = exclusive.value.find(x => x.steamId === a)?.items?.length || 0
   const bOnly = exclusive.value.find(x => x.steamId === b)?.items?.length || 0
   return {
-    aLabel: formatAccountCaption(a, props.accounts),
-    bLabel: formatAccountCaption(b, props.accounts),
+    aLabel: shortAccountLabel(a, props.accounts),
+    bLabel: shortAccountLabel(b, props.accounts),
+    aTitle: formatAccountCaption(a, props.accounts),
+    bTitle: formatAccountCaption(b, props.accounts),
     aOnly,
     bOnly,
     both: intersection.value.length,
@@ -176,6 +179,7 @@ async function exportCSV() {
           class="tab"
           :class="{ active: tab === t.id }"
           :style="t.id.startsWith('exclusive-') ? { '--tab-color': colorOf(t.id.slice(10)) } : {}"
+          :title="t.title"
           @click="tab = t.id"
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>

@@ -4,7 +4,7 @@ import { GetCacheStats } from '../../wailsjs/go/main/App'
 import { useEscapeTick } from '../composables/useAppConfirm.js'
 import { pageLabel } from '../utils/errorLog.js'
 import {
-  egg, closeEgg, setLabNav, setDebug,
+  egg, closeEgg, setLabNav,
   readStats, topPages, formatRun, formatBytes, localStorageBytes,
   APP_VERSION, APP_BUILD_TIME, visibleLabItems,
 } from '../utils/egg.js'
@@ -40,7 +40,7 @@ async function refresh() {
   let disk = '磁盘条数暂不可用'
   try {
     const s = await GetCacheStats()
-    disk = `商店 ${s.store} · 愿望单 ${s.wishlist} · 评测 ${s.review} · 标签 ${s.genre}`
+    disk = `商店 ${s.store} · 愿望单 ${s.wishlist} · 评测 ${s.review} · 标签 ${s.genre} · 浏览 ${s.browse || 0}`
   } catch { /* ignore */ }
   cacheLine.value = `${formatBytes(localStorageBytes())}（浏览器） · ${disk}`
 }
@@ -66,13 +66,6 @@ async function refresh() {
             {{ it.label }}
           </label>
           <p class="hint">勾选后侧栏「全局游戏工具」会出现对应菜单</p>
-        </section>
-        <section class="block">
-          <h4>调试</h4>
-          <label class="sw">
-            <input type="checkbox" :checked="egg.debugMode" @change="setDebug($event.target.checked)" />
-            调试模式
-          </label>
         </section>
         <section class="block meta">
           <p>v{{ APP_VERSION }} · {{ APP_BUILD_TIME }}</p>
@@ -212,5 +205,9 @@ async function refresh() {
 @keyframes egg-spark {
   0% { transform: rotate(var(--a)) translateY(0) scale(1.2); opacity: 1; }
   100% { transform: rotate(var(--a)) translateY(-46vh) scale(0.15); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .egg-fx-grid, .egg-fx-scan, .egg-fx-ring, .egg-fx-spark { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  .egg-fx-flash { animation: egg-flash 0.4s ease-out both; }
 }
 </style>

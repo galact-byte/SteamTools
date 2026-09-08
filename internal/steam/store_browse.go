@@ -212,7 +212,7 @@ func (c *Client) SearchStoreBrowse(q models.StoreBrowseQuery) (models.StoreBrows
 		loadFn, saveFn = loadAdultSearchCache, saveAdultSearchCache
 	}
 	cached, at, has := loadFn(key)
-	if has && time.Since(at) <= browseCacheTTL {
+	if !q.Force && has && time.Since(at) <= browseCacheTTL {
 		return stampSearch(cached, at, true), nil
 	}
 	result, err := c.fetchBrowseSearch(q)

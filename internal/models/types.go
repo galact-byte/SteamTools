@@ -592,6 +592,7 @@ type ClearCacheKinds struct {
 	Genre     bool `json:"genre"`
 	FailClass bool `json:"failClass"`
 	Query     bool `json:"query"`
+	Browse    bool `json:"browse"`
 }
 
 type CacheKindStats struct {
@@ -601,6 +602,7 @@ type CacheKindStats struct {
 	Genre     int `json:"genre"`
 	FailClass int `json:"failClass"`
 	Query     int `json:"query"`
+	Browse    int `json:"browse"`
 }
 
 type EggSettings struct {
@@ -648,6 +650,7 @@ type StoreBrowseQuery struct {
 	Filter      string `json:"filter"`
 	AdultOnly   bool   `json:"adultOnly"`
 	ChineseOnly bool   `json:"chineseOnly"`
+	Force       bool   `json:"force"`
 }
 
 type StoreBrowseSearchResult struct {

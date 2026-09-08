@@ -45,33 +45,26 @@ export function discountedRows(rows, minPct = 1) {
   return (rows || []).filter(r => (Number(r.discountPercent) || 0) >= minPct)
 }
 
-export function libraryHeadline(unionN, commonN, exclusiveTexts) {
-  const pct = overlapPct(commonN, unionN)
-  let s = `合计 ${unionN} 款，共同 ${commonN} 款，重合度 ${pct}`
-  if (exclusiveTexts?.length) s += `。${exclusiveTexts.join('，')}`
+export function libraryHeadline(unionN, commonN) {
+  return `合计 ${unionN} 款 · 共同 ${commonN} 款 · 重合度 ${overlapPct(commonN, unionN)}`
+}
+
+export function wishlistHeadline(unionN, commonN, dealN) {
+  return `共同愿望 ${commonN} / 合计 ${unionN} · 打折 ${dealN} 款`
+}
+
+export function friendsHeadline(unionN, commonN) {
+  return `好友合计 ${unionN} · 共同 ${commonN} · 重合度 ${overlapPct(commonN, unionN)}`
+}
+
+export function achievementHeadline(total, gap) {
+  let s = `总成就 ${total || '—'}`
+  if (gap != null) s += ` · 解锁差距 ${gap}`
   return s
 }
 
-export function wishlistHeadline(unionN, commonN, dealN, saveText, valueText) {
-  return `共同愿望 ${commonN} / 合计 ${unionN}。打折 ${dealN} 款，优惠 ${saveText}，总预估 ${valueText}`
-}
-
-export function friendsHeadline(unionN, commonN, accountTexts) {
-  let s = `好友合计 ${unionN}，共同 ${commonN}，重合度 ${overlapPct(commonN, unionN)}`
-  if (accountTexts?.length) s += `。${accountTexts.join('，')}`
-  return s
-}
-
-export function achievementHeadline(total, rateTexts, gap) {
-  let s = `总成就 ${total || '—'}。${rateTexts.join('，') || '—'}`
-  if (gap != null) s += `。解锁数差距 ${gap}`
-  return s
-}
-
-export function playtimeHeadline(totalText, accountTexts) {
-  let s = `合计时长 ${totalText}`
-  if (accountTexts?.length) s += `。${accountTexts.join('，')}`
-  return s
+export function playtimeHeadline(totalText) {
+  return `合计时长 ${totalText}`
 }
 
 export function formatDelta(minutes) {

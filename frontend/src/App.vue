@@ -732,11 +732,6 @@ async function openDashboardProfile(accountId) {
   await handleQuery()
 }
 
-function isSearchField(el) {
-  if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return false
-  return el.type === 'search' || el.classList.contains('search-input')
-}
-
 function refreshCurrentPage() {
   const id = page.value
   if (id === 'players') {
@@ -766,12 +761,6 @@ function onKeydown(e) {
   if (e.key === 'f' || e.key === 'F') {
     e.preventDefault()
     document.querySelector('.content .search-input, .content input[type=search]')?.focus()
-    return
-  }
-  if (e.key === 'r' || e.key === 'R') {
-    e.preventDefault()
-    if (isSearchField(e.target)) return
-    refreshCurrentPage()
   }
 }
 

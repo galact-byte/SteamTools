@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { ExportAchievementCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { formatAccountCaption } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { colorOf } from '../utils/compareColors.js'
 import { achievementHeadline, onlyUnlockedRows, allLockedRows } from '../utils/compareInsights.js'
@@ -33,7 +33,8 @@ const tabs = computed(() => {
   for (const acc of okAccounts.value) {
     list.push({
       id: `only-${acc.steamId}`,
-      label: `${formatAccountCaption(acc.steamId, props.accounts, acc.label)} 已解锁对方未解锁`,
+      label: `${shortAccountLabel(acc.steamId, props.accounts, acc.label)} 独有解锁`,
+      title: formatAccountCaption(acc.steamId, props.accounts, acc.label),
       count: onlyUnlockedRows(okAccounts.value, acc.steamId).length,
     })
   }
@@ -66,7 +67,13 @@ const filteredRows = computed(() => {
 
 const rates = computed(() => okAccounts.value.map(a => {
   const pct = a.totalCount ? Math.round((a.unlockedCount / a.totalCount) * 100) : 0
-  return { sid: a.steamId, label: formatAccountCaption(a.steamId, props.accounts, a.label), pct, n: a.unlockedCount }
+  return {
+    sid: a.steamId,
+    label: shortAccountLabel(a.steamId, props.accounts, a.label),
+    title: formatAccountCaption(a.steamId, props.accounts, a.label),
+    pct,
+    n: a.unlockedCount,
+  }
 }))
 const gap = computed(() => {
   const ns = rates.value.map(r => r.n)
@@ -75,14 +82,23 @@ const gap = computed(() => {
 })
 const headline = computed(() => achievementHeadline(
   okAccounts.value[0]?.totalCount || commonUnlocked.value.length,
-  rates.value.map(r => `${r.label} ${r.pct}%`),
   gap.value,
 ))
 const summaryItems = computed(() => [
   { label: '总成就数', value: okAccounts.value[0]?.totalCount || '—' },
-  { label: '各账号解锁数', value: rates.value.map(r => `${r.label} ${r.n}`).join(' · ') || '—' },
-  { label: '完成率', value: rates.value.map(r => `${r.label} ${r.pct}%`).join(' · ') || '—' },
   { label: '解锁数差距', value: gap.value },
+])
+const breakdown = computed(() => rates.value.map(r => ({
+  sid: r.sid,
+  label: r.label,
+  title: r.title,
+  value: r.n,
+  sub: `${r.pct}%`,
+  color: colorOf(r.sid),
+})))
+const exportSummaryItems = computed(() => [
+  ...summaryItems.value,
+  ...rates.value.map(r => ({ label: r.title, value: `${r.n}（${r.pct}%）` })),
 ])
 
 const exportFields = [
@@ -136,7 +152,7 @@ async function exportJSON() {
     <div v-if="result?.gameName" class="game-title">
       <StoreGameName :app-id="result.appId" :name="result.gameName" />
     </div>
-    <CompareSummary :items="summaryItems" :headline="headline" />
+    <CompareSummary :items="summaryItems" :headline="headline" :breakdown="breakdown" breakdown-title="各账号解锁 / 完成率" />
     <div class="toolbar">
       <div class="tabs">
         <button
@@ -145,6 +161,7 @@ async function exportJSON() {
           class="tab"
           :class="{ active: tab === t.id }"
           :style="t.id.startsWith('only-') ? { '--tab-color': colorOf(t.id.slice(5)) } : {}"
+          :title="t.title"
           @click="tab = t.id"
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
@@ -184,7 +201,7 @@ async function exportJSON() {
       file-name="achievement_compare"
       :fields="exportFields"
       :rows="filteredRows"
-      :summary-items="summaryItems"
+      :summary-items="exportSummaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />

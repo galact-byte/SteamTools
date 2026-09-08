@@ -230,3 +230,14 @@ html.egg-celebrate body {
     filter: brightness(1) saturate(1) drop-shadow(0 0 0 transparent);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html.egg-celebrate {
+    perspective: none;
+    background: inherit;
+  }
+  html.egg-celebrate body {
+    animation: none !important;
+    filter: none;
+  }
+}

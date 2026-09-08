@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { ExportFriendsCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { openSteamProfile } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
@@ -49,6 +49,7 @@ const tabs = computed(() => {
     list.push({
       id: `exclusive-${block.steamId}`,
       label: exclusiveTabLabel(block.steamId, props.accounts, block.label),
+      title: formatAccountCaption(block.steamId, props.accounts, block.label),
       count: block.friends?.length || 0,
     })
   }
@@ -71,22 +72,32 @@ const filteredRows = computed(() => {
   )
 })
 
-const accountTexts = computed(() => okAccounts.value.map(a =>
-  `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${a.gameCount || 0} 好友`
-))
-const headline = computed(() => friendsHeadline(union.value.length, common.value.length, accountTexts.value))
+const headline = computed(() => friendsHeadline(union.value.length, common.value.length))
 const summaryItems = computed(() => [
   { label: '好友总数', value: union.value.length },
   { label: '共同好友', value: common.value.length },
   { label: '重合度', value: overlapPct(common.value.length, union.value.length) },
-  { label: '各账号好友数', value: accountTexts.value.join(' · ') || '—' },
+])
+const breakdown = computed(() => okAccounts.value.map(a => ({
+  sid: a.steamId,
+  label: shortAccountLabel(a.steamId, props.accounts, a.label),
+  title: formatAccountCaption(a.steamId, props.accounts, a.label),
+  value: a.gameCount || 0,
+  sub: '好友',
+  color: colorOf(a.steamId),
+})))
+const exportSummaryItems = computed(() => [
+  ...summaryItems.value,
+  ...breakdown.value.map(b => ({ label: b.title, value: `${b.value} 好友` })),
 ])
 const venn = computed(() => {
   if (!pair.value) return null
   const [a, b] = pair.value
   return {
-    aLabel: formatAccountCaption(a, props.accounts),
-    bLabel: formatAccountCaption(b, props.accounts),
+    aLabel: shortAccountLabel(a, props.accounts),
+    bLabel: shortAccountLabel(b, props.accounts),
+    aTitle: formatAccountCaption(a, props.accounts),
+    bTitle: formatAccountCaption(b, props.accounts),
     aOnly: exclusive.value.find(x => x.steamId === a)?.friends?.length || 0,
     bOnly: exclusive.value.find(x => x.steamId === b)?.friends?.length || 0,
     both: common.value.length,
@@ -112,7 +123,7 @@ async function exportJSON() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
+    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" :breakdown="breakdown" breakdown-title="各账号好友数" />
     <div class="toolbar">
       <div class="tabs">
         <button
@@ -121,6 +132,7 @@ async function exportJSON() {
           class="tab"
           :class="{ active: tab === t.id }"
           :style="t.id.startsWith('exclusive-') ? { '--tab-color': colorOf(t.id.slice(10)) } : {}"
+          :title="t.title"
           @click="tab = t.id"
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
@@ -160,7 +172,7 @@ async function exportJSON() {
       file-name="friends_compare"
       :fields="exportFields"
       :rows="filteredRows"
-      :summary-items="summaryItems"
+      :summary-items="exportSummaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
