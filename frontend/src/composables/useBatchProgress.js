@@ -1,12 +1,17 @@
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, unref, onMounted, onUnmounted } from 'vue'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 
 export function useBatchProgress(kind = '') {
   const progress = ref(null)
   let off = null
 
+  function currentKind() {
+    return typeof kind === 'function' ? kind() : unref(kind)
+  }
+
   function onProgress(data) {
-    if (kind && data?.kind !== kind) return
+    const k = currentKind()
+    if (k && data?.kind !== k) return
     progress.value = data
   }
 

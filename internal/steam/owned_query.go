@@ -96,10 +96,6 @@ func peekOwnedQuery(steamID string) (models.OwnedGamesResult, bool) {
 	if !ok {
 		return models.OwnedGamesResult{}, false
 	}
-	at, err := parseOwnedAt(rec.At)
-	if err != nil || time.Since(at) > ownedQueryTTL {
-		return models.OwnedGamesResult{}, false
-	}
 	return rec.Result, true
 }
 
@@ -124,9 +120,10 @@ func (c *Client) SeedOwnedQueryCache(steamID, dataJSON, at string) error {
 	}
 	ts, err := parseOwnedAt(at)
 	if err != nil || time.Since(ts) > ownedQueryTTL {
-		return nil
+		at = time.Now().UTC().Format(time.RFC3339)
+	} else {
+		at = ts.UTC().Format(time.RFC3339)
 	}
-	at = ts.UTC().Format(time.RFC3339)
 	ownedQueryMu.Lock()
 	defer ownedQueryMu.Unlock()
 	d := loadOwnedQueryLocked()

@@ -1,7 +1,6 @@
 <script setup>
 import { ref, toRef, computed } from 'vue'
 import { useDataTable } from '../composables/useDataTable.js'
-import { egg } from '../utils/egg.js'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
@@ -17,22 +16,11 @@ const props = defineProps({
 })
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
-const displayColumns = computed(() => {
-  const cols = [...(props.columns || [])]
-  if (!egg.forceAppId || cols.some(c => c.key === 'appId')) return cols
-  const has = (props.rows || []).some(r => r && r.appId != null && r.appId !== '')
-  if (!has) return cols
-  const idx = cols.findIndex(c => c.key === 'name' || c.key === 'gameName')
-  const col = { key: 'appId', label: 'AppID', width: '100px' }
-  if (idx >= 0) cols.splice(idx, 0, col)
-  else cols.unshift(col)
-  return cols
-})
-const columnsRef = displayColumns
+const columnsRef = toRef(props, 'columns')
 const rowsRef = toRef(props, 'rows')
 const { search, sortKey, sortDir, filteredRows, toggleSort, exportCSV, exportJSON } =
   useDataTable(rowsRef, columnsRef, { sortKey: props.initialSortKey, sortDir: props.initialSortDir })
-const exportFields = computed(() => (displayColumns.value || []).filter(c => c.key !== '_actions').map(c => ({
+const exportFields = computed(() => (props.columns || []).filter(c => c.key !== '_actions').map(c => ({
   key: c.key,
   label: c.label,
   accessor: c.accessor,
@@ -63,7 +51,7 @@ const exportFields = computed(() => (displayColumns.value || []).filter(c => c.k
         <thead>
           <tr>
             <th
-              v-for="col in displayColumns"
+              v-for="col in columns"
               :key="col.key"
               :style="col.width ? { width: col.width } : {}"
               :class="{ sortable: col.sortable !== false, active: sortKey === col.key }"
@@ -76,7 +64,7 @@ const exportFields = computed(() => (displayColumns.value || []).filter(c => c.k
         </thead>
         <tbody>
           <tr v-for="(row, ri) in filteredRows" :key="ri">
-              <td v-for="col in displayColumns" :key="col.key">
+              <td v-for="col in columns" :key="col.key">
               <slot :name="'cell-' + col.key" :row="row" :value="col.accessor ? col.accessor(row) : row[col.key]">
                 {{ col.accessor ? col.accessor(row) : row[col.key] }}
               </slot>

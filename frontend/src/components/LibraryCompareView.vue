@@ -3,28 +3,22 @@ import { ref, computed, watch } from 'vue'
 import { ExportLibraryCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures } from '../utils/storePrices.js'
-import { failuresFromResult } from '../utils/steamIdList.js'
-import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { compareState } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, lastPlayedOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { egg } from '../utils/egg.js'
 import {
   overlapPct, playtimeDeltaMin, formatDelta, tagsOfApp, uniqueTagsOf, libraryHeadline,
 } from '../utils/compareInsights.js'
-import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
-  prefillIds: { type: String, default: '' },
 })
 
 const emit = defineEmits(['toast'])
-const config = COMPARE_CONFIGS.library
 const exportOpen = ref(false)
 const search = ref('')
 const sortKey = ref('playtime')
@@ -36,12 +30,10 @@ const playFilter = ref('')
 const job = computed(() => compareState.library)
 const result = computed(() => job.value.result)
 const loading = computed(() => job.value.loading)
-const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const intersection = computed(() => result.value?.intersection || [])
 const exclusive = computed(() => result.value?.exclusive || [])
 const union = computed(() => result.value?.union || [])
-const failures = computed(() => failuresFromResult(result.value))
 const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
 const tagOptions = computed(() => uniqueTagsOf(intersection.value))
 
@@ -163,12 +155,6 @@ watch(loading, (now, was) => {
   if (was && !now && result.value) logPriceEnrichFailures('compare', collectFailedPriceItems(result.value))
 })
 
-async function onSubmit(payload) {
-  const mode = await replaceCompare('library', payload)
-  tab.value = 'intersection'
-  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
-}
-
 async function exportCSV() {
   if (!result.value?.validIds?.length) return
   try {
@@ -185,21 +171,7 @@ async function exportCSV() {
 </script>
 
 <template>
-  <CompareShell
-    :accounts="accounts"
-    :prefill-ids="prefillIds"
-    :config="config"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    :failures="failures"
-    :from-cache="!!job.fromCache"
-    :cached-at="job.cachedAt || ''"
-    progress-kind="library"
-    @submit="onSubmit"
-    @cancel="cancelCompare('library')"
-    @toast="emit('toast', $event)"
-  >
+  <div>
     <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
     <div class="toolbar">
       <div class="tabs">
@@ -239,7 +211,6 @@ async function exportCSV() {
           <tr>
             <th style="width:56px">排名</th>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th v-if="egg.forceAppId" style="width:90px">AppID</th>
             <th
               v-for="id in validIds"
               :key="id"
@@ -255,7 +226,6 @@ async function exportCSV() {
           <tr v-for="(row, i) in filteredRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
             <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
-            <td v-if="egg.forceAppId">{{ row.appId }}</td>
             <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
             <td>{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
             <td>{{ lastPlayedOf(row, tabSid) || lastPlayedOf(row, validIds[0]) || '—' }}</td>
@@ -272,7 +242,7 @@ async function exportCSV() {
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
-  </CompareShell>
+  </div>
 </template>
 
 <style scoped>

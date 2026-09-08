@@ -2,36 +2,28 @@
 import { ref, computed } from 'vue'
 import { ExportFriendsCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { failuresFromResult } from '../utils/steamIdList.js'
-import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { compareState } from '../utils/compareJobs.js'
 import { openSteamProfile } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import { overlapPct, friendsHeadline } from '../utils/compareInsights.js'
-import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
-  prefillIds: { type: String, default: '' },
 })
 const emit = defineEmits(['toast'])
-const config = COMPARE_CONFIGS.friends
 const exportOpen = ref(false)
 const search = ref('')
 const tab = ref('common')
 
 const job = computed(() => compareState.friends)
 const result = computed(() => job.value.result)
-const loading = computed(() => job.value.loading)
-const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const common = computed(() => result.value?.common || [])
 const union = computed(() => result.value?.union || [])
 const exclusive = computed(() => result.value?.exclusive || [])
-const failures = computed(() => failuresFromResult(result.value))
 const okAccounts = computed(() => (result.value?.accounts || []).filter(a => a.status === 'ok'))
 const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
 
@@ -103,12 +95,6 @@ const venn = computed(() => {
   }
 })
 
-async function onSubmit(payload) {
-  const mode = await replaceCompare('friends', payload)
-  tab.value = 'common'
-  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
-}
-
 async function exportJSON() {
   if (!result.value?.validIds?.length) return
   try {
@@ -125,21 +111,7 @@ async function exportJSON() {
 </script>
 
 <template>
-  <CompareShell
-    :accounts="accounts"
-    :prefill-ids="prefillIds"
-    :config="config"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    :failures="failures"
-    :from-cache="!!job.fromCache"
-    :cached-at="job.cachedAt || ''"
-    progress-kind="friends"
-    @submit="onSubmit"
-    @cancel="cancelCompare('friends')"
-    @toast="emit('toast', $event)"
-  >
+  <div>
     <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
     <div class="toolbar">
       <div class="tabs">
@@ -192,7 +164,7 @@ async function exportJSON() {
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
-  </CompareShell>
+  </div>
 </template>
 
 <style scoped>

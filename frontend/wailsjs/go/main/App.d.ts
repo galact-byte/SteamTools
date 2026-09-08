@@ -156,7 +156,7 @@ export function ResolveVanityURL(arg1:string,arg2:string):Promise<models.Resolve
 
 export function SaveAccountsBackupFile():Promise<string>;
 
-export function SaveEggSettings(arg1:boolean):Promise<void>;
+export function SaveEggSettings(arg1: models.EggSettings):Promise<void>;
 
 export function SaveManualRates(arg1:Record<string, number>):Promise<models.ExchangeRatesDTO>;
 

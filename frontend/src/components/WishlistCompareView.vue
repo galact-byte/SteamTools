@@ -3,16 +3,12 @@ import { ref, computed, watch } from 'vue'
 import { ExportWishlistCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
-import { failuresFromResult } from '../utils/steamIdList.js'
-import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { compareState } from '../utils/compareJobs.js'
 import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { egg } from '../utils/egg.js'
 import { overlapPct, discountedRows, sumSaveByCurrency, wishlistHeadline } from '../utils/compareInsights.js'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
-import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -22,10 +18,8 @@ import { fxUnify, setFxUnify } from '../composables/useFx.js'
 const unifyOn = fxUnify
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
-  prefillIds: { type: String, default: '' },
 })
 const emit = defineEmits(['toast'])
-const config = COMPARE_CONFIGS.wishlist
 const exportOpen = ref(false)
 const search = ref('')
 const sortKey = ref('discount')
@@ -35,12 +29,10 @@ const tab = ref('intersection')
 const job = computed(() => compareState.wishlist)
 const result = computed(() => job.value.result)
 const loading = computed(() => job.value.loading)
-const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const intersection = computed(() => result.value?.intersection || [])
 const union = computed(() => result.value?.union || [])
 const exclusive = computed(() => result.value?.exclusive || [])
-const failures = computed(() => failuresFromResult(result.value))
 
 const exportFields = computed(() => [
   { key: 'appId', label: 'AppID' },
@@ -144,12 +136,6 @@ watch(loading, (now, was) => {
   if (fail) emit('toast', fail)
 })
 
-async function onSubmit(payload) {
-  const mode = await replaceCompare('wishlist', payload)
-  tab.value = 'intersection'
-  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
-}
-
 async function copyExclusiveIds() {
   const ids = filteredRows.value.map(r => r.appId).filter(Boolean)
   if (!ids.length) {
@@ -180,21 +166,7 @@ async function exportCSV() {
 </script>
 
 <template>
-  <CompareShell
-    :accounts="accounts"
-    :prefill-ids="prefillIds"
-    :config="config"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    :failures="failures"
-    :from-cache="!!job.fromCache"
-    :cached-at="job.cachedAt || ''"
-    progress-kind="wishlist"
-    @submit="onSubmit"
-    @cancel="cancelCompare('wishlist')"
-    @toast="emit('toast', $event)"
-  >
+  <div>
     <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
     <div class="toolbar">
       <div class="tabs">
@@ -224,7 +196,6 @@ async function exportCSV() {
         <thead>
           <tr>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th v-if="egg.forceAppId" style="width:90px">AppID</th>
             <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
             <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
             <th style="width:120px">原价</th>
@@ -234,7 +205,6 @@ async function exportCSV() {
         <tbody>
           <tr v-for="row in filteredRows" :key="row.appId">
             <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
-            <td v-if="egg.forceAppId">{{ row.appId }}</td>
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
               <PriceText
                 :price="row.price"
@@ -261,7 +231,7 @@ async function exportCSV() {
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
-  </CompareShell>
+  </div>
 </template>
 
 <style scoped>

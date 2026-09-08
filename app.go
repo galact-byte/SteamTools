@@ -33,6 +33,7 @@ func (a *App) startup(ctx context.Context) {
 	cfg, _ := settings.Load()
 	a.config = cfg
 	_ = httpx.Load()
+	_ = settings.LoadEgg()
 }
 
 func (a *App) ValidateSteamID(steamID string) error {

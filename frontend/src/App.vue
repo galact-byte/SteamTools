@@ -44,22 +44,19 @@ import GameStatsView from './components/GameStatsView.vue'
 import NewsView from './components/NewsView.vue'
 import PlayersOnlineView from './components/PlayersOnlineView.vue'
 import StoreBrowseView from './components/StoreBrowseView.vue'
-import LibraryCompareView from './components/LibraryCompareView.vue'
-import WishlistCompareView from './components/WishlistCompareView.vue'
-import PlaytimeStatsView from './components/PlaytimeStatsView.vue'
-import AchievementCompareView from './components/AchievementCompareView.vue'
+import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
-import FriendsCompareView from './components/FriendsCompareView.vue'
 import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
 import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
-import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings } from './utils/egg.js'
+import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
+import { COMPARE_PAGE_KIND } from './compareConfigs.js'
 
 const fxOn = fxEnabled
 const fxInfo = fxMeta
@@ -89,11 +86,7 @@ const navGroups = [
     id: 'compare',
     label: '多账号比对',
     items: [
-      { id: 'compare', label: '库比对', icon: '🔀' },
-      { id: 'wishcompare', label: '愿望单比对', icon: '💫' },
-      { id: 'achcompare', label: '成就比对', icon: '🎯' },
-      { id: 'friendcompare', label: '好友比对', icon: '🤝' },
-      { id: 'playtime', label: '时长统计', icon: '⏱️' },
+      { id: 'compare', label: '多账号比对中心', icon: '🔀' },
       { id: 'inspect', label: '账号检查', icon: '🔍' },
     ],
   },
@@ -115,22 +108,25 @@ const navGroups = [
 
 const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
 const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
-const labNav = { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' }
 const visibleNavGroups = computed(() => {
-  if (!egg.pin) return navGroups
-  return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, labNav] })
+  const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id])
+  if (!extra.length) return navGroups
+  return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...extra] })
 })
 const allNavItems = computed(() => {
   const items = [accountsNav, logsNav]
   visibleNavGroups.value.forEach(g => items.push(...g.items))
-  if (page.value === 'storebrowse' && !items.some(i => i.id === 'storebrowse')) items.push(labNav)
+  if (page.value === 'storebrowse' && !items.some(i => i.id === 'storebrowse')) {
+    const lab = LAB_NAV_ITEMS.find(i => i.id === 'storebrowse')
+    if (lab) items.push(lab)
+  }
   return items
 })
 
 const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse']
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned' }
-const multiAccountPages = ['compare', 'wishcompare', 'playtime', 'achcompare', 'inspect', 'friendcompare']
+const multiAccountPages = ['compare', 'inspect']
 const cacheablePages = ['dashboard', 'profile', 'owned', 'recent', 'wishlist', 'badges', 'friends', 'bans']
 const appCachePages = ['achievements']
 const QUERY_API = {
@@ -150,6 +146,7 @@ const theme = ref(localStorage.getItem('steamtools-theme') || 'light')
 const collapsedGroups = ref({})
 const batchProgress = ref(null)
 const comparePrefill = ref('')
+const compareKind = ref('library')
 const results = ref({})
 const errors = ref({})
 const loading = ref({})
@@ -192,8 +189,7 @@ function toggleGroup(groupId) {
   collapsedGroups.value = { ...collapsedGroups.value, [groupId]: !isGroupCollapsed(groupId) }
 }
 function applyTheme() {
-  const mode = egg.retro ? 'steam' : (theme.value === 'dark' ? 'dark' : 'light')
-  document.documentElement.setAttribute('data-theme', mode)
+  document.documentElement.setAttribute('data-theme', theme.value === 'dark' ? 'dark' : 'light')
   localStorage.setItem('steamtools-theme', theme.value)
 }
 function toggleTheme() {
@@ -202,11 +198,14 @@ function toggleTheme() {
 }
 
 watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
-watch(() => egg.pin, (on) => {
-  if (!on && page.value === 'storebrowse') page.value = 'players'
-})
 
 watch(page, (p, prev) => {
+  const hubKind = COMPARE_PAGE_KIND[p]
+  if (hubKind) {
+    compareKind.value = hubKind
+    page.value = 'compare'
+    return
+  }
   if (removedPages[p]) {
     page.value = removedPages[p]
     return
@@ -686,7 +685,12 @@ function navigateToCompare(targetPage, steamIds) {
   comparePrefill.value = steamIds
   const idSet = new Set(String(steamIds || '').split(/[\s,;]+/).filter(Boolean))
   selectedCompareIds.value = accounts.value.filter(a => idSet.has(a.steamId)).map(a => a.id)
-  page.value = targetPage
+  if (targetPage === 'inspect') {
+    page.value = 'inspect'
+    return
+  }
+  compareKind.value = COMPARE_PAGE_KIND[targetPage] || 'library'
+  page.value = 'compare'
 }
 async function onAccountsChanged() {
   const prev = activeAccountId.value
@@ -1008,39 +1012,17 @@ onUnmounted(() => {
             :accounts="accounts"
             @toast="showToast"
           />
-          <LibraryCompareView
+          <CompareHub
             v-else-if="page === 'compare'"
             :accounts="accounts"
             :prefill-ids="comparePrefill"
-            @toast="showToast"
-          />
-          <WishlistCompareView
-            v-else-if="page === 'wishcompare'"
-            :accounts="accounts"
-            :prefill-ids="comparePrefill"
-            @toast="showToast"
-          />
-          <PlaytimeStatsView
-            v-else-if="page === 'playtime'"
-            :accounts="accounts"
-            :prefill-ids="comparePrefill"
+            :initial-kind="compareKind"
+            @update:kind="compareKind = $event"
             @toast="showToast"
             @navigate="page = $event"
           />
-          <AchievementCompareView
-            v-else-if="page === 'achcompare'"
-            :accounts="accounts"
-            :prefill-ids="comparePrefill"
-            @toast="showToast"
-          />
           <AccountInspectView
             v-else-if="page === 'inspect'"
-            :accounts="accounts"
-            :prefill-ids="comparePrefill"
-            @toast="showToast"
-          />
-          <FriendsCompareView
-            v-else-if="page === 'friendcompare'"
             :accounts="accounts"
             :prefill-ids="comparePrefill"
             @toast="showToast"
@@ -1148,7 +1130,7 @@ onUnmounted(() => {
       <div v-for="t in toasts" :key="t.id" class="toast">{{ t.msg }}</div>
     </div>
 
-    <EggMenu :accounts="accounts" :active-id="activeAccountId" @toast="showToast" @navigate="page = $event" />
+    <EggMenu :accounts="accounts" @toast="showToast" @navigate="page = $event" />
 
     <ConfirmDialog
       :open="confirmState.open"

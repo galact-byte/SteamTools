@@ -15,8 +15,8 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对游戏库',
-    emptyDescription: '勾选至少 2 个账号后开始。先看重合度、独有与时长差，再下钻列表。也可折叠添加手动 SteamID。',
-    hint: PUBLIC_HINT,
+    emptyDescription: '先勾选至少 2 个账号，再选择「库比对」后开始。优先使用本地已缓存的游戏库。',
+    hint: PUBLIC_HINT + ' 库比对优先使用本地已缓存的游戏库。',
   },
   wishlist: {
     minAccount: 2,
@@ -78,4 +78,19 @@ export const COMPARE_CONFIGS = {
     emptyDescription: '勾选账号后批量查看昵称、等级、游戏数、封禁。1 小时内同组账号可直接出上次结果。',
     hint: PUBLIC_HINT,
   },
+}
+
+export const COMPARE_HUB_KINDS = [
+  { id: 'library', label: '库比对' },
+  { id: 'wishlist', label: '愿望单比对' },
+  { id: 'achievement', label: '成就比对' },
+  { id: 'friends', label: '好友比对' },
+  { id: 'playtime', label: '时长统计' },
+]
+
+export const COMPARE_PAGE_KIND = {
+  wishcompare: 'wishlist',
+  achcompare: 'achievement',
+  friendcompare: 'friends',
+  playtime: 'playtime',
 }

@@ -8,6 +8,8 @@ import {
 } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
+import { currencyForRegion } from '../utils/regions.js'
+import { fxEnabled, toCNY, formatCNY, rateMissing } from '../composables/useFx.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -64,6 +66,60 @@ const emptyText = computed(() => (error.value ? '' : '没有找到游戏'))
 
 function cap(item) {
   return item.capsule || `https://cdn.akamai.steamstatic.com/steam/apps/${item.appId}/header.jpg`
+}
+
+function curOf(item) {
+  return String(item?.currency || currencyForRegion(cc.value) || '').toUpperCase()
+}
+
+function freeOf(item) {
+  if (item?.isFree) return true
+  const p = String(item?.price || '')
+  return p === '免费' || /free/i.test(p)
+}
+
+function parseDisplayCents(text, currency) {
+  const m = String(text || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/)
+  if (!m) return 0
+  const n = Number(m[1])
+  if (!n) return 0
+  const zero = /^(JPY|KRW|VND|CLP|ISK)$/.test(String(currency || '').toUpperCase())
+  return zero ? Math.round(n) : Math.round(n * 100)
+}
+
+function centsOf(item, initial) {
+  const n = Number(initial ? item?.initialCents : item?.priceCents) || 0
+  if (n > 0) return n
+  return parseDisplayCents(initial ? item?.initialPrice : item?.price, curOf(item))
+}
+
+function priceNow(item) {
+  if (freeOf(item)) return '免费'
+  if (item?.price) return item.price
+  return '暂无价格'
+}
+
+function priceOrig(item) {
+  if (freeOf(item) || !(item?.discountPercent > 0)) return ''
+  return item.initialPrice || ''
+}
+
+function cnyOf(cents, currency) {
+  if (!fxEnabled.value || !(cents > 0)) return ''
+  const cur = String(currency || '').toUpperCase()
+  if (!cur || cur === 'CNY' || cur === 'RMB' || rateMissing(cur)) return ''
+  const n = toCNY(cents, cur)
+  return n > 0 ? formatCNY(n) : ''
+}
+
+function priceCny(item) {
+  if (freeOf(item) || priceNow(item) === '暂无价格') return ''
+  return cnyOf(centsOf(item, false), curOf(item))
+}
+
+function origCny(item) {
+  if (!priceCny(item) || !priceOrig(item)) return ''
+  return cnyOf(centsOf(item, true), curOf(item))
 }
 
 async function loadFeatured() {
@@ -229,8 +285,9 @@ watch(sentinel, (el, prev) => {
         <div class="name">{{ g.name }}</div>
         <div class="price">
           <span v-if="g.discountPercent" class="off">-{{ g.discountPercent }}%</span>
-          <span class="now">{{ g.isFree ? '免费' : (g.price || '—') }}</span>
-          <s v-if="g.discountPercent && g.initialPrice">{{ g.initialPrice }}</s>
+          <span class="now">{{ priceNow(g) }}</span>
+          <span v-if="priceOrig(g)" class="was">（原价{{ priceOrig(g) }}）</span>
+          <span v-if="priceCny(g)" class="cny">≈ {{ priceCny(g) }}<template v-if="origCny(g)">（原价{{ origCny(g) }}）</template></span>
         </div>
       </article>
     </div>
@@ -249,7 +306,10 @@ watch(sentinel, (el, prev) => {
           <img v-if="detail.headerImage" class="hero" :src="detail.headerImage" alt="" />
           <h3>{{ detail.name }}</h3>
           <p class="sum">{{ detail.summary || '暂无简介' }}</p>
-          <p v-if="detail.price" class="hint">{{ detail.price }}</p>
+          <p v-if="detail.price" class="hint">
+            {{ priceNow(detail) }}
+            <span v-if="priceCny(detail)"> ≈ {{ priceCny(detail) }}</span>
+          </p>
           <p v-if="detail.dlc?.length" class="hint">DLC {{ detail.dlc.length }} 项</p>
           <div v-if="detail.screenshots?.length" class="shots">
             <img v-for="s in detail.screenshots" :key="s" :src="s" alt="" />
@@ -292,10 +352,10 @@ watch(sentinel, (el, prev) => {
 .card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
 .card.sk { min-height: 180px; }
 .name { padding: 8px 10px 0; font-size: 13px; font-weight: 600; min-height: 40px; }
-.price { padding: 6px 10px 10px; display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
+.price { padding: 6px 10px 10px; display: flex; gap: 6px; align-items: baseline; font-size: 12px; flex-wrap: wrap; }
 .off { color: #fff; background: #4c6b22; border-radius: 4px; padding: 1px 5px; font-weight: 700; }
 .now { font-weight: 600; }
-s { color: var(--muted); }
+.was, .cny { color: var(--muted); }
 .own {
   position: absolute; top: 8px; left: 8px; z-index: 1;
   font-size: 11px; color: #fff; background: rgba(180, 40, 40, 0.78);

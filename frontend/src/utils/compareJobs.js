@@ -12,7 +12,7 @@ import {
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { withQueryLog } from './errorLog.js'
 import { mapSteamError } from './errorMapper.js'
-import { readQueryCache, inspectCache, cacheTtlMs } from './queryCache.js'
+import { readQueryCache } from './queryCache.js'
 import { writeRecent, readRecent } from './compareRecent.js'
 import { readCompareCache, writeCompareCache } from './compareResultCache.js'
 import { pushAppIdHistory } from './appIdHistory.js'
@@ -85,7 +85,7 @@ async function seedOwnedCaches(csv) {
   const ids = String(csv || '').split(/[\s,;]+/).filter(Boolean)
   await Promise.all(ids.map(async id => {
     const hit = readQueryCache('owned', id)
-    if (!hit?.data || inspectCache(hit, cacheTtlMs('owned')).expired) return
+    if (!hit?.data) return
     try {
       await SeedOwnedQueryCache(id, JSON.stringify(hit.data), hit.at || '')
     } catch { /* ignore */ }

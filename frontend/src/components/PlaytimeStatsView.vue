@@ -2,15 +2,11 @@
 import { ref, computed, watch } from 'vue'
 import { ExportPlaytimeStatsCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { failuresFromResult } from '../utils/steamIdList.js'
-import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { compareState } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { egg } from '../utils/egg.js'
 import { playtimeDeltaMin, formatDelta, playtimeHeadline } from '../utils/compareInsights.js'
-import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -18,10 +14,8 @@ import AccountCaption from './AccountCaption.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
-  prefillIds: { type: String, default: '' },
 })
 const emit = defineEmits(['toast', 'navigate'])
-const config = COMPARE_CONFIGS.playtime
 const exportOpen = ref(false)
 const search = ref('')
 const sortDir = ref('desc')
@@ -30,12 +24,9 @@ const topSid = ref('')
 
 const job = computed(() => compareState.playtime)
 const result = computed(() => job.value.result)
-const loading = computed(() => job.value.loading)
-const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const topGames = computed(() => result.value?.topGames || [])
 const perGame = computed(() => result.value?.perGameComparison || [])
-const failures = computed(() => failuresFromResult(result.value))
 
 const exportFields = computed(() => {
   const fields = [
@@ -95,13 +86,6 @@ const summaryItems = computed(() => [
   { label: '各账号', value: accountTexts.value.join(' · ') || '—' },
 ])
 
-async function onSubmit(payload) {
-  const mode = await replaceCompare('playtime', payload)
-  tab.value = 'rank'
-  topSid.value = compareState.playtime.result?.validIds?.[0] || ''
-  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
-}
-
 async function exportCSV() {
   if (!result.value?.validIds?.length) return
   try {
@@ -131,21 +115,7 @@ function shareBase() {
 </script>
 
 <template>
-  <CompareShell
-    :accounts="accounts"
-    :prefill-ids="prefillIds"
-    :config="config"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    :failures="failures"
-    :from-cache="!!job.fromCache"
-    :cached-at="job.cachedAt || ''"
-    progress-kind="playtime"
-    @submit="onSubmit"
-    @cancel="cancelCompare('playtime')"
-    @toast="emit('toast', $event)"
-  >
+  <div>
     <CompareSummary :items="summaryItems" :headline="headline" />
     <p class="hint-row">
       多账号对比在本页完成。单账号时长分布、类型占比请到
@@ -177,7 +147,6 @@ function shareBase() {
           <tr>
             <th style="width:56px">排名</th>
             <th>游戏名称</th>
-            <th v-if="egg.forceAppId" style="width:90px">AppID</th>
             <th style="width:140px">总时长</th>
             <th v-for="id in validIds" :key="id" class="acct-col" :style="{ color: colorOf(id) }">
               <AccountCaption :steam-id="id" :accounts="accounts" />
@@ -190,7 +159,6 @@ function shareBase() {
           <tr v-for="(row, i) in filteredRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
             <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
-            <td v-if="egg.forceAppId">{{ row.appId }}</td>
             <td>{{ formatPlaytime(rowMinutes(row)) }}</td>
             <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
             <td v-if="tab === 'cross'">{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
@@ -208,7 +176,7 @@ function shareBase() {
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
-  </CompareShell>
+  </div>
 </template>
 
 <style scoped>

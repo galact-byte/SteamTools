@@ -88,10 +88,7 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 	emitReviewProgress(progress, done, total, failN, okN, nil)
 	warn := ""
 	runIDWorkers(ctx, need, enrichWorkers, enrichGate("review"), func() time.Duration {
-		if c.stretchReview.Load() || pace.slowMode() {
-			return enrichSlowGap
-		}
-		return enrichWorkerGap
+		return slowOrWorker(c.stretchReview.Load() || pace.slowMode())
 	}, func(ctx context.Context, id int) error {
 		item, lastErr := c.fetchSingleReviewWithRetry(ctx, id, cc)
 		if isCanceled(lastErr) || ctx.Err() != nil {

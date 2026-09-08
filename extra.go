@@ -519,8 +519,8 @@ func (a *App) GetEggSettings() models.EggSettings {
 	return settings.LoadEgg()
 }
 
-func (a *App) SaveEggSettings(showLabNav bool) error {
-	return settings.SaveEgg(showLabNav)
+func (a *App) SaveEggSettings(s models.EggSettings) error {
+	return settings.SaveEgg(s)
 }
 
 func (a *App) PeekStoreBrowseFeatured(cc, lang string) models.StoreBrowseFeaturedResult {

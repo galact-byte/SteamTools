@@ -627,8 +627,7 @@ async function onClearCache() {
           <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出备份</button>
           <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入备份</button>
           <button type="button" class="btn sm" :disabled="loading" @click="exportErrorLog">导出运行日志</button>
-          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">库比对</button>
-          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('wishcompare')">愿望单比对</button>
+          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">进入比对中心</button>
           <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">批量巡检</button>
         </div>
 

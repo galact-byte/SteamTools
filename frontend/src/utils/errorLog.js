@@ -10,7 +10,7 @@ export const appLogTick = ref(0)
 export const PAGE_LABELS = {
   dashboard: '账号总览', profile: '用户资料', badges: '等级徽章', bans: 'VAC 封禁',
   friends: '好友列表', owned: '拥有游戏', recent: '最近游玩', gamestats: '游戏统计',
-  compare: '库比对', wishcompare: '愿望单比对', achcompare: '成就比对',
+  compare: '多账号比对中心', wishcompare: '愿望单比对', achcompare: '成就比对',
   friendcompare: '好友比对', playtime: '时长统计', inspect: '账号检查',
   wishlist: '愿望单', achievements: '游戏成就',
   news: 'Steam新闻', players: 'Steam榜单', store: '游戏信息', reviews: '游戏评测',

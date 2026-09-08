@@ -595,8 +595,11 @@ type CacheKindStats struct {
 }
 
 type EggSettings struct {
-	ShowLabNav bool `json:"showLabNav"`
-	Found      bool `json:"found"`
+	ShowLabNav  bool            `json:"showLabNav"`
+	LabNav      map[string]bool `json:"labNav"`
+	NoGapEnrich bool            `json:"noGapEnrich"`
+	DebugMode   bool            `json:"debugMode"`
+	Found       bool            `json:"found"`
 }
 
 type StoreBrowseItem struct {

@@ -2,23 +2,18 @@
 import { ref, computed } from 'vue'
 import { ExportAchievementCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { failuresFromResult } from '../utils/steamIdList.js'
-import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare, comparePayloadOf } from '../utils/compareJobs.js'
+import { compareState } from '../utils/compareJobs.js'
 import { colorOf } from '../utils/compareColors.js'
 import { achievementHeadline, onlyUnlockedRows, allLockedRows } from '../utils/compareInsights.js'
-import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
-  prefillIds: { type: String, default: '' },
 })
 const emit = defineEmits(['toast'])
-const config = COMPARE_CONFIGS.achievement
 const exportOpen = ref(false)
 const search = ref('')
 const sortKey = ref('name')
@@ -27,13 +22,9 @@ const tab = ref('common')
 
 const job = computed(() => compareState.achievement)
 const result = computed(() => job.value.result)
-const loading = computed(() => job.value.loading)
-const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const accountResults = computed(() => result.value?.accounts || [])
 const commonUnlocked = computed(() => result.value?.commonUnlocked || [])
-const failures = computed(() => failuresFromResult(result.value))
-const restoreAppId = computed(() => result.value?.appId || comparePayloadOf('achievement')?.appId || '')
 const okAccounts = computed(() => accountResults.value.filter(a => a.status === 'ok'))
 const lockedRows = computed(() => allLockedRows(okAccounts.value))
 
@@ -124,12 +115,6 @@ function statusText(row) {
   return row.achieved ? '已解锁' : '未解锁'
 }
 
-async function onSubmit(payload) {
-  const mode = await replaceCompare('achievement', payload)
-  tab.value = 'common'
-  if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
-}
-
 async function exportJSON() {
   if (!result.value?.validIds?.length) return
   try {
@@ -146,24 +131,9 @@ async function exportJSON() {
 </script>
 
 <template>
-  <CompareShell
-    :accounts="accounts"
-    :prefill-ids="prefillIds"
-    :config="config"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    :failures="failures"
-    :restore-app-id="restoreAppId"
-    :from-cache="!!job.fromCache"
-    :cached-at="job.cachedAt || ''"
-    progress-kind="achievement"
-    @submit="onSubmit"
-    @cancel="cancelCompare('achievement')"
-    @toast="emit('toast', $event)"
-  >
-    <p v-if="result.skipped" class="skip">{{ result.skipReason }}</p>
-    <div v-if="result.gameName" class="game-title">
+  <div>
+    <p v-if="result?.skipped" class="skip">{{ result.skipReason }}</p>
+    <div v-if="result?.gameName" class="game-title">
       <StoreGameName :app-id="result.appId" :name="result.gameName" />
     </div>
     <CompareSummary :items="summaryItems" :headline="headline" />
@@ -218,7 +188,7 @@ async function exportJSON() {
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
-  </CompareShell>
+  </div>
 </template>
 
 <style scoped>

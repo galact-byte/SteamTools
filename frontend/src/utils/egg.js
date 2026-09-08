@@ -1,16 +1,19 @@
 import { reactive } from 'vue'
-import { ownedGamesFromCache } from './familyLibrary.js'
 import { GetEggSettings, SaveEggSettings } from '../../wailsjs/go/main/App'
+import { ownedGamesFromCache } from './familyLibrary.js'
 
 const PIN_KEY = 'steamtools-egg-pin'
-const RETRO_KEY = 'steamtools-egg-retro'
-const APPID_KEY = 'steamtools-egg-appid'
+const LAB_KEY = 'steamtools-egg-lab'
 const STAT_KEY = 'steamtools-egg-stats'
 const CLICK_GAP = 1200
 const CLICK_NEED = 10
 
 export const APP_VERSION = '0.1.0'
 export const APP_BUILD_TIME = '2026-09-08'
+
+export const LAB_NAV_ITEMS = [
+  { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },
+]
 
 const FLAVORS = [
   '库比钱包先空。',
@@ -23,10 +26,10 @@ const FLAVORS = [
 
 export const egg = reactive({
   open: false,
-  pin: false,
-  retro: false,
-  forceAppId: false,
   flavor: '',
+  labNav: { storebrowse: false },
+  noGapEnrich: false,
+  debugMode: false,
 })
 
 let clicks = 0
@@ -133,39 +136,73 @@ export function onCreditClick() {
   openEgg()
 }
 
+export function pickRandomOwned(accounts) {
+  const games = []
+  for (const a of accounts || []) {
+    for (const g of ownedGamesFromCache(a.steamId)) {
+      if (Number(g.appId) > 0) games.push(g)
+    }
+  }
+  if (!games.length) return null
+  return games[Math.floor(Math.random() * games.length)]
+}
+
+function eggPayload() {
+  return {
+    showLabNav: !!egg.labNav.storebrowse,
+    labNav: { ...egg.labNav },
+    noGapEnrich: !!egg.noGapEnrich,
+    debugMode: !!egg.debugMode,
+  }
+}
+
+function writeLocalEgg() {
+  try { localStorage.setItem(LAB_KEY, JSON.stringify(eggPayload())) } catch { /* quota */ }
+  writeFlag(PIN_KEY, !!egg.labNav.storebrowse)
+}
+
+function persistEgg() {
+  writeLocalEgg()
+  SaveEggSettings(eggPayload()).catch(() => {})
+}
+
+function applyEggDTO(s) {
+  const nav = s?.labNav && typeof s.labNav === 'object' ? s.labNav : {}
+  egg.labNav.storebrowse = nav.storebrowse != null ? !!nav.storebrowse : !!s?.showLabNav
+  egg.noGapEnrich = !!s?.noGapEnrich
+  egg.debugMode = !!s?.debugMode
+  writeLocalEgg()
+}
+
+export function setLabNav(id, on) {
+  if (!id) return
+  egg.labNav[id] = !!on
+  persistEgg()
+}
+
+export function setNoGap(on) {
+  egg.noGapEnrich = !!on
+  persistEgg()
+}
+
+export function setDebug(on) {
+  egg.debugMode = !!on
+  persistEgg()
+}
+
 export function setPin(on) {
-  egg.pin = !!on
-  writeFlag(PIN_KEY, egg.pin)
-  SaveEggSettings(egg.pin).catch(() => {})
+  setLabNav('storebrowse', on)
 }
 
 export async function hydrateEggSettings() {
   try {
     const s = await GetEggSettings()
     if (s?.found) {
-      egg.pin = !!s.showLabNav
-      writeFlag(PIN_KEY, egg.pin)
-      if (egg.pin) egg.open = true
+      applyEggDTO(s)
       return
     }
   } catch { /* ignore */ }
-  if (egg.pin) SaveEggSettings(true).catch(() => {})
-}
-
-export function setRetro(on) {
-  egg.retro = !!on
-  writeFlag(RETRO_KEY, egg.retro)
-}
-
-export function setForceAppId(on) {
-  egg.forceAppId = !!on
-  writeFlag(APPID_KEY, egg.forceAppId)
-}
-
-export function pickRandomOwned(steamId) {
-  const list = ownedGamesFromCache(steamId)
-  if (!list.length) return null
-  return list[Math.floor(Math.random() * list.length)]
+  persistEgg()
 }
 
 function flushRun() {
@@ -186,10 +223,15 @@ export function stopEggClock() {
   clockTimer = 0
 }
 
-egg.pin = readFlag(PIN_KEY)
-egg.retro = readFlag(RETRO_KEY)
-egg.forceAppId = readFlag(APPID_KEY)
-if (egg.pin) egg.open = true
-if (typeof document !== 'undefined' && egg.retro) {
-  document.documentElement.setAttribute('data-theme', 'steam')
+function readLocalEgg() {
+  try {
+    const p = JSON.parse(localStorage.getItem(LAB_KEY) || 'null')
+    if (p && typeof p === 'object') {
+      applyEggDTO(p)
+      return
+    }
+  } catch { /* ignore */ }
+  egg.labNav.storebrowse = readFlag(PIN_KEY)
 }
+
+readLocalEgg()

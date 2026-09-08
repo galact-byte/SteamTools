@@ -969,6 +969,9 @@ export namespace models {
 	
 	export class EggSettings {
 	    showLabNav: boolean;
+	    labNav: Record<string, boolean>;
+	    noGapEnrich: boolean;
+	    debugMode: boolean;
 	    found: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -978,6 +981,9 @@ export namespace models {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.showLabNav = source["showLabNav"];
+	        this.labNav = source["labNav"];
+	        this.noGapEnrich = source["noGapEnrich"];
+	        this.debugMode = source["debugMode"];
 	        this.found = source["found"];
 	    }
 	}

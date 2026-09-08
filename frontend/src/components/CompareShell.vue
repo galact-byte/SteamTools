@@ -27,9 +27,12 @@ const props = defineProps({
   progressKind: { type: String, default: '' },
   fromCache: { type: Boolean, default: false },
   cachedAt: { type: String, default: '' },
+  kinds: { type: Array, default: () => [] },
+  kind: { type: String, default: '' },
+  autoHydrate: { type: Boolean, default: true },
 })
 
-const emit = defineEmits(['submit', 'toast', 'cancel'])
+const emit = defineEmits(['submit', 'toast', 'cancel', 'update:kind'])
 
 const selectedIds = ref([])
 const manualText = ref('')
@@ -37,7 +40,12 @@ const manualOpen = ref(false)
 const appId = ref('')
 const checkboxOn = ref(false)
 const triedRecent = ref(false)
-const batchProgress = useBatchProgress(props.progressKind)
+const batchProgress = useBatchProgress(() => props.progressKind)
+const accountHeading = computed(() => {
+  if (props.kinds.length) return '① 选择账号'
+  return props.config.showAppIdInput ? '② 选择账号' : '① 选择账号'
+})
+const gameHeading = computed(() => (props.kinds.length ? '③ 选择游戏' : '① 选择游戏'))
 const queryTick = useQueryHotkey()
 
 ensureTaskSystem()
@@ -109,7 +117,7 @@ watch(() => props.restoreAppId, (v) => {
 watch(queryTick, () => { submit(false) })
 
 onMounted(() => {
-  if (props.progressKind) hydrateCompareKind(props.progressKind)
+  if (props.autoHydrate && props.progressKind) hydrateCompareKind(props.progressKind)
 })
 
 function removeToken(steamId) {
@@ -134,7 +142,7 @@ function payload(force) {
   return {
     steamIds: validIds.value.join('\n'),
     includeZero: checkboxOn.value,
-    appId: parseInt(appId.value, 10) || 0,
+    appId: props.config.showAppIdInput ? (parseInt(appId.value, 10) || 0) : 0,
     force: !!force,
   }
 }
@@ -147,13 +155,8 @@ function submit(force) {
 
 <template>
   <div class="panel">
-    <section v-if="config.showAppIdInput" class="block">
-      <h3>① 选择游戏</h3>
-      <CompareGamePick v-model="appId" :accounts="accounts" />
-    </section>
-
     <section class="block">
-      <h3>{{ config.showAppIdInput ? '② 选择账号' : '① 选择账号' }}</h3>
+      <h3>{{ accountHeading }}</h3>
       <AccountMultiSelect
         v-model="selectedIds"
         variant="grid"
@@ -176,6 +179,25 @@ function submit(force) {
         <span v-else class="valid-hint">已选 <strong>{{ validIds.length }}</strong> 个账号</span>
         <button type="button" class="link" :disabled="!validIds.length" @click="copyIds">复制 ID</button>
       </div>
+    </section>
+
+    <section v-if="kinds.length" class="block">
+      <h3>② 选择比对类型</h3>
+      <div class="kind-row">
+        <button
+          v-for="k in kinds"
+          :key="k.id"
+          type="button"
+          class="kind"
+          :class="{ active: kind === k.id }"
+          @click="emit('update:kind', k.id)"
+        >{{ k.label }}</button>
+      </div>
+    </section>
+
+    <section v-if="config.showAppIdInput" class="block">
+      <h3>{{ gameHeading }}</h3>
+      <CompareGamePick v-model="appId" :accounts="accounts" />
     </section>
 
     <section class="block params">
@@ -239,6 +261,9 @@ function submit(force) {
 }
 .block { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .block h3 { font-size: 13px; font-weight: 700; color: var(--text); }
+.kind-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.kind { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); }
+.kind.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .params { gap: 8px; }
 .fold { align-self: flex-start; }
 .recent {
