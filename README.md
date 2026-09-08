@@ -2,6 +2,10 @@
 
 面向 Windows 的本地 Steam 查询桌面应用。用自己的 Steam Web API Key 查看账号资料、游戏库、愿望单，并支持多账号比对、商店信息补全和导出。数据保存在本机，不上传账号。
 
+## 下载
+
+Windows 便携版与 NSIS 安装包见 [Releases](https://github.com/galact-byte/SteamTools/releases)（由 GitHub Actions 自动构建）。也可按下方「快速开始」自行构建。
+
 ## 功能
 
 **账号管理**
@@ -9,6 +13,7 @@
 - 多账号（SteamID64 / 自定义 URL 名、区服、Web API Key）
 - 网络代理：系统代理、自定义 `http://` / `socks5://`，或直连；可用「测试代理连接」探测 Steam API 与商店
 - 按类型清理本地缓存（商店价格、愿望单价格、评测、标签等）
+- 账号备份：密码加密导出 / 导入
 
 **账号基础信息**
 
@@ -41,7 +46,8 @@
 
 - 任务中心：后台补全商店信息、评测、标签，支持重试失败项
 - 汇率换算（公开汇率，仅供参考）
-- 浅色 / 深色主题
+- 浅色 / 深色主题；界面采用统一线性图标，随明暗主题自适应
+- 自设壁纸：本地图片作背景，暗度 / 模糊可调，仅存本机
 - 运行日志仅保存在本机
 
 ## 使用前须知
@@ -75,11 +81,14 @@ cd ..
 # 开发（热重载）
 wails dev
 
-# 打包
+# 打包（便携版 exe）
 wails build
+
+# 打包并生成 NSIS 安装包
+wails build -nsis
 ```
 
-产物在 `build/bin/`。
+产物在 `build/bin/`。正式发布的产物由 GitHub Actions 在推送 `v*` 标签时自动构建（见 `.github/workflows/release.yml`）。
 
 ## 数据与隐私
 
