@@ -52,6 +52,7 @@ async function onSubmit(payload) {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    progress-kind="inspect"
     @submit="onSubmit"
     @cancel="cancelCompare('inspect')"
     @toast="emit('toast', $event)"

@@ -1,13 +1,14 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
 	"SteamTools/internal/models"
 )
 
-func (c *Client) InspectAccounts(steamIDsCSV, webKey string, onProgress ProgressFunc) (models.AccountInspectResult, error) {
+func (c *Client) InspectAccounts(ctx context.Context, steamIDsCSV, webKey string, onProgress ProgressFunc) (models.AccountInspectResult, error) {
 	ids, err := parseSingleOrMultiSteamIDs(steamIDsCSV)
 	if err != nil {
 		return models.AccountInspectResult{}, err
@@ -22,6 +23,9 @@ func (c *Client) InspectAccounts(steamIDsCSV, webKey string, onProgress Progress
 	result := models.AccountInspectResult{}
 	total := len(ids)
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.AccountInspectResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在检查账号…")
 		row := models.AccountInspectRow{SteamID: id}
 		profile, err := c.GetPlayerSummary(id, webKey)

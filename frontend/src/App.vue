@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime'
+import { EventsOn } from '../wailsjs/runtime/runtime'
 import {
   ListAccounts,
   SetActiveAccount,
@@ -152,6 +152,7 @@ const lastAppIdMap = ref({})
 const autoRefreshOnce = new Set()
 const queryTick = ref(0)
 const escapeTick = ref(0)
+let offBatchProgress = null
 const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = createConfirmState()
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
 
@@ -680,6 +681,16 @@ async function onAccountsChanged() {
   restartMonitor()
   loadFxRates()
 }
+
+function onCachesCleared(kinds) {
+  if (kinds?.query) {
+    for (const id of cacheablePages) clearPageState(id)
+    for (const id of appCachePages) clearPageState(id)
+  }
+  hydrateFromCache(page.value)
+  if (page.value === 'gamestats') hydrateFromCache('owned')
+}
+
 function onBatchProgress(data) {
   batchProgress.value = data
   if (data?.current >= data?.total) setTimeout(() => { batchProgress.value = null }, 800)
@@ -788,7 +799,7 @@ onMounted(async () => {
   bindTaskToast(showToast)
   ensureTaskSystem()
   navGroups.forEach(g => { collapsedGroups.value[g.id] = true })
-  EventsOn('batch-progress', onBatchProgress)
+  offBatchProgress = EventsOn('batch-progress', onBatchProgress)
   window.addEventListener('keydown', onKeydown, true)
   try {
     await loadAccounts()
@@ -806,7 +817,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  EventsOff('batch-progress')
+  if (typeof offBatchProgress === 'function') offBatchProgress()
   window.removeEventListener('keydown', onKeydown, true)
   if (monitorTimer) clearInterval(monitorTimer)
 })
@@ -937,6 +948,7 @@ onUnmounted(() => {
             @toast="showToast"
             @navigate-compare="navigateToCompare"
             @monitor-changed="restartMonitor"
+            @caches-cleared="onCachesCleared"
           />
           <LogsView
             v-else-if="page === 'logs'"

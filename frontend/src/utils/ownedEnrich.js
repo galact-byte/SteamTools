@@ -112,10 +112,15 @@ function applyReviewItems(items) {
 
 export async function peekStoreCache(ids, cc) {
   if (!ids?.length) return
-  if (ownedStoreJob.cc && ownedStoreJob.cc !== cc) ownedStoreJob.map = {}
-  ownedStoreJob.cc = cc
+  if (!ownedStoreJob.cc) ownedStoreJob.cc = cc
   try {
     const data = await PeekCachedStorePrices(ids.join(','), cc || 'CN')
+    const drop = new Set(ids.map(Number))
+    const next = {}
+    for (const [k, v] of Object.entries(ownedStoreJob.map)) {
+      if (!drop.has(Number(k))) next[k] = v
+    }
+    ownedStoreJob.map = next
     applyStoreItems(data?.items || [])
   } catch { /* ignore */ }
 }
@@ -185,10 +190,22 @@ export async function peekReviewFallbacks(ids, extraCcs, preferredCc) {
   }
 }
 
-export async function runStoreEnrich(ids, cc, toast) {
+function storeGroupsOf(ids, cc, groups) {
+  if (groups && typeof groups === 'object' && Object.keys(groups).length) {
+    const out = {}
+    const idSet = new Set(ids.map(Number))
+    for (const [k, list] of Object.entries(groups)) {
+      const keep = (list || []).map(Number).filter(id => idSet.has(id))
+      if (keep.length) out[k] = keep
+    }
+    if (Object.keys(out).length) return out
+  }
+  return { [cc || 'CN']: ids }
+}
+
+export async function runStoreEnrich(ids, cc, toast, groups) {
   if (!ids?.length || ownedStoreJob.busy) return
-  if (ownedStoreJob.cc && ownedStoreJob.cc !== cc) ownedStoreJob.map = {}
-  ownedStoreJob.cc = cc
+  if (!ownedStoreJob.cc) ownedStoreJob.cc = cc
   ownedStoreJob.summary = ''
   ownedStoreJob.kind = ''
   ownedStoreJob.cancelRequested = false
@@ -209,16 +226,22 @@ export async function runStoreEnrich(ids, cc, toast) {
   }
   logPriceEnrichStart('owned', ids.length, '拥有游戏（含标签）')
   await logProxyUsage('owned', '商店信息（含标签）')
+  let lastData = null
   try {
-    const data = await EnrichStorePrices(ids.join(','), cc || 'CN')
-    applyStoreItems(data?.items || [])
-    await peekGenreCache(ids, cc)
-    finishStoreJob(ids, data)
+    for (const [groupCc, groupIds] of Object.entries(storeGroupsOf(ids, cc, groups))) {
+      if (ownedStoreJob.cancelRequested) break
+      const data = await EnrichStorePrices(groupIds.join(','), groupCc || cc || 'CN')
+      applyStoreItems(data?.items || [])
+      await peekGenreCache(groupIds, groupCc || cc)
+      lastData = data
+      if (data?.kind === 'network') break
+    }
+    finishStoreJob(ids, lastData)
     return
   } catch (e) {
     logApp('warn', 'owned', '商店信息', e?.message || String(e))
   }
-  finishStoreJob(ids, null)
+  finishStoreJob(ids, lastData)
 }
 
 export async function runReviewEnrich(ids, cc, toast) {

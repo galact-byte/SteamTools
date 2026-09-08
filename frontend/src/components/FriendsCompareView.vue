@@ -116,6 +116,7 @@ async function exportJSON() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    progress-kind="friends"
     @submit="onSubmit"
     @cancel="cancelCompare('friends')"
     @toast="emit('toast', $event)"

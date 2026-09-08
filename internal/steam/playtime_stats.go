@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -8,7 +9,7 @@ import (
 	"SteamTools/internal/models"
 )
 
-func (c *Client) ComparePlaytimeStats(steamIDsCSV, webKey string, includeZeroPlaytimeFree bool, onProgress ProgressFunc) (models.PlaytimeStatsResult, error) {
+func (c *Client) ComparePlaytimeStats(ctx context.Context, steamIDsCSV, webKey string, includeZeroPlaytimeFree bool, onProgress ProgressFunc) (models.PlaytimeStatsResult, error) {
 	ids, err := parseSteamIDList(steamIDsCSV)
 	if err != nil {
 		return models.PlaytimeStatsResult{}, err
@@ -24,6 +25,9 @@ func (c *Client) ComparePlaytimeStats(steamIDsCSV, webKey string, includeZeroPla
 	total := len(ids)
 
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.PlaytimeStatsResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在统计游戏时长…")
 		summary := models.PlaytimeAccountSummary{SteamID: id}
 		if p, ok := profiles[id]; ok {

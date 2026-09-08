@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -8,7 +9,7 @@ import (
 	"SteamTools/internal/models"
 )
 
-func (c *Client) CompareFriends(steamIDsCSV, webKey string, onProgress ProgressFunc) (models.FriendsCompareResult, error) {
+func (c *Client) CompareFriends(ctx context.Context, steamIDsCSV, webKey string, onProgress ProgressFunc) (models.FriendsCompareResult, error) {
 	ids, err := parseSteamIDList(steamIDsCSV)
 	if err != nil {
 		return models.FriendsCompareResult{}, err
@@ -22,6 +23,9 @@ func (c *Client) CompareFriends(steamIDsCSV, webKey string, onProgress ProgressF
 	total := len(ids)
 
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.FriendsCompareResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在获取好友列表…")
 		status := models.CompareAccountStatus{SteamID: id}
 		friends, err := c.GetFriendList(id, webKey)

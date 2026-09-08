@@ -331,6 +331,35 @@ func (c *Client) CancelGenreEnrich() {
 	}
 }
 
+func (c *Client) ReplaceCompareCtx(kind string) context.Context {
+	c.cancelMu.Lock()
+	defer c.cancelMu.Unlock()
+	if c.compareCancel == nil {
+		c.compareCancel = map[string]context.CancelFunc{}
+	}
+	if fn := c.compareCancel[kind]; fn != nil {
+		fn()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c.compareCancel[kind] = cancel
+	return ctx
+}
+
+func (c *Client) CancelCompare(kind string) {
+	c.cancelMu.Lock()
+	defer c.cancelMu.Unlock()
+	if fn := c.compareCancel[kind]; fn != nil {
+		fn()
+	}
+}
+
+func abortCompare(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Err()
+}
+
 func (c *Client) storeGap() time.Duration {
 	if c.stretchStore.Load() {
 		return enrichSlowGap

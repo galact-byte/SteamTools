@@ -116,6 +116,12 @@ export function filterIgnored(type, ids, accountId) {
   return (ids || []).map(Number).filter(id => id > 0 && !skip.has(id))
 }
 
+export function filterIgnoredStoreOrGenre(ids, accountId) {
+  return (ids || []).map(Number).filter(id =>
+    id > 0 && !isIgnored('store', id, accountId) && !isIgnored('genre', id, accountId)
+  )
+}
+
 export function hasIgnored(accountId) {
   void enrichIgnore.rev
   const rec = data[aidOf(accountId)]

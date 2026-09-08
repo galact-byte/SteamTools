@@ -152,6 +152,7 @@ async function exportCSV() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    progress-kind="library"
     @submit="onSubmit"
     @cancel="cancelCompare('library')"
     @toast="emit('toast', $event)"

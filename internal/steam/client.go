@@ -40,6 +40,7 @@ type Client struct {
 	wishlistCancel context.CancelFunc
 	reviewCancel   context.CancelFunc
 	genreCancel    context.CancelFunc
+	compareCancel  map[string]context.CancelFunc
 	stretchStore   atomic.Bool
 	stretchReview  atomic.Bool
 	stretchGenre   atomic.Bool
@@ -49,9 +50,10 @@ type Client struct {
 
 func NewClient() *Client {
 	return &Client{
-		details: map[string]models.AppDetailItem{},
-		reviews: map[string]models.AppReviewItem{},
-		genres:  map[int]models.AppGenreItem{},
+		details:       map[string]models.AppDetailItem{},
+		reviews:       map[string]models.AppReviewItem{},
+		genres:        map[int]models.AppGenreItem{},
+		compareCancel: map[string]context.CancelFunc{},
 	}
 }
 

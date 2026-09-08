@@ -34,8 +34,11 @@ const props = defineProps({
 })
 
 function taskAccountTitle(t) {
+  if (String(t.type || '').startsWith('cmp_')) return ''
   const acc = props.accounts.find(a => a.id === t.accountId)
-  return acc ? formatAccountSelectLabel(acc, props.accounts) : (t.accountId || '')
+  if (acc) return formatAccountSelectLabel(acc, props.accounts)
+  const raw = t.accountId || ''
+  return raw === 'none' ? '' : raw
 }
 
 const root = ref(null)
@@ -210,7 +213,7 @@ async function onClearIgnored() {
         </div>
         <div v-if="!tasks.length" class="empty">
           <p>暂无进行中的任务</p>
-          <p class="hint">在「拥有游戏」中补全标签、商店信息或评测后，进度会显示在这里。</p>
+          <p class="hint">在「拥有游戏」补全商店信息（含标签）或评测，或在比对页开始比对后，进度会显示在这里。</p>
         </div>
         <div v-else class="list">
           <article

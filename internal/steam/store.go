@@ -69,7 +69,7 @@ func (c *Client) RefreshStoreItem(appID int, cc string) ([]models.AppDetailItem,
 	}
 	c.InvalidateStoreCache(appID, cc)
 	dropFailClass("store", appID, cc)
-	failed, lastErr := c.fetchBatchWithRetry(context.Background(), []int{appID}, cc, cc, false)
+	failed, lastErr := c.fetchBatchWithRetry(context.Background(), []int{appID}, cc, cc, true)
 	warn := ""
 	if isNetworkAbort(lastErr) {
 		warn = netAbortHint
@@ -93,7 +93,7 @@ func (c *Client) FetchAppDetailsWithProgress(appIDs []int, cc string, progress f
 	}
 	ctx := c.replaceStoreCtx()
 	cc = storeCC(cc)
-	return c.runAppDetailsJob(ctx, appIDs, cc, cc, false, true, progress)
+	return c.runAppDetailsJob(ctx, appIDs, cc, cc, true, true, progress)
 }
 
 func (c *Client) FetchWishlistAppDetails(appIDs []int, cc string, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {

@@ -26,7 +26,7 @@ import {
 } from '../utils/ownedEnrich.js'
 import { peekGenreFallbacks } from '../utils/genreEnrich.js'
 import { accountExtraCcs } from '../utils/familyLibrary.js'
-import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
+import { enqueueStoreTask, enqueueReviewTask } from '../utils/enrichTasks.js'
 import {
   computeLibraryStats,
   buildStatsSheets,
@@ -154,21 +154,11 @@ async function enrichReviews() {
   await enqueueReviewTask(props.activeId, ids, props.region || 'CN', statsEnrichOpts())
 }
 
-async function enrichTags() {
-  const ids = rawGames.value.map(g => g.appId)
-  if (!ids.length) return
-  if (ids.length >= 500) emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
-  await enqueueGenreTask(props.activeId, ids, props.region || 'CN', statsEnrichOpts())
-}
-
 function retryStoreFailed() {
   enqueueStoreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
 function retryReviewFailed() {
   enqueueReviewTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
-}
-function retryGenreFailed() {
-  enqueueGenreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
 
 function openOwned(filter) {
@@ -324,18 +314,18 @@ function submitSingle() {
         <section class="block">
           <h3>游戏分类与标签分布</h3>
           <div v-if="needTags" class="cta">
-            <p>请先补全游戏标签</p>
-            <button type="button" class="btn primary" @click="enrichTags">
-              一键补全标签
+            <p>请先补全商店信息（含标签）</p>
+            <button type="button" class="btn primary" @click="enrichStore">
+              一键补全商店信息（含标签）
             </button>
           </div>
           <template v-else>
             <div v-if="missingTags.length || genreFailedCount" class="mini-cta">
               <span>还有 {{ missingTags.length }} 款缺少标签<template v-if="genreFailedCount">，失败 {{ genreFailedCount }} 个</template></span>
-              <button type="button" class="btn" @click="enrichTags">
-                补全剩余标签
+              <button type="button" class="btn" @click="enrichStore">
+                补全商店信息（含标签）
               </button>
-              <button v-if="genreFailedCount" type="button" class="btn" @click="retryGenreFailed">重试失败项</button>
+              <button v-if="genreFailedCount" type="button" class="btn" @click="retryStoreFailed">重试失败项</button>
             </div>
             <div class="split">
               <div class="box">
@@ -353,9 +343,9 @@ function submitSingle() {
         <section class="block">
           <h3>游戏库价值估值</h3>
           <div v-if="needStore" class="cta">
-            <p>请先补全商店价格</p>
+            <p>请先补全商店信息（含标签）</p>
             <button type="button" class="btn primary" @click="enrichStore">
-              一键补全商店价格
+              一键补全商店信息（含标签）
             </button>
           </div>
           <template v-else>

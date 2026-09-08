@@ -6,6 +6,7 @@ import {
   CompareAchievements,
   CompareFriends,
   InspectAccounts,
+  CancelCompare,
 } from '../../wailsjs/go/main/App'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { withQueryLog } from './errorLog.js'
@@ -34,7 +35,17 @@ const KIND_META = {
 export const compareState = reactive({})
 const payloads = {}
 const seq = {}
+const canceled = {}
 let bound = false
+
+export function comparePayloadOf(kind) {
+  return payloads[kind] ? { ...payloads[kind] } : null
+}
+
+function isCanceledErr(e) {
+  const s = String(e?.message || e || '')
+  return /context canceled|context cancelled|canceled|cancelled/i.test(s)
+}
 
 function emptyJob() {
   return { result: null, error: '', loading: false, seq: 0 }
@@ -98,15 +109,16 @@ async function runKind(kind, task) {
     notifyTaskFinished(typeOf(kind), { canceled: false, summary: '参数无效', success: 0, failed: 1 })
     return
   }
+  canceled[kind] = false
   job.loading = true
   job.error = ''
   try {
     const data = await withQueryLog(meta.log, '查询', meta.api, () => callApi(kind, p))
-    if (seq[kind] !== my) return
+    if (seq[kind] !== my || canceled[kind]) return
     job.result = data
     notifyTaskFinished(typeOf(kind), { canceled: false, summary: '比对完成', ...finishCounts(data, 1) })
   } catch (e) {
-    if (seq[kind] !== my) return
+    if (seq[kind] !== my || canceled[kind] || isCanceledErr(e)) return
     job.error = mapSteamError(e)
     notifyTaskFinished(typeOf(kind), { canceled: false, summary: job.error, success: 0, failed: 1 })
   } finally {
@@ -115,8 +127,10 @@ async function runKind(kind, task) {
 }
 
 function cancelKind(kind) {
+  canceled[kind] = true
   seq[kind] = (seq[kind] || 0) + 1
   compareState[kind].loading = false
+  CancelCompare(kind).catch(() => {})
 }
 
 export function ensureCompareJobs() {

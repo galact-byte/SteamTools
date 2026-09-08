@@ -119,6 +119,7 @@ function persist() {
         summary: t.summary || '',
         kind: t.kind || '',
         comparePayload: t.comparePayload || null,
+        storeCcGroups: t.storeCcGroups || null,
         cancelRequested: !!t.cancelRequested,
         suspendRequested: !!t.suspendRequested,
       }))
@@ -397,7 +398,7 @@ function kickQueue(type) {
   startRunner(type, next)
 }
 
-export function enqueueTask({ type, accountId, ids, cc, silent, resume, summary, filtered, comparePayload }) {
+export function enqueueTask({ type, accountId, ids, cc, silent, resume, summary, filtered, comparePayload, storeCcGroups }) {
   const meta = TASK_META[type]
   if (!meta) return null
   const aid = accountId || 'none'
@@ -434,6 +435,7 @@ export function enqueueTask({ type, accountId, ids, cc, silent, resume, summary,
     summary: keep ? '正在从断点继续…' : (summary || ''),
     kind: '',
     comparePayload: comparePayload || existing?.comparePayload || null,
+    storeCcGroups: storeCcGroups || existing?.storeCcGroups || null,
     cancelRequested: false,
     suspendRequested: false,
   })
@@ -482,7 +484,7 @@ export function retryFailedTask(taskId) {
     toast('没有可重试的请求失败项')
     return
   }
-  enqueueTask({ type: t.type, accountId: t.accountId, ids, cc: t.cc })
+  enqueueTask({ type: t.type, accountId: t.accountId, ids, cc: t.cc, storeCcGroups: t.storeCcGroups })
 }
 
 export function ignoreFailedItems(taskId, ids) {
@@ -497,7 +499,11 @@ export function ignoreFailedItems(taskId, ids) {
     byKind[classifyIgnoreKind(row)].push(id)
   }
   for (const [kind, group] of Object.entries(byKind)) {
-    if (group.length) ignoreIds(t.type, group, t.accountId, kind)
+    if (!group.length) continue
+    ignoreIds(t.type, group, t.accountId, kind)
+    if (t.type === 'store' || t.type === 'genre') {
+      ignoreIds(t.type === 'store' ? 'genre' : 'store', group, t.accountId, kind)
+    }
   }
   const drop = new Set(list)
   t.failedItems = (t.failedItems || []).filter(f => !drop.has(Number(f.appId)))
@@ -556,6 +562,7 @@ export function restartTask(taskId) {
     resume: !cmp,
     filtered: cmp,
     comparePayload: t.comparePayload,
+    storeCcGroups: t.storeCcGroups,
     summary: t.summary,
   })
 }

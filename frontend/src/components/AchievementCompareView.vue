@@ -5,7 +5,7 @@ import { logExport } from '../utils/errorLog.js'
 import { failuresFromResult } from '../utils/steamIdList.js'
 import { COMPARE_CONFIGS } from '../compareConfigs.js'
 import { formatAccountCaption } from '../utils/accountCaption.js'
-import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { compareState, replaceCompare, cancelCompare, comparePayloadOf } from '../utils/compareJobs.js'
 import CompareShell from './CompareShell.vue'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
@@ -31,6 +31,7 @@ const validIds = computed(() => result.value?.validIds || [])
 const accountResults = computed(() => result.value?.accounts || [])
 const commonUnlocked = computed(() => result.value?.commonUnlocked || [])
 const failures = computed(() => failuresFromResult(result.value))
+const restoreAppId = computed(() => result.value?.appId || comparePayloadOf('achievement')?.appId || '')
 
 const okAccounts = computed(() => accountResults.value.filter(a => a.status === 'ok'))
 const tabs = computed(() => {
@@ -136,7 +137,8 @@ async function exportJSON() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
-    :restore-app-id="result?.appId"
+    :restore-app-id="restoreAppId"
+    progress-kind="achievement"
     @submit="onSubmit"
     @cancel="cancelCompare('achievement')"
     @toast="emit('toast', $event)"

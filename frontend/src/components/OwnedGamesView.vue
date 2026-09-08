@@ -35,7 +35,7 @@ import {
 } from '../utils/ownedEnrich.js'
 import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import { rememberGameNames } from '../utils/gameNameIndex.js'
-import { familySharedGames, accountExtraCcs, uniqueAppIds } from '../utils/familyLibrary.js'
+import { familySharedGames, accountExtraCcs, uniqueAppIds, storeCcByAppId } from '../utils/familyLibrary.js'
 import { formatAccountSelectLabel } from '../utils/accountCaption.js'
 import { regionShort } from '../utils/regions.js'
 import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
@@ -222,10 +222,15 @@ function enrichAppIds() {
   return uniqueAppIds([rawGames.value, familyRaw.value])
 }
 
+function storeCcMap() {
+  return storeCcByAppId(rawGames.value, familyRaw.value, props.accounts, props.region || 'CN')
+}
+
 function enrichOpts(extra = {}) {
   return {
     extraCcs: accountExtraCcs(props.accounts),
     familyIds: familyRaw.value.map(g => g.appId),
+    ccById: storeCcMap(),
     ...extra,
   }
 }
@@ -428,7 +433,7 @@ function refreshStoreOne() {
   ctxMenu.value = null
   if (!id) return
   showStore.value = true
-  refreshOneStore(id, props.region || 'CN', toastFn)
+  refreshOneStore(id, storeCcMap()[id] || props.region || 'CN', toastFn)
 }
 
 function refreshReviewOne() {
@@ -514,8 +519,8 @@ async function exportCSV() {
           class="btn"
           :disabled="!enrichAppIds().length"
           @click.prevent="startGenres"
-        >补全标签</button>
-        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">补全标签后可筛选</span>
+        >补全商店信息（含标签）</button>
+        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">标签随商店信息一起补全</span>
         <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
         <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
         <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>

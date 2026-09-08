@@ -15,6 +15,8 @@ import {
   GetNetworkSettings,
   SaveNetworkSettings,
   TestProxyConnection,
+  GetCacheStats,
+  ClearLocalCaches,
 } from '../../wailsjs/go/main/App'
 import { mapSteamError } from '../utils/errorMapper.js'
 import { formatAppLogText, logApp, maskSteamId, withQueryLog } from '../utils/errorLog.js'
@@ -24,10 +26,11 @@ import EmptyState from './EmptyState.vue'
 import RegionSelect from './RegionSelect.vue'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
+import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
 
 const ratesMeta = fxMeta
 
-const emit = defineEmits(['changed', 'toast', 'navigate-compare', 'monitor-changed'])
+const emit = defineEmits(['changed', 'toast', 'navigate-compare', 'monitor-changed', 'caches-cleared'])
 const confirm = useAppConfirm()
 const escapeTick = useEscapeTick()
 
@@ -64,6 +67,7 @@ onMounted(async () => {
   await loadFxRates()
   fillManualDraft()
   await loadNetwork()
+  await loadCacheStats()
 })
 
 function resetForm() {
@@ -326,6 +330,25 @@ const net = ref({
   proxyUrl: '',
   timeoutSec: 20,
 })
+const cacheBusy = ref(false)
+const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0 })
+const cachePick = ref({
+  store: true,
+  wishlist: true,
+  review: true,
+  genre: true,
+  failClass: true,
+  query: true,
+})
+const CACHE_KINDS = [
+  { key: 'store', label: '商店价格' },
+  { key: 'wishlist', label: '愿望单价格' },
+  { key: 'review', label: '评测' },
+  { key: 'genre', label: '标签' },
+  { key: 'failClass', label: '补全失败分类' },
+  { key: 'query', label: '页面查询缓存' },
+]
+const canClearCache = computed(() => CACHE_KINDS.some(k => cachePick.value[k.key]))
 
 function fillManualDraft() {
   const d = { ...manualDraft.value }
@@ -490,6 +513,56 @@ async function testProxy() {
     emit('toast', msg)
   } finally {
     netBusy.value = false
+  }
+}
+
+async function loadCacheStats() {
+  try {
+    const s = await GetCacheStats()
+    cacheStats.value = { ...s, query: frontendQueryCount() }
+  } catch { /* ignore */ }
+}
+
+function clearedCount(backend, query, kinds) {
+  let n = 0
+  if (kinds.store) n += backend.store || 0
+  if (kinds.wishlist) n += backend.wishlist || 0
+  if (kinds.review) n += backend.review || 0
+  if (kinds.genre) n += backend.genre || 0
+  if (kinds.failClass) n += backend.failClass || 0
+  if (kinds.query) n += query
+  return n
+}
+
+async function runClearCache(kinds) {
+  const backend = await ClearLocalCaches(kinds)
+  const query = clearFrontendCaches(kinds)
+  await loadCacheStats()
+  emit('caches-cleared', kinds)
+  const n = clearedCount(backend, query, kinds)
+  emit('toast', n ? `已清理 ${n} 条缓存` : '所选缓存已是空的')
+  logApp('info', 'accounts', '清理缓存', `n=${n}`)
+}
+
+async function onClearCache() {
+  const kinds = { ...cachePick.value }
+  if (!canClearCache.value) {
+    emit('toast', '请先勾选要清理的缓存')
+    return
+  }
+  const ok = await confirm({
+    title: '清理本地缓存',
+    message: '将删除已勾选的本地缓存，不可恢复。账号、代理、游戏名不受影响。清页面查询后，家庭共享需重新查询各账号库存。',
+    danger: true,
+  })
+  if (!ok) return
+  cacheBusy.value = true
+  try {
+    await runClearCache(kinds)
+  } catch (e) {
+    emit('toast', mapSteamError(e))
+  } finally {
+    cacheBusy.value = false
   }
 }
 </script>
@@ -673,6 +746,19 @@ async function testProxy() {
             </button>
           </div>
           <p v-if="netHint" class="cache-time">{{ netHint }}</p>
+        </div>
+        <div class="fx-box">
+          <h4>本地缓存</h4>
+          <p class="hint">按类型清理本机缓存。游戏名默认保留。清页面查询后，家庭共享需重新查询各账号库存。</p>
+          <label v-for="k in CACHE_KINDS" :key="k.key" class="check-row">
+            <input v-model="cachePick[k.key]" type="checkbox" />
+            {{ k.label }}（{{ cacheStats[k.key] || 0 }}）
+          </label>
+          <div class="fx-actions">
+            <button type="button" class="btn sm" :disabled="cacheBusy || !canClearCache" @click="onClearCache">
+              {{ cacheBusy ? '清理中…' : '清理所选缓存' }}
+            </button>
+          </div>
         </div>
       </section>
     </div>

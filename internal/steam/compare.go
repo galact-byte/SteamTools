@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -57,7 +58,7 @@ func filterGames(games []models.OwnedGameItem, includeZeroPlaytime bool) []model
 	return out
 }
 
-func (c *Client) CompareGameLibraries(steamIDsCSV, webKey string, includeZeroPlaytime bool, ccByID map[string]string, onProgress ProgressFunc) (models.LibraryCompareResult, error) {
+func (c *Client) CompareGameLibraries(ctx context.Context, steamIDsCSV, webKey string, includeZeroPlaytime bool, ccByID map[string]string, onProgress ProgressFunc) (models.LibraryCompareResult, error) {
 	ids, err := parseSteamIDList(steamIDsCSV)
 	if err != nil {
 		return models.LibraryCompareResult{}, err
@@ -72,6 +73,9 @@ func (c *Client) CompareGameLibraries(steamIDsCSV, webKey string, includeZeroPla
 	total := len(ids)
 
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.LibraryCompareResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在获取游戏库…")
 		status := models.CompareAccountStatus{SteamID: id, Region: regionOrCN(ccByID[id])}
 		owned, err := c.GetOwnedGamesForCompare(id, webKey, ccByID[id])

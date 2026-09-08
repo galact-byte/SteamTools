@@ -6,6 +6,10 @@ export function AddAccount(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['AddAccount'](arg1, arg2, arg3, arg4);
 }
 
+export function CancelCompare(arg1) {
+  return window['go']['main']['App']['CancelCompare'](arg1);
+}
+
 export function CancelOwnedEnrich(arg1) {
   return window['go']['main']['App']['CancelOwnedEnrich'](arg1);
 }
@@ -28,6 +32,10 @@ export function ComparePlaytimeStats(arg1, arg2) {
 
 export function CompareWishlists(arg1) {
   return window['go']['main']['App']['CompareWishlists'](arg1);
+}
+
+export function ClearLocalCaches(arg1) {
+  return window['go']['main']['App']['ClearLocalCaches'](arg1);
 }
 
 export function DeleteAccount(arg1) {
@@ -164,6 +172,10 @@ export function GetExchangeRates() {
 
 export function GetFriendList() {
   return window['go']['main']['App']['GetFriendList']();
+}
+
+export function GetCacheStats() {
+  return window['go']['main']['App']['GetCacheStats']();
 }
 
 export function GetNetworkSettings() {

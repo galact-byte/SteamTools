@@ -26,7 +26,8 @@ import {
   ownedGenreJob,
 } from './genreEnrich.js'
 import { missingGenreIdsFromMap } from './genreCache.js'
-import { filterIgnored } from './enrichIgnore.js'
+import { filterIgnored, filterIgnoredStoreOrGenre } from './enrichIgnore.js'
+import { groupIdsByCc } from './familyLibrary.js'
 import { isClassifiedFail } from './failKind.js'
 import { ensureCompareJobs } from './compareJobs.js'
 
@@ -67,6 +68,21 @@ function failedEnrichIds(ids) {
   return unionIds(failedStoreIds(ids), failedGenreIds(ids))
 }
 
+function dropFallbackStoreHits(ids, ccById) {
+  const next = { ...ownedStoreJob.map }
+  let changed = false
+  for (const id of ids) {
+    const want = String(ccById?.[id] || ccById?.[String(id)] || '').toUpperCase()
+    const it = next[id]
+    const got = String(it?.cacheCc || '').toUpperCase()
+    if (it?.fallbackCache && got && want && got !== want) {
+      delete next[id]
+      changed = true
+    }
+  }
+  if (changed) ownedStoreJob.map = next
+}
+
 function taskHint(target, familyIds) {
   if (!familyIds?.length) return ''
   const fam = new Set(familyIds.map(Number))
@@ -78,7 +94,7 @@ export function ensureTaskSystem() {
   if (!bound) {
     bound = true
     registerTaskRunner('store', {
-      run: (task) => runStoreEnrich(task.ids, task.cc),
+      run: (task) => runStoreEnrich(task.ids, task.cc, undefined, task.storeCcGroups),
       cancel: () => cancelStoreEnrich(),
     })
     registerTaskRunner('review', {
@@ -86,7 +102,7 @@ export function ensureTaskSystem() {
       cancel: () => cancelReviewEnrich(),
     })
     registerTaskRunner('genre', {
-      run: (task) => runStoreEnrich(task.ids, task.cc),
+      run: (task) => runStoreEnrich(task.ids, task.cc, undefined, task.storeCcGroups),
       cancel: () => cancelStoreEnrich(),
     })
   }
@@ -100,15 +116,21 @@ export async function enqueueStoreTask(accountId, ids, cc, opts = {}) {
   ensureTaskSystem()
   const all = (ids || []).map(Number).filter(id => id > 0)
   if (!all.length) return enqueueTask({ type: 'store', accountId, ids: [], cc, silent: opts.silent })
-  await peekStoreCache(all, cc)
-  await peekStoreFallbacks(all, opts.extraCcs || [], cc)
-  await peekGenreCache(all, cc)
-  await peekGenreFallbacks(all, opts.extraCcs || [], cc)
+  const groups = opts.ccById ? groupIdsByCc(all, opts.ccById, cc) : null
+  if (opts.ccById) {
+    for (const [groupCc, groupIds] of Object.entries(groups || {})) {
+      await peekStoreCache(groupIds, groupCc)
+      await peekGenreCache(groupIds, groupCc)
+    }
+    dropFallbackStoreHits(all, opts.ccById)
+  } else {
+    await peekStoreCache(all, cc)
+    await peekStoreFallbacks(all, opts.extraCcs || [], cc)
+    await peekGenreCache(all, cc)
+    await peekGenreFallbacks(all, opts.extraCcs || [], cc)
+  }
   const raw = opts.failedOnly ? failedEnrichIds(all) : (opts.force || opts.resume ? all : needEnrichIds(all))
-  const target = unionIds(
-    filterIgnored('store', raw, accountId),
-    filterIgnored('genre', raw, accountId),
-  )
+  const target = filterIgnoredStoreOrGenre(raw, accountId)
   return enqueueTask({
     type: 'store',
     accountId,
@@ -118,6 +140,7 @@ export async function enqueueStoreTask(accountId, ids, cc, opts = {}) {
     resume: opts.resume,
     summary: taskHint(target, opts.familyIds),
     filtered: true,
+    storeCcGroups: opts.ccById ? groupIdsByCc(target, opts.ccById, cc) : null,
   })
 }
 

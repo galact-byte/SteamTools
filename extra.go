@@ -502,3 +502,11 @@ func toNetworkDTO(s httpx.Settings) models.NetworkSettingsDTO {
 		TimeoutSec: s.TimeoutSec,
 	}
 }
+
+func (a *App) GetCacheStats() models.CacheKindStats {
+	return a.steam.CacheStats()
+}
+
+func (a *App) ClearLocalCaches(kinds models.ClearCacheKinds) models.CacheKindStats {
+	return a.steam.ClearCaches(kinds)
+}

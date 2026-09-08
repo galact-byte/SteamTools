@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -8,7 +9,7 @@ import (
 	"SteamTools/internal/models"
 )
 
-func (c *Client) CompareAchievements(steamIDsCSV, webKey string, appID int, onProgress ProgressFunc) (models.AchievementCompareResult, error) {
+func (c *Client) CompareAchievements(ctx context.Context, steamIDsCSV, webKey string, appID int, onProgress ProgressFunc) (models.AchievementCompareResult, error) {
 	ids, err := parseSteamIDList(steamIDsCSV)
 	if err != nil {
 		return models.AchievementCompareResult{}, err
@@ -26,6 +27,9 @@ func (c *Client) CompareAchievements(steamIDsCSV, webKey string, appID int, onPr
 	total := len(ids)
 
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.AchievementCompareResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在获取成就…")
 		acc := models.AchievementAccountResult{SteamID: id}
 		if p, ok := profiles[id]; ok {

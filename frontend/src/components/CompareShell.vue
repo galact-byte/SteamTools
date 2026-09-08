@@ -21,6 +21,7 @@ const props = defineProps({
   hasResult: { type: Boolean, default: false },
   failures: { type: Array, default: () => [] },
   restoreAppId: { type: [Number, String], default: '' },
+  progressKind: { type: String, default: '' },
 })
 
 const emit = defineEmits(['submit', 'toast', 'cancel'])
@@ -30,7 +31,7 @@ const manualText = ref('')
 const manualOpen = ref(false)
 const appId = ref('')
 const checkboxOn = ref(false)
-const batchProgress = useBatchProgress()
+const batchProgress = useBatchProgress(props.progressKind)
 const queryTick = useQueryHotkey()
 
 ensureTaskSystem()
@@ -79,7 +80,7 @@ watch(() => [props.prefillIds, props.accounts], () => {
 }, { immediate: true })
 
 watch(() => props.restoreAppId, (v) => {
-  if (v && !appId.value) appId.value = String(v)
+  if (v) appId.value = String(v)
 }, { immediate: true })
 
 watch(queryTick, () => { submit() })

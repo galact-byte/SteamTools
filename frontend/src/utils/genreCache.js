@@ -20,6 +20,10 @@ export function writeGenreCache(map) {
   } catch { /* quota */ }
 }
 
+export function clearGenreLocalCache() {
+  try { localStorage.removeItem(KEY) } catch { /* ignore */ }
+}
+
 function recTags(rec) {
   if (!rec || typeof rec !== 'object') return []
   const tags = rec.tags || rec.genres

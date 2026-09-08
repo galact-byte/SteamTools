@@ -4,6 +4,8 @@ import {models} from '../models';
 
 export function AddAccount(arg1:string,arg2:string,arg3:string,arg4:string):Promise<models.AccountDTO>;
 
+export function CancelCompare(arg1:string):Promise<void>;
+
 export function CancelOwnedEnrich(arg1:string):Promise<void>;
 
 export function CompareAchievements(arg1:string,arg2:number):Promise<models.AchievementCompareResult>;
@@ -15,6 +17,8 @@ export function CompareGameLibraries(arg1:string,arg2:boolean):Promise<models.Li
 export function ComparePlaytimeStats(arg1:string,arg2:boolean):Promise<models.PlaytimeStatsResult>;
 
 export function CompareWishlists(arg1:string):Promise<models.WishlistCompareResult>;
+
+export function ClearLocalCaches(arg1:models.ClearCacheKinds):Promise<models.CacheKindStats>;
 
 export function DeleteAccount(arg1:string):Promise<void>;
 
@@ -79,6 +83,8 @@ export function GetAppGenres(arg1:string,arg2:string):Promise<models.AppGenresRe
 export function GetAppReviews(arg1:string,arg2:string):Promise<models.AppReviewsResult>;
 
 export function GetBadges():Promise<models.BadgesResult>;
+
+export function GetCacheStats():Promise<models.CacheKindStats>;
 
 export function GetExchangeRates():Promise<models.ExchangeRatesDTO>;
 

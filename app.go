@@ -87,6 +87,10 @@ func (a *App) emitCompareProgress(kind string) steam.ProgressFunc {
 	}
 }
 
+func (a *App) CancelCompare(kind string) {
+	a.steam.CancelCompare(kind)
+}
+
 func (a *App) refreshAccountCache(idx int) {
 	if idx < 0 || idx >= len(a.config.Accounts) {
 		return
@@ -634,7 +638,8 @@ func (a *App) CompareGameLibraries(steamIDsCSV string, includeZeroPlaytimeFree b
 	if err != nil {
 		return models.LibraryCompareResult{}, err
 	}
-	result, err := a.steam.CompareGameLibraries(steamIDsCSV, key, includeZeroPlaytimeFree, a.regionMap(), a.emitCompareProgress("library"))
+	ctx := a.steam.ReplaceCompareCtx("library")
+	result, err := a.steam.CompareGameLibraries(ctx, steamIDsCSV, key, includeZeroPlaytimeFree, a.regionMap(), a.emitCompareProgress("library"))
 	if err != nil {
 		return result, err
 	}
@@ -667,7 +672,8 @@ func (a *App) ExportLibraryCompareCSV(result models.LibraryCompareResult) (strin
 }
 
 func (a *App) CompareWishlists(steamIDsCSV string) (models.WishlistCompareResult, error) {
-	result, err := a.steam.CompareWishlists(steamIDsCSV, a.regionMap(), a.emitCompareProgress("wishlist"))
+	ctx := a.steam.ReplaceCompareCtx("wishlist")
+	result, err := a.steam.CompareWishlists(ctx, steamIDsCSV, a.regionMap(), a.emitCompareProgress("wishlist"))
 	if err != nil {
 		return result, err
 	}
@@ -704,7 +710,8 @@ func (a *App) ComparePlaytimeStats(steamIDsCSV string, includeZeroPlaytimeFree b
 	if err != nil {
 		return models.PlaytimeStatsResult{}, err
 	}
-	result, err := a.steam.ComparePlaytimeStats(steamIDsCSV, key, includeZeroPlaytimeFree, a.emitCompareProgress("playtime"))
+	ctx := a.steam.ReplaceCompareCtx("playtime")
+	result, err := a.steam.ComparePlaytimeStats(ctx, steamIDsCSV, key, includeZeroPlaytimeFree, a.emitCompareProgress("playtime"))
 	if err != nil {
 		return result, err
 	}
@@ -741,7 +748,8 @@ func (a *App) CompareAchievements(steamIDsCSV string, appID int) (models.Achieve
 	if err != nil {
 		return models.AchievementCompareResult{}, err
 	}
-	result, err := a.steam.CompareAchievements(steamIDsCSV, key, appID, a.emitCompareProgress("achievement"))
+	ctx := a.steam.ReplaceCompareCtx("achievement")
+	result, err := a.steam.CompareAchievements(ctx, steamIDsCSV, key, appID, a.emitCompareProgress("achievement"))
 	if err != nil {
 		return result, err
 	}
@@ -766,7 +774,8 @@ func (a *App) InspectAccounts(steamIDsCSV string) (models.AccountInspectResult, 
 	if err != nil {
 		return models.AccountInspectResult{}, err
 	}
-	result, err := a.steam.InspectAccounts(steamIDsCSV, key, a.emitCompareProgress("inspect"))
+	ctx := a.steam.ReplaceCompareCtx("inspect")
+	result, err := a.steam.InspectAccounts(ctx, steamIDsCSV, key, a.emitCompareProgress("inspect"))
 	if err != nil {
 		return result, err
 	}
@@ -803,7 +812,8 @@ func (a *App) CompareFriends(steamIDsCSV string) (models.FriendsCompareResult, e
 	if err != nil {
 		return models.FriendsCompareResult{}, err
 	}
-	result, err := a.steam.CompareFriends(steamIDsCSV, key, a.emitCompareProgress("friends"))
+	ctx := a.steam.ReplaceCompareCtx("friends")
+	result, err := a.steam.CompareFriends(ctx, steamIDsCSV, key, a.emitCompareProgress("friends"))
 	if err != nil {
 		return result, err
 	}

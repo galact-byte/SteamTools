@@ -1557,7 +1557,51 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ok = source["ok"];
 	        this.proxy = source["proxy"];
-	        this.message = source["message"];
+	    this.message = source["message"];
+	    }
+	}
+	export class CacheKindStats {
+	    store: number;
+	    wishlist: number;
+	    review: number;
+	    genre: number;
+	    failClass: number;
+	    query: number;
+
+	    static createFrom(source: any = {}) {
+	        return new CacheKindStats(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.wishlist = source["wishlist"];
+	        this.review = source["review"];
+	        this.genre = source["genre"];
+	        this.failClass = source["failClass"];
+	        this.query = source["query"];
+	    }
+	}
+	export class ClearCacheKinds {
+	    store: boolean;
+	    wishlist: boolean;
+	    review: boolean;
+	    genre: boolean;
+	    failClass: boolean;
+	    query: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new ClearCacheKinds(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.store = source["store"];
+	        this.wishlist = source["wishlist"];
+	        this.review = source["review"];
+	        this.genre = source["genre"];
+	        this.failClass = source["failClass"];
+	        this.query = source["query"];
 	    }
 	}
 	export class RecentGameItem {

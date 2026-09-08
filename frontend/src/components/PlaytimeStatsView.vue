@@ -133,6 +133,7 @@ function shareBase() {
     :error="error"
     :has-result="!!result"
     :failures="failures"
+    progress-kind="playtime"
     @submit="onSubmit"
     @cancel="cancelCompare('playtime')"
     @toast="emit('toast', $event)"

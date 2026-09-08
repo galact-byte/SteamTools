@@ -68,6 +68,25 @@ export function cacheExpiredByAt(iso, ttlMs) {
   return Date.now() - ts > ttlMs
 }
 
+export function countQueryCache() {
+  let n = 0
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k && k.startsWith(PREFIX)) n++
+  }
+  return n
+}
+
+export function clearQueryCache() {
+  const keys = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k && k.startsWith(PREFIX)) keys.push(k)
+  }
+  for (const k of keys) localStorage.removeItem(k)
+  return keys.length
+}
+
 export function shortSteamId(id) {
   if (!id) return ''
   if (id.length <= 8) return id

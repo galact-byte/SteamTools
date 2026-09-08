@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -8,7 +9,7 @@ import (
 	"SteamTools/internal/models"
 )
 
-func (c *Client) CompareWishlists(steamIDsCSV string, ccByID map[string]string, onProgress ProgressFunc) (models.WishlistCompareResult, error) {
+func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByID map[string]string, onProgress ProgressFunc) (models.WishlistCompareResult, error) {
 	ids, err := parseSteamIDList(steamIDsCSV)
 	if err != nil {
 		return models.WishlistCompareResult{}, err
@@ -21,6 +22,9 @@ func (c *Client) CompareWishlists(steamIDsCSV string, ccByID map[string]string, 
 	total := len(ids)
 
 	for i, id := range ids {
+		if err := abortCompare(ctx); err != nil {
+			return models.WishlistCompareResult{}, err
+		}
 		emitProgress(onProgress, i+1, total, id, "正在获取愿望单…")
 		status := models.CompareAccountStatus{SteamID: id, Region: regionOrCN(ccByID[id])}
 		wl, err := c.GetWishlist(id, ccByID[id])
@@ -65,6 +69,9 @@ func (c *Client) CompareWishlists(steamIDsCSV string, ccByID map[string]string, 
 		return result, nil
 	}
 
+	if err := abortCompare(ctx); err != nil {
+		return models.WishlistCompareResult{}, err
+	}
 	priceMap, warn := c.fetchWishlistPrices(allAppIDs, result.ValidIDs, ccByID)
 	if warn != "" {
 		result.Messages = append(result.Messages, warn)

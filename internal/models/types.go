@@ -575,3 +575,21 @@ type ProxyTestResult struct {
 	Proxy   string `json:"proxy"`
 	Message string `json:"message"`
 }
+
+type ClearCacheKinds struct {
+	Store     bool `json:"store"`
+	Wishlist  bool `json:"wishlist"`
+	Review    bool `json:"review"`
+	Genre     bool `json:"genre"`
+	FailClass bool `json:"failClass"`
+	Query     bool `json:"query"`
+}
+
+type CacheKindStats struct {
+	Store     int `json:"store"`
+	Wishlist  int `json:"wishlist"`
+	Review    int `json:"review"`
+	Genre     int `json:"genre"`
+	FailClass int `json:"failClass"`
+	Query     int `json:"query"`
+}
