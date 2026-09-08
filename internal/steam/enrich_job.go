@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"SteamTools/internal/httpx"
@@ -25,6 +26,7 @@ const (
 type enrichPace struct {
 	mu          sync.Mutex
 	consecutive int
+	success     int
 	slow        bool
 }
 
@@ -37,13 +39,24 @@ func (p *enrichPace) gap() time.Duration {
 	return enrichBatchGap
 }
 
-func (p *enrichPace) noteItem(failed bool) {
+func (p *enrichPace) noteSuccess() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !failed {
-		p.consecutive = 0
-		return
+	p.consecutive = 0
+	p.success++
+	if p.success < enrichSlowAfter {
+		return false
 	}
+	was := p.slow
+	p.slow = false
+	p.success = 0
+	return was
+}
+
+func (p *enrichPace) noteTransientFail() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.success = 0
 	p.consecutive++
 	if p.consecutive >= enrichSlowAfter {
 		p.slow = true
@@ -54,6 +67,8 @@ func (p *enrichPace) noteRateLimited() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.slow = true
+	p.success = 0
+	p.consecutive = 0
 }
 
 func (p *enrichPace) slowMode() bool {
@@ -81,14 +96,57 @@ func (g *startGate) wait(ctx context.Context, gap time.Duration) error {
 	return sleepCtx(ctx, wait)
 }
 
-var enrichStartGate startGate
+var (
+	storeStartGate  startGate
+	reviewStartGate startGate
+	genreStartGate  startGate
+)
 
-func runIDWorkers(ctx context.Context, ids []int, workers int, gapFn func() time.Duration, fetch func(context.Context, int) error, onDone func(id int, err error)) {
+func enrichGate(kind string) *startGate {
+	switch kind {
+	case "review":
+		return &reviewStartGate
+	case "genre":
+		return &genreStartGate
+	default:
+		return &storeStartGate
+	}
+}
+
+func isPaceTransient(err error) bool {
+	if err == nil || isCanceled(err) || isRateLimited(err) {
+		return false
+	}
+	return errors.Is(err, ErrTimeout) || isNetworkAbort(err) || errors.Is(err, ErrHTTP)
+}
+
+func applyJobPace(pace *enrichPace, stretch *atomic.Bool, err error) {
+	if isCanceled(err) {
+		return
+	}
+	if isRateLimited(err) {
+		stretch.Store(true)
+		pace.noteRateLimited()
+		return
+	}
+	if isPaceTransient(err) {
+		pace.noteTransientFail()
+		return
+	}
+	if pace.noteSuccess() {
+		stretch.Store(false)
+	}
+}
+
+func runIDWorkers(ctx context.Context, ids []int, workers int, gate *startGate, gapFn func() time.Duration, fetch func(context.Context, int) error, onDone func(id int, err error)) {
 	if len(ids) == 0 {
 		return
 	}
 	if workers < 1 {
 		workers = 1
+	}
+	if gate == nil {
+		gate = enrichGate("store")
 	}
 	jobs := make(chan int, len(ids))
 	for _, id := range ids {
@@ -106,7 +164,7 @@ func runIDWorkers(ctx context.Context, ids []int, workers int, gapFn func() time
 				if ctx.Err() != nil {
 					continue
 				}
-				if err := enrichStartGate.wait(ctx, gapFn()); err != nil {
+				if err := gate.wait(ctx, gapFn()); err != nil {
 					continue
 				}
 				err := fetch(ctx, id)

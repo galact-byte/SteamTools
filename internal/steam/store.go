@@ -131,7 +131,7 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 	okN := c.countPriceOK(uniq, cacheCC)
 	emitStoreProgress(progress, done, total, failN, okN, nil)
 	warn := ""
-	runIDWorkers(ctx, need, enrichWorkers, func() time.Duration {
+	runIDWorkers(ctx, need, enrichWorkers, enrichGate("store"), func() time.Duration {
 		if c.stretchStore.Load() || pace.slowMode() {
 			return enrichSlowGap
 		}
@@ -141,18 +141,12 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 		if isCanceled(lastErr) || ctx.Err() != nil {
 			return lastErr
 		}
-		if isRateLimited(lastErr) {
-			c.stretchStore.Store(true)
-			pace.noteRateLimited()
-		}
+		applyJobPace(pace, &c.stretchStore, lastErr)
 		if len(failed) == 0 && isNetworkAbort(lastErr) {
 			failed = []int{id}
 		}
 		if len(failed) > 0 {
 			c.markPriceFailed(failed, cacheCC, failReasonOf(lastErr))
-		}
-		for _, it := range c.detailsFor([]int{id}, cacheCC) {
-			pace.noteItem(it.PriceFailed)
 		}
 		return lastErr
 	}, func(id int, err error) {

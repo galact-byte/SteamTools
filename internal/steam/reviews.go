@@ -87,7 +87,7 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 	okN := c.countReviewOK(uniq, cc)
 	emitReviewProgress(progress, done, total, failN, okN, nil)
 	warn := ""
-	runIDWorkers(ctx, need, enrichWorkers, func() time.Duration {
+	runIDWorkers(ctx, need, enrichWorkers, enrichGate("review"), func() time.Duration {
 		if c.stretchReview.Load() || pace.slowMode() {
 			return enrichSlowGap
 		}
@@ -97,13 +97,9 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 		if isCanceled(lastErr) || ctx.Err() != nil {
 			return lastErr
 		}
+		applyJobPace(pace, &c.stretchReview, lastErr)
 		if lastErr != nil {
-			if isRateLimited(lastErr) {
-				c.stretchReview.Store(true)
-				pace.noteRateLimited()
-			}
 			c.markReviewFailed([]int{id}, cc, failReasonOf(lastErr))
-			pace.noteItem(true)
 			return lastErr
 		}
 		if item.CachedAt == "" {
@@ -111,11 +107,9 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 		}
 		c.putReview(item, cc)
 		if item.ReviewFailed {
-			pace.noteItem(true)
 			return nil
 		}
 		persistReviewItems([]models.AppReviewItem{item}, cc)
-		pace.noteItem(false)
 		return nil
 	}, func(id int, err error) {
 		if isCanceled(err) {

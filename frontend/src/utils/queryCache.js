@@ -87,6 +87,22 @@ export function clearQueryCache() {
   return keys.length
 }
 
+export function listPageCacheData(page, steamId) {
+  if (!page || !steamId) return []
+  const base = PREFIX + page + ':' + steamId
+  const extra = base + ':'
+  const out = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (!k || (k !== base && !k.startsWith(extra))) continue
+    try {
+      const parsed = JSON.parse(localStorage.getItem(k) || 'null')
+      if (parsed?.data != null) out.push(parsed.data)
+    } catch { /* ignore */ }
+  }
+  return out
+}
+
 export function shortSteamId(id) {
   if (!id) return ''
   if (id.length <= 8) return id

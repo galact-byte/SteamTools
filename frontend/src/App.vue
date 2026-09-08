@@ -967,8 +967,14 @@ onUnmounted(() => {
           <ProfileView
             v-else-if="page === 'profile'"
             :result="results.profile"
+            :owned-result="results.owned"
+            :wishlist-result="results.wishlist"
+            :steam-id="currentSteamId()"
+            :accounts="accounts"
+            :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
             :loading="loading.profile"
             :error="errors.profile"
+            @toast="showToast"
           />
           <OwnedGamesView
             v-else-if="page === 'owned'"
