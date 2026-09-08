@@ -39,8 +39,8 @@ function openUrl(url) {
     :has-result="!!result"
     empty-icon="newspaper"
     empty-title="Steam 官方公开新闻"
-    empty-description="无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。"
-    hint="无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。"
+    empty-description="无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。"
+    hint="无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。"
   >
     <template #toolbar>
       <div class="news-tools">

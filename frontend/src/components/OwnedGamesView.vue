@@ -59,6 +59,7 @@ const props = defineProps({
 const emit = defineEmits(['toast'])
 
 const hideDLC = ref(false)
+const onlyDLC = ref(false)
 const hideZeroFree = ref(false)
 const showStore = ref(readShowStorePref())
 const showReviews = ref(readShowReviewsPref())
@@ -109,7 +110,8 @@ const allGenres = computed(() => {
 
 const filteredGames = computed(() => {
   let list = games.value
-  if (hideDLC.value) list = list.filter(g => !g.parentAppId)
+  if (onlyDLC.value) list = list.filter(g => !!g.parentAppId)
+  else if (hideDLC.value) list = list.filter(g => !g.parentAppId)
   if (hideZeroFree.value) list = list.filter(g => !(g.isFree && !(g.playtimeForever > 0)))
   if (minPlaytime.value > 0) list = list.filter(g => g.playtimeForever >= minPlaytime.value)
   if (maxPlaytime.value != null && maxPlaytime.value > 0) {
@@ -155,7 +157,7 @@ function sortValue(g, key) {
   if (key === 'totalReviews') return g.totalReviews || 0
   if (key === 'priceCents') {
     if (g.isFree) return 0
-    if (g.priceFailed || g.unsupported) return Number.POSITIVE_INFINITY
+    if (g.priceFailed || g.unsupported) return null
     return g.priceCents || 0
   }
   if (key === 'discountPercent') return g.discountPercent || 0
@@ -251,6 +253,10 @@ function startReviews(opts = {}) {
   enqueueReviewTask(props.accountId, ids, props.region || 'CN', enrichOpts({ silent: !!opts.silent }))
 }
 
+watch(hideDLC, (on) => {
+  if (on) onlyDLC.value = false
+})
+
 watch(showStore, (on) => {
   writeShowStorePref(on)
   if (on) startStore()
@@ -298,10 +304,14 @@ onUnmounted(() => {
 function startGenres() {
   const ids = enrichAppIds()
   if (!ids.length) {
-    logApp('warn', 'owned', '游戏标签', '开始补全游戏标签，共0个AppID')
+    logApp('warn', 'owned', '游戏标签', '开始补全游戏标签，共0个游戏编号')
     return
   }
   maybeLargeHint(ids.length, 'genre')
+  if (!showStore.value) {
+    showStore.value = true
+    return
+  }
   enqueueGenreTask(props.accountId, ids, props.region || 'CN', enrichOpts())
 }
 
@@ -319,6 +329,7 @@ function ownerText(g) {
 function applyFocus(f) {
   if (!f) return
   hideDLC.value = false
+  onlyDLC.value = !!f.dlcOnly
   hideZeroFree.value = false
   onlyDiscounted.value = false
   onlyHighReviews.value = false
@@ -370,7 +381,15 @@ function tagsTitle(id) {
   if (kind === 'region') return REGION_TIP
   if (kind === 'nodata') return NODATA_TIP
   if (isGenreFailed(id)) return rec?.failReason || '获取失败'
-  return genresOf(id).join(', ')
+  return genresOf(id).join('、')
+}
+function tagChips(id, max = 2) {
+  const all = genresOf(id)
+  return { shown: all.slice(0, max), more: Math.max(0, all.length - max) }
+}
+function reviewTip(g) {
+  if (reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed) return ''
+  return `好评 ${g.totalPositive || 0} · 差评 ${g.totalNegative || 0}`
 }
 function rateClass(n) {
   if (n >= 80) return 'good'
@@ -502,9 +521,10 @@ async function exportCSV() {
     <template v-else>
       <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
       <div class="toolbar">
-        <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / AppID" />
-        <label class="check"><input v-model="hideDLC" type="checkbox" /> 过滤 DLC</label>
-        <label class="check"><input v-model="hideZeroFree" type="checkbox" /> 过滤 0 时长免费游戏</label>
+        <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / 游戏编号" />
+        <label v-if="onlyDLC" class="check"><input v-model="onlyDLC" type="checkbox" /> 仅追加内容</label>
+        <label v-else class="check"><input v-model="hideDLC" type="checkbox" /> 过滤追加内容</label>
+        <label class="check" title="勾选后隐藏从未玩过的免费游戏"><input v-model="hideZeroFree" type="checkbox" /> 过滤未玩过的免费游戏</label>
         <label class="min-pt">最低时长(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
         <label class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
         <label class="min-pt">
@@ -514,17 +534,19 @@ async function exportCSV() {
             <option v-for="g in allGenres" :key="g" :value="g">{{ g }}</option>
           </select>
         </label>
+      </div>
+      <div class="toolbar sub">
+        <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
+        <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
+        <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>
+        <label v-if="showReviews" class="check"><input v-model="onlyHighReviews" type="checkbox" /> 好评率≥80%</label>
         <button
           type="button"
           class="btn"
           :disabled="!enrichAppIds().length"
           @click.prevent="startGenres"
-        >补全商店信息（含标签）</button>
-        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">标签随商店信息一起补全</span>
-        <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
-        <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
-        <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>
-        <label v-if="showReviews" class="check"><input v-model="onlyHighReviews" type="checkbox" /> 好评率≥80%</label>
+        >补全价格与标签</button>
+        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">勾选「显示商店信息」或点补全</span>
         <div class="export-actions">
           <button class="btn" :disabled="snapshots.length < 2" @click="histOpen = true">历史对比</button>
           <button class="btn" :disabled="!filteredGames.length" @click="exportJSON">导出 JSON</button>
@@ -541,8 +563,8 @@ async function exportCSV() {
             家庭共享 {{ familyRaw.length }}
           </button>
         </div>
-        <span v-if="libTab === 'owned'">共 {{ rawGames.length }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
-        <span v-else>家庭共享 {{ familyRaw.length }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
+        <span v-if="libTab === 'owned'">筛选后 {{ filteredGames.length }} 款</span>
+        <span v-else>筛选后 {{ filteredGames.length }} 款</span>
       </div>
       <div v-if="libTab === 'family' && !familyRaw.length" class="empty-state">
         <strong>暂无家庭共享游戏</strong>
@@ -557,20 +579,14 @@ async function exportCSV() {
           <thead>
             <tr>
               <th style="width:48px"></th>
-              <th style="width:100px" class="sortable" @click="toggleSort('appId')">AppID{{ sortMark('appId') }}</th>
-              <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
-              <th v-if="libTab === 'family'" style="width:180px">拥有者</th>
-              <th style="width:80px">类型</th>
-              <th style="width:160px">标签</th>
-              <th style="width:140px" class="sortable" @click="toggleSort('playtimeForever')">游戏时长{{ sortMark('playtimeForever') }}</th>
-              <th v-if="showStore" style="width:120px" class="sortable" @click="toggleSort('priceCents')">当前价格{{ sortMark('priceCents') }}</th>
-              <th v-if="showStore" style="width:100px">原价</th>
-              <th v-if="showStore" style="width:90px" class="sortable" @click="toggleSort('discountPercent')">折扣率{{ sortMark('discountPercent') }}</th>
-              <th v-if="showReviews" style="width:90px" class="sortable" @click="toggleSort('totalReviews')">总评测数{{ sortMark('totalReviews') }}</th>
-              <th v-if="showReviews" style="width:90px" class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</th>
-              <th v-if="showReviews" style="width:80px">好评数</th>
-              <th v-if="showReviews" style="width:80px">差评数</th>
-              <th style="width:160px" class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</th>
+              <th class="sortable name-col" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
+              <th v-if="libTab === 'family'" style="width:140px">拥有者</th>
+              <th class="tags-col">标签</th>
+              <th style="width:120px" class="sortable" @click="toggleSort('playtimeForever')">时长{{ sortMark('playtimeForever') }}</th>
+              <th v-if="showStore" style="width:160px" class="sortable" @click="toggleSort('priceCents')">价格{{ sortMark('priceCents') }}</th>
+              <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('totalReviews')">总评{{ sortMark('totalReviews') }}</th>
+              <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</th>
+              <th style="width:150px" class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -584,27 +600,29 @@ async function exportCSV() {
               <td>
                 <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" loading="lazy" />
               </td>
-              <td><AppIdLink :id="g.appId" @copied="emit('toast', `已复制 AppID ${$event}`)" /></td>
-              <td>
-                {{ g.name || `AppID ${g.appId}` }}
+              <td class="name-cell">
+                <AppIdLink plain :id="g.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
+                  {{ g.name || `游戏编号 ${g.appId}` }}
+                </AppIdLink>
+                <span v-if="g.parentAppId" class="tag dlc">追加内容</span>
+                <span v-else-if="g.isFree" class="tag free">免费</span>
                 <span v-if="rowRegionLocked(g)" class="tag lock">锁区</span>
               </td>
-              <td v-if="libTab === 'family'" class="muted">{{ ownerText(g) || '—' }}</td>
-              <td>
-                <span v-if="g.parentAppId" class="tag dlc">DLC</span>
-                <span v-else-if="g.isFree" class="tag free">免费</span>
-                <span v-else class="tag game">游戏</span>
-              </td>
-              <td class="muted" :title="tagsTitle(g.appId) || undefined">
+              <td v-if="libTab === 'family'" class="muted nowrap">{{ ownerText(g) || '—' }}</td>
+              <td class="tags-cell" :title="tagsTitle(g.appId) || undefined">
                 <span v-if="genrePending(g.appId) && !genreIgnored(g.appId)">补全中</span>
-                <span v-else-if="genreIgnored(g.appId)" title="已忽略补全">—</span>
+                <span v-else-if="genreIgnored(g.appId)">—</span>
                 <span v-else-if="genreKind(g.appId) === 'region'" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="genreKind(g.appId) === 'nodata'" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
                 <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || '获取失败'">获取失败</span>
-                <span v-else>{{ primaryGenre(g.appId) || '—' }}</span>
+                <span v-else-if="!genresOf(g.appId).length" class="muted">—</span>
+                <span v-else class="tag-chips">
+                  <span v-for="t in tagChips(g.appId).shown" :key="t" class="tag-chip">{{ t }}</span>
+                  <span v-if="tagChips(g.appId).more" class="tag-more">+{{ tagChips(g.appId).more }}</span>
+                </span>
               </td>
-              <td>{{ formatPlaytime(g.playtimeForever) }}</td>
-              <td v-if="showStore">
+              <td class="nowrap">{{ formatPlaytime(g.playtimeForever) }}</td>
+              <td v-if="showStore" class="nowrap">
                 <span v-if="storePending(g) && !storeIgnored(g)" class="muted">{{ ownedStoreJob.busy ? '补全中' : '—' }}</span>
                 <span v-else-if="storeIgnored(g)" class="muted" title="已忽略补全">—</span>
                 <span v-else-if="storeKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
@@ -619,18 +637,12 @@ async function exportCSV() {
                     :is-free="g.isFree"
                     :low="!!g.isDiscounted"
                   />
+                  <span v-if="g.isDiscounted && g.initialPrice && !g.isFree" class="strike">{{ g.initialPrice }}</span>
+                  <span v-if="g.isDiscounted && !g.priceFailed && !g.unsupported && !storeIgnored(g) && !storeKind(g)" class="disc-tag">-{{ g.discountPercent }}%</span>
                   <span v-if="g.storeFallback && g.storeCacheCc" class="tag cc" :title="'来自' + regionShort(g.storeCacheCc) + '缓存，非当前区服实时价'">{{ regionShort(g.storeCacheCc) }}</span>
                 </span>
               </td>
-              <td v-if="showStore">
-                <span v-if="storeIgnored(g) || storeKind(g) || storePending(g) || g.priceFailed || g.unsupported || g.isFree || !g.initialPrice" class="muted">—</span>
-                <span v-else class="strike">{{ g.initialPrice }}</span>
-              </td>
-              <td v-if="showStore">
-                <span v-if="g.isDiscounted && !g.priceFailed && !g.unsupported && !storeIgnored(g) && !storeKind(g)" class="disc-tag">-{{ g.discountPercent }}%</span>
-                <span v-else class="muted">—</span>
-              </td>
-              <td v-if="showReviews">
+              <td v-if="showReviews" class="nowrap">
                 <span v-if="reviewPending(g) && !reviewIgnored(g)" class="muted">{{ ownedReviewJob.busy ? '补全中' : '—' }}</span>
                 <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
                 <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
@@ -638,7 +650,7 @@ async function exportCSV() {
                 <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
                 <span v-else>{{ g.totalReviews || 0 }}</span>
               </td>
-              <td v-if="showReviews">
+              <td v-if="showReviews" class="nowrap" :title="reviewTip(g) || undefined">
                 <span v-if="reviewPending(g) && !reviewIgnored(g)" class="muted">{{ ownedReviewJob.busy ? '补全中' : '—' }}</span>
                 <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
                 <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
@@ -649,15 +661,7 @@ async function exportCSV() {
                   <span v-if="g.reviewFallback && g.reviewCacheCc" class="tag cc" :title="'来自' + regionShort(g.reviewCacheCc) + '缓存'">{{ regionShort(g.reviewCacheCc) }}</span>
                 </span>
               </td>
-              <td v-if="showReviews">
-                <span v-if="reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed" class="muted">—</span>
-                <span v-else>{{ g.totalPositive || 0 }}</span>
-              </td>
-              <td v-if="showReviews">
-                <span v-if="reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed" class="muted">—</span>
-                <span v-else>{{ g.totalNegative || 0 }}</span>
-              </td>
-              <td>{{ g.lastPlayed || '从未/未知' }}</td>
+              <td class="nowrap">{{ g.lastPlayed || '从未/未知' }}</td>
             </tr>
           </tbody>
         </table>
@@ -741,6 +745,7 @@ async function exportCSV() {
 <style scoped>
 .panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.toolbar.sub { padding-top: 8px; }
 .search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .min-pt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -753,18 +758,40 @@ async function exportCSV() {
 .lib-tabs { display: flex; gap: 6px; }
 .tab { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 650; color: var(--muted); }
 .tab.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-.price-cell { display: inline-flex; align-items: center; gap: 6px; }
+.price-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tag.cc { background: var(--accent-soft); color: var(--accent); }
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.data-table { min-width: 100%; }
+.data-table th,
+.data-table td { vertical-align: middle; }
+.nowrap { white-space: nowrap; }
+.name-col { min-width: 180px; }
+.name-cell { min-width: 180px; max-width: 320px; }
+.name-cell :deep(.appid-link) { margin-right: 6px; }
+.tags-col { min-width: 148px; }
+.tags-cell { min-width: 148px; max-width: 240px; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tag-chip {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+.tag-more { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
 .tag.dlc { background: #e8eaf6; color: #3949ab; }
 .tag.free { background: #e8f5e9; color: #2e7d32; }
 .tag.game { background: var(--surface-2); color: var(--muted); }
-.tag.lock { background: var(--surface-2); color: var(--muted); margin-left: 6px; }
+.tag.lock { background: var(--surface-2); color: var(--muted); }
 .disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
 .strike { color: var(--muted); text-decoration: line-through; font-size: 12px; }
 .fail-cell { color: var(--muted); font-size: 12px; cursor: help; }

@@ -761,6 +761,10 @@ function onKeydown(e) {
     return
   }
   if (!(e.ctrlKey || e.metaKey)) return
+  if (e.key === 'r' || e.key === 'R') {
+    e.preventDefault()
+    return
+  }
   if (e.key === 'f' || e.key === 'F') {
     e.preventDefault()
     document.querySelector('.content .search-input, .content input[type=search]')?.focus()
@@ -916,8 +920,8 @@ onUnmounted(() => {
               <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
               <template v-else-if="page === 'gamestats'">基于当前账号游戏库的本地统计分析，补全价格/标签/评测后可展开更多维度</template>
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
-              <template v-else-if="page === 'players'">无需账号与WebKey，获取Steam官方公开榜单数据，支持刷新。</template>
-              <template v-else-if="page === 'news'">无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。</template>
+              <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
+              <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
               <template v-else-if="page === 'storebrowse'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
               <template v-else-if="page === 'adultonly'">无需账号与密钥。对应 Steam 成人内容分区，仅限年满 18 岁。</template>
               <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
@@ -936,7 +940,7 @@ onUnmounted(() => {
           </div>
         </header>
 
-        <p class="fx-disclaimer">仅供参考，实际以 Steam 结算为准。汇率为实时参考价，不上传账号数据。</p>
+        <p v-if="fxOn" class="fx-disclaimer">仅供参考，实际以 Steam 结算为准。汇率为实时参考价，不上传账号数据。</p>
         <p v-if="fxOn && fxInfo.warning" class="fx-disclaimer warn">{{ fxInfo.warning }}</p>
 
         <AccountBar

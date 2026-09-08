@@ -13,9 +13,11 @@ const props = defineProps({
   unify: { type: Boolean, default: false },
 })
 
+const cur = computed(() => String(props.currency || '').toUpperCase())
+const alreadyCny = computed(() => !cur.value || cur.value === 'CNY')
 const cny = computed(() => toCNY(props.priceCents, props.currency))
 const fxMissing = computed(() => fxEnabled.value && !props.isFree && !props.unqueried && !props.failed && rateMissing(props.currency))
-const showFx = computed(() => fxEnabled.value && !props.isFree && !props.unqueried && !fxMissing.value && cny.value > 0)
+const showFx = computed(() => fxEnabled.value && !props.isFree && !props.unqueried && !fxMissing.value && !alreadyCny.value && cny.value > 0)
 const showUnify = computed(() => (props.unify || fxUnify.value) && showFx.value)
 const original = computed(() => {
   if (props.unqueried) return '未查询'

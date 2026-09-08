@@ -82,14 +82,20 @@ func friendsErrMsg(err error) string {
 }
 
 func buildCommonFriends(validIDs []string, sets map[string]map[string]models.FriendItem) []models.FriendCompareRow {
-	if len(validIDs) == 0 {
+	if len(validIDs) < 2 {
 		return nil
 	}
-	first := sets[validIDs[0]]
+	seen := make(map[string]bool)
 	var common []string
-	for fid := range first {
-		if inAllFriendSets(fid, validIDs, sets) {
-			common = append(common, fid)
+	for _, id := range validIDs {
+		for fid := range sets[id] {
+			if seen[fid] {
+				continue
+			}
+			seen[fid] = true
+			if friendOwnerCount(fid, validIDs, sets) >= 2 {
+				common = append(common, fid)
+			}
 		}
 	}
 	sort.Strings(common)
@@ -156,13 +162,14 @@ func friendRows(friendIDs, validIDs []string, sets map[string]map[string]models.
 	return rows
 }
 
-func inAllFriendSets(fid string, ids []string, sets map[string]map[string]models.FriendItem) bool {
+func friendOwnerCount(fid string, ids []string, sets map[string]map[string]models.FriendItem) int {
+	n := 0
 	for _, id := range ids {
-		if _, ok := sets[id][fid]; !ok {
-			return false
+		if _, ok := sets[id][fid]; ok {
+			n++
 		}
 	}
-	return true
+	return n
 }
 
 func inAnyFriendSet(fid string, ids []string, sets map[string]map[string]models.FriendItem) bool {

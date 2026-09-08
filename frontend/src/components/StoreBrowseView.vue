@@ -472,7 +472,7 @@ watch(sentinel, (el, prev) => {
       <select v-model="lang" class="ctl">
         <option v-for="l in LANGS" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
-      <input v-model="search" class="search" placeholder="搜索游戏名称" @keydown.enter="applyFilter" />
+      <input v-model="search" type="search" class="search search-input" placeholder="搜索游戏名称" @keydown.enter="applyFilter" />
       <button type="button" class="btn" @click="applyFilter">搜索</button>
       <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
       <button v-if="adultMode" type="button" class="btn" @click="openAdultHub">Steam 官网分区</button>

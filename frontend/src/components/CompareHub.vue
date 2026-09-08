@@ -22,12 +22,12 @@ function hubKind(id) {
 }
 
 const kind = ref(hubKind(props.initialKind))
-const revealed = ref(false)
+const revealed = ref(!!(compareState[hubKind(props.initialKind)]?.result))
 const runSeq = ref(0)
 
 watch(() => props.initialKind, (v) => { kind.value = hubKind(v) })
 watch(kind, (k) => {
-  revealed.value = false
+  revealed.value = !!(compareState[k]?.result)
   emit('update:kind', k)
 })
 

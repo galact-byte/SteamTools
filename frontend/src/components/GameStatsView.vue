@@ -273,10 +273,10 @@ function submitSingle() {
               <div class="lab">平均单款时长</div>
               <div class="hint">总时长 ÷ 游戏总数</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openOwned({ dlcOnly: true })">
               <div class="num">{{ stats.overview.dlcCount }}</div>
-              <div class="lab">DLC总数</div>
-              <div class="hint">库中标记为 DLC 的条目</div>
+              <div class="lab">追加内容</div>
+              <div class="hint">库中标记为追加内容的条目</div>
             </div>
             <div class="tile">
               <div class="num">{{ stats.overview.zeroCount }}</div>
@@ -517,6 +517,8 @@ function submitSingle() {
   .cards.four { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 }
 .tile { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); min-width:0; }
+.tile.clickable { cursor: pointer; }
+.tile.clickable:hover { border-color: var(--accent); }
 .num { font-size:18px; font-weight:700; line-height:1.3; word-break:break-word; }
 .lab { font-size:12px; font-weight:600; margin-top:4px; }
 .hint { font-size:11px; color:var(--muted); margin-top:2px; }

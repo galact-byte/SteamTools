@@ -5,15 +5,15 @@ import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue } from '../utils/compareFormat.js'
+import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue, ownerCountOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { overlapPct, discountedRows, sumSaveByCurrency, wishlistHeadline } from '../utils/compareInsights.js'
+import { overlapPct, discountedRows, sumSaveByCurrency } from '../utils/compareInsights.js'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
-import { fxUnify, setFxUnify } from '../composables/useFx.js'
+import { fxEnabled, fxUnify, setFxUnify, toCNY, formatCNY } from '../composables/useFx.js'
 
 const unifyOn = fxUnify
 const props = defineProps({
@@ -37,6 +37,7 @@ const exclusive = computed(() => result.value?.exclusive || [])
 const exportFields = computed(() => [
   { key: 'appId', label: 'AppID' },
   { key: 'name', label: '游戏名', accessor: r => realAppName(r.name) },
+  { key: 'owners', label: '拥有账号数', accessor: r => ownerCountOf(r) },
   { key: 'price', label: '当前价格' },
   { key: 'discountPercent', label: '折扣率' },
   { key: 'initial', label: '原价', accessor: r => formatCents(initialCentsOf(r), r.currency) },
@@ -44,7 +45,7 @@ const exportFields = computed(() => [
 ])
 
 const tabs = computed(() => {
-  const list = [{ id: 'intersection', label: '共同愿望', count: intersection.value.length }]
+  const list = [{ id: 'intersection', label: '共同愿望', title: '至少 2 个账号都有', count: intersection.value.length }]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -66,6 +67,7 @@ const currentRows = computed(() => {
 function sortVal(row) {
   if (sortKey.value === 'name') return realAppName(row.name)
   if (sortKey.value === 'price') return Number(row.priceCents) || 0
+  if (sortKey.value === 'owners') return ownerCountOf(row)
   return Number(row.discountPercent) || 0
 }
 
@@ -85,10 +87,24 @@ const filteredRows = computed(() => {
 
 const deals = computed(() => discountedRows(intersection.value, 1))
 const hotDeals = computed(() => discountedRows(intersection.value, 50))
-const saveText = computed(() => sumSaveByCurrency(deals.value))
-const valueText = computed(() => sumWishlistValue(union.value))
-const headline = computed(() =>
-  wishlistHeadline(union.value.length, intersection.value.length, deals.value.length)
+function sumToCny(rows, centsOf) {
+  let total = 0
+  for (const r of rows || []) {
+    if (r.isFree || r.priceFailed) continue
+    const cents = centsOf(r)
+    if (!cents) continue
+    total += toCNY(cents, r.currency)
+  }
+  return total > 0 ? formatCNY(total) : '—'
+}
+const unifyMoney = computed(() => fxEnabled.value && fxUnify.value)
+const saveText = computed(() => unifyMoney.value
+  ? sumToCny(deals.value, r => saveCentsOf(r))
+  : sumSaveByCurrency(deals.value)
+)
+const valueText = computed(() => unifyMoney.value
+  ? sumToCny(union.value, r => r.priceCents)
+  : sumWishlistValue(union.value)
 )
 const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
 const venn = computed(() => {
@@ -111,12 +127,23 @@ const venn = computed(() => {
 
 const summaryItems = computed(() => [
   { label: '总愿望单数', value: union.value.length },
-  { label: '共同愿望', value: intersection.value.length },
+  { label: '共同愿望（≥2）', value: intersection.value.length },
   { label: '重合度', value: overlapPct(intersection.value.length, union.value.length) },
   { label: '共同中打折', value: `${deals.value.length}（≥50% ${hotDeals.value.length}）` },
   { label: '优惠合计', value: saveText.value },
   { label: '总预估价值', value: valueText.value },
 ])
+const breakdown = computed(() => {
+  if (pair.value) return []
+  return exclusive.value.map(b => ({
+    sid: b.steamId,
+    label: shortAccountLabel(b.steamId, props.accounts, b.label),
+    title: formatAccountCaption(b.steamId, props.accounts, b.label),
+    value: b.items?.length || 0,
+    sub: '独有',
+    color: colorOf(b.steamId),
+  }))
+})
 
 function toggleSort(key) {
   if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -142,12 +169,12 @@ watch(loading, (now, was) => {
 async function copyExclusiveIds() {
   const ids = filteredRows.value.map(r => r.appId).filter(Boolean)
   if (!ids.length) {
-    emit('toast', '当前列表没有 AppID')
+    emit('toast', '当前列表没有游戏编号')
     return
   }
   try {
     await ClipboardSetText(ids.join(','))
-    emit('toast', `已复制 ${ids.length} 个 AppID`)
+    emit('toast', `已复制 ${ids.length} 个游戏编号`)
   } catch {
     emit('toast', '复制失败')
   }
@@ -170,7 +197,7 @@ async function exportCSV() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
+    <CompareSummary :items="summaryItems" :venn="venn" :breakdown="breakdown" breakdown-title="各账号独有" />
     <div class="toolbar">
       <div class="tabs">
         <button
@@ -184,12 +211,12 @@ async function exportCSV() {
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
-        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / AppID" />
-        <label class="check">
+        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
+        <label v-if="fxEnabled" class="check" title="把总价和表格价格都换成人民币">
           <input type="checkbox" :checked="unifyOn" @change="setFxUnify($event.target.checked)" />
-          统一基准货币
+          统一为人民币
         </label>
-        <button class="btn" :disabled="!tabSid || !filteredRows.length" @click="copyExclusiveIds">复制 AppID</button>
+        <button class="btn" :disabled="!tabSid || !filteredRows.length" @click="copyExclusiveIds">复制游戏编号</button>
         <button class="btn" :disabled="!validIds.length" @click="exportCSV">导出 CSV</button>
         <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
       </div>
@@ -200,6 +227,7 @@ async function exportCSV() {
         <thead>
           <tr>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
+            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
             <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
             <th style="width:120px">原价</th>
@@ -209,6 +237,7 @@ async function exportCSV() {
         <tbody>
           <tr v-for="row in filteredRows" :key="row.appId">
             <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
+            <td>{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
               <PriceText
                 :price="row.price"
