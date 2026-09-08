@@ -11,6 +11,8 @@ import {
   cancelReviewEnrich,
   peekStoreCache,
   peekReviewCache,
+  peekStoreFallbacks,
+  peekReviewFallbacks,
   failedStoreIds,
   failedReviewIds,
   ownedStoreJob,
@@ -18,15 +20,15 @@ import {
 } from './ownedEnrich.js'
 import {
   ensureGenreHooks,
-  runGenreEnrich,
-  cancelGenreEnrich,
   peekGenreCache,
+  peekGenreFallbacks,
   failedGenreIds,
   ownedGenreJob,
 } from './genreEnrich.js'
 import { missingGenreIdsFromMap } from './genreCache.js'
 import { filterIgnored } from './enrichIgnore.js'
 import { isClassifiedFail } from './failKind.js'
+import { ensureCompareJobs } from './compareJobs.js'
 
 let bound = false
 
@@ -53,6 +55,25 @@ function needGenreIds(ids) {
   })
 }
 
+function unionIds(a, b) {
+  return [...new Set([...(a || []), ...(b || [])])]
+}
+
+function needEnrichIds(ids) {
+  return unionIds(needStoreIds(ids), needGenreIds(ids))
+}
+
+function failedEnrichIds(ids) {
+  return unionIds(failedStoreIds(ids), failedGenreIds(ids))
+}
+
+function taskHint(target, familyIds) {
+  if (!familyIds?.length) return ''
+  const fam = new Set(familyIds.map(Number))
+  const familyNeed = target.filter(id => fam.has(id)).length
+  return `自己缺${target.length - familyNeed} · 家庭缺${familyNeed} · 实际请求${target.length}`
+}
+
 export function ensureTaskSystem() {
   if (!bound) {
     bound = true
@@ -65,12 +86,13 @@ export function ensureTaskSystem() {
       cancel: () => cancelReviewEnrich(),
     })
     registerTaskRunner('genre', {
-      run: (task) => runGenreEnrich(task.ids, task.cc),
-      cancel: () => cancelGenreEnrich(),
+      run: (task) => runStoreEnrich(task.ids, task.cc),
+      cancel: () => cancelStoreEnrich(),
     })
   }
   ensureOwnedEnrichHooks()
   ensureGenreHooks()
+  ensureCompareJobs()
   initTaskCenter()
 }
 
@@ -79,8 +101,14 @@ export async function enqueueStoreTask(accountId, ids, cc, opts = {}) {
   const all = (ids || []).map(Number).filter(id => id > 0)
   if (!all.length) return enqueueTask({ type: 'store', accountId, ids: [], cc, silent: opts.silent })
   await peekStoreCache(all, cc)
-  const raw = opts.failedOnly ? failedStoreIds(all) : (opts.force || opts.resume ? all : needStoreIds(all))
-  const target = filterIgnored('store', raw, accountId)
+  await peekStoreFallbacks(all, opts.extraCcs || [], cc)
+  await peekGenreCache(all, cc)
+  await peekGenreFallbacks(all, opts.extraCcs || [], cc)
+  const raw = opts.failedOnly ? failedEnrichIds(all) : (opts.force || opts.resume ? all : needEnrichIds(all))
+  const target = unionIds(
+    filterIgnored('store', raw, accountId),
+    filterIgnored('genre', raw, accountId),
+  )
   return enqueueTask({
     type: 'store',
     accountId,
@@ -88,6 +116,8 @@ export async function enqueueStoreTask(accountId, ids, cc, opts = {}) {
     cc,
     silent: opts.silent,
     resume: opts.resume,
+    summary: taskHint(target, opts.familyIds),
+    filtered: true,
   })
 }
 
@@ -96,6 +126,7 @@ export async function enqueueReviewTask(accountId, ids, cc, opts = {}) {
   const all = (ids || []).map(Number).filter(id => id > 0)
   if (!all.length) return enqueueTask({ type: 'review', accountId, ids: [], cc, silent: opts.silent })
   await peekReviewCache(all, cc)
+  await peekReviewFallbacks(all, opts.extraCcs || [], cc)
   const raw = opts.failedOnly ? failedReviewIds(all) : (opts.force || opts.resume ? all : needReviewIds(all))
   const target = filterIgnored('review', raw, accountId)
   return enqueueTask({
@@ -105,22 +136,10 @@ export async function enqueueReviewTask(accountId, ids, cc, opts = {}) {
     cc,
     silent: opts.silent,
     resume: opts.resume,
+    summary: taskHint(target, opts.familyIds),
   })
 }
 
 export async function enqueueGenreTask(accountId, ids, cc, opts = {}) {
-  ensureTaskSystem()
-  const all = (ids || []).map(Number).filter(id => id > 0)
-  if (!all.length) return enqueueTask({ type: 'genre', accountId, ids: [], cc, silent: opts.silent })
-  await peekGenreCache(all, cc)
-  const raw = opts.failedOnly ? failedGenreIds(all) : (opts.force || opts.resume ? all : needGenreIds(all))
-  const target = filterIgnored('genre', raw, accountId)
-  return enqueueTask({
-    type: 'genre',
-    accountId,
-    ids: target,
-    cc,
-    silent: opts.silent,
-    resume: opts.resume,
-  })
+  return enqueueStoreTask(accountId, ids, cc, opts)
 }

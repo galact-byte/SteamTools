@@ -1,16 +1,16 @@
 package models
 
 type AccountDTO struct {
-	ID        string `json:"id"`
-	Label     string `json:"label"`
-	SteamID   string `json:"steamId"`
-	Region    string `json:"region"`
+	ID             string `json:"id"`
+	Label          string `json:"label"`
+	SteamID        string `json:"steamId"`
+	Region         string `json:"region"`
 	HasWebKey bool   `json:"hasWebKey"`
 	IsActive  bool   `json:"isActive"`
-	Level     int    `json:"level"`
-	GameCount int    `json:"gameCount"`
-	CachedAt  string `json:"cachedAt"`
-	SteamName string `json:"steamName"`
+	Level          int    `json:"level"`
+	GameCount      int    `json:"gameCount"`
+	CachedAt       string `json:"cachedAt"`
+	SteamName      string `json:"steamName"`
 }
 
 type AccountExportItem struct {

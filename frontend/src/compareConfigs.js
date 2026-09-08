@@ -2,7 +2,7 @@
  * @typedef {import('../types/compare').ComparePageConfig} ComparePageConfig
  */
 
-const PUBLIC_HINT = '账号资料须公开；私密账号会跳过并提示，不中断批量流程。批量请求间隔 250ms，防止 Steam API 限流。'
+const PUBLIC_HINT = '账号资料须公开；私密账号会跳过并提示，不中断批量流程。'
 
 /** @type {Record<string, ComparePageConfig>} */
 export const COMPARE_CONFIGS = {
@@ -15,7 +15,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对游戏库',
-    emptyDescription: '选择至少 2 个公开资料账号，查看共有游戏、各账号独有与全部汇总。',
+    emptyDescription: '勾选至少 2 个已保存账号，查看共同游戏与各账号独有。也可折叠添加手动 SteamID。',
     hint: PUBLIC_HINT,
   },
   wishlist: {
@@ -24,7 +24,7 @@ export const COMPARE_CONFIGS = {
     showCheckbox: false,
     checkboxText: '',
     actionBtnText: '开始比对',
-    riskTip: '使用 IWishlistService 未文档化接口，愿望单须公开；价格/折扣来自商店 appdetails 批量查询。Steam 更新可能随时失效。',
+    riskTip: '价格/折扣来自商店接口，Steam 更新可能随时失效。',
     isReverseApi: true,
     emptyTitle: '尚未比对愿望单',
     emptyDescription: '选择至少 2 个公开愿望单的账号，查看共同愿望、独有项与折扣标记。',
@@ -39,7 +39,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对成就',
-    emptyDescription: '输入游戏 AppID，并选择至少 2 个账号，查看共同解锁与各账号缺失成就。',
+    emptyDescription: '先填 AppID 或从已缓存游戏库下拉选择，再勾选至少 2 个账号。',
     hint: PUBLIC_HINT,
   },
   friends: {
@@ -75,7 +75,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未检查账号',
-    emptyDescription: '输入至少 1 个 SteamID64，批量查看昵称、等级、游戏数、封禁与注册时间。',
+    emptyDescription: '勾选已保存账号，或折叠添加手动 SteamID，批量查看昵称、等级、游戏数、封禁与注册时间。',
     hint: PUBLIC_HINT,
   },
 }

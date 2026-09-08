@@ -35,6 +35,9 @@ import {
 } from '../utils/ownedEnrich.js'
 import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import { rememberGameNames } from '../utils/gameNameIndex.js'
+import { familySharedGames, accountExtraCcs, uniqueAppIds } from '../utils/familyLibrary.js'
+import { formatAccountSelectLabel } from '../utils/accountCaption.js'
+import { regionShort } from '../utils/regions.js'
 import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
 import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
 import EmptyState from './EmptyState.vue'
@@ -50,6 +53,7 @@ const props = defineProps({
   accountId: { type: String, default: '' },
   region: { type: String, default: 'CN' },
   focus: { type: Object, default: null },
+  accounts: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['toast'])
@@ -75,13 +79,18 @@ const histOpen = ref(false)
 const snapA = ref(0)
 const snapB = ref(1)
 const snapshots = ref([])
+const libTab = ref('owned')
 const ctxMenu = ref(null)
 let largeStoreHinted = false
 let largeReviewHinted = false
 let largeGenreHinted = false
 
 const rawGames = computed(() => props.result?.games || [])
-const games = computed(() => rawGames.value.map(g =>
+const familyRaw = computed(() =>
+  familySharedGames(props.accountId, rawGames.value, props.accounts)
+)
+const sourceRaw = computed(() => libTab.value === 'family' ? familyRaw.value : rawGames.value)
+const games = computed(() => sourceRaw.value.map(g =>
   overlayOwnedGame(g, showStore.value, showReviews.value)
 ))
 const histDiff = computed(() => {
@@ -95,7 +104,7 @@ const histDiff = computed(() => {
 
 const allGenres = computed(() => {
   void ownedGenreJob.map
-  return allGenreLabels(rawGames.value.map(g => g.appId))
+  return allGenreLabels(sourceRaw.value.map(g => g.appId))
 })
 
 const filteredGames = computed(() => {
@@ -166,7 +175,7 @@ const exportRows = computed(() => gamesForOwnedExport(filteredGames.value, {
   showStore: showStore.value,
   showReviews: showReviews.value,
   region: props.region || 'CN',
-}))
+}).map(r => ({ ...r, ownerText: ownerText(r) })))
 const exportFields = computed(() => {
   const fields = [
     { key: 'name', label: '游戏名' },
@@ -176,6 +185,7 @@ const exportFields = computed(() => {
     { key: 'region', label: '区服' },
     { key: 'tags', label: '标签', accessor: r => isGenreFailed(r.appId) ? '' : (genresOf(r.appId).join(', ') || '') },
   ]
+  if (libTab.value === 'family') fields.push({ key: 'ownerText', label: '拥有者' })
   if (showStore.value) {
     fields.push(
       { key: 'price', label: '当前价格', accessor: r => r.priceFailed ? '' : (r.price || '') },
@@ -208,20 +218,32 @@ function maybeLargeHint(count, kind) {
   emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
 }
 
+function enrichAppIds() {
+  return uniqueAppIds([rawGames.value, familyRaw.value])
+}
+
+function enrichOpts(extra = {}) {
+  return {
+    extraCcs: accountExtraCcs(props.accounts),
+    familyIds: familyRaw.value.map(g => g.appId),
+    ...extra,
+  }
+}
+
 function startStore(opts = {}) {
   if (!showStore.value) return
-  const ids = rawGames.value.map(g => g.appId)
+  const ids = enrichAppIds()
   if (!ids.length) return
   maybeLargeHint(ids.length, 'store')
-  enqueueStoreTask(props.accountId, ids, props.region || 'CN', { silent: !!opts.silent })
+  enqueueStoreTask(props.accountId, ids, props.region || 'CN', enrichOpts({ silent: !!opts.silent }))
 }
 
 function startReviews(opts = {}) {
   if (!showReviews.value) return
-  const ids = rawGames.value.map(g => g.appId)
+  const ids = enrichAppIds()
   if (!ids.length) return
   maybeLargeHint(ids.length, 'review')
-  enqueueReviewTask(props.accountId, ids, props.region || 'CN', { silent: !!opts.silent })
+  enqueueReviewTask(props.accountId, ids, props.region || 'CN', enrichOpts({ silent: !!opts.silent }))
 }
 
 watch(showStore, (on) => {
@@ -241,15 +263,18 @@ watch(() => props.region, () => {
   if (showReviews.value) startReviews({ silent: true })
 })
 
-watch(() => [props.steamId, props.result], () => {
+watch(() => props.steamId, () => {
   snapshots.value = readSnapshots(props.steamId)
-  const games = props.result?.games || []
-  rememberGameNames(games)
-  if (games.length) {
-    peekGenreCache(games.map(g => g.appId), props.region || 'CN')
-    if (showStore.value) startStore({ silent: true })
-    if (showReviews.value) startReviews({ silent: true })
-  }
+}, { immediate: true })
+
+watch(() => props.result, () => {
+  const list = props.result?.games || []
+  rememberGameNames(list)
+  if (!list.length) return
+  rememberGameNames(familyRaw.value)
+  peekGenreCache(enrichAppIds(), props.region || 'CN')
+  if (showStore.value) startStore({ silent: true })
+  if (showReviews.value) startReviews({ silent: true })
 }, { immediate: true })
 
 function onDocClick() {
@@ -266,13 +291,24 @@ onUnmounted(() => {
 })
 
 function startGenres() {
-  const ids = rawGames.value.map(g => Number(g.appId)).filter(id => id > 0)
+  const ids = enrichAppIds()
   if (!ids.length) {
     logApp('warn', 'owned', '游戏标签', '开始补全游戏标签，共0个AppID')
     return
   }
   maybeLargeHint(ids.length, 'genre')
-  enqueueGenreTask(props.accountId, ids, props.region || 'CN')
+  enqueueGenreTask(props.accountId, ids, props.region || 'CN', enrichOpts())
+}
+
+function ownerLabel(o) {
+  const acc = props.accounts.find(a => a.id === o.accountId || a.steamId === o.steamId)
+  if (acc) return formatAccountSelectLabel(acc, props.accounts)
+  if (o.name) return o.name
+  return o.label || o.steamId || ''
+}
+
+function ownerText(g) {
+  return (g.owners || []).map(o => ownerLabel(o)).join('、')
 }
 
 function applyFocus(f) {
@@ -344,7 +380,7 @@ function reviewPending(g) {
   return showReviews.value && ownedReviewJob.busy && !ownedReviewJob.map[g.appId]
 }
 function genrePending(id) {
-  return ownedGenreJob.busy && !recOf(id)
+  return (ownedGenreJob.busy || ownedStoreJob.busy) && !recOf(id)
 }
 function genreIgnored(id) {
   void enrichIgnore.rev
@@ -476,10 +512,10 @@ async function exportCSV() {
         <button
           type="button"
           class="btn"
-          :disabled="!rawGames.length"
+          :disabled="!enrichAppIds().length"
           @click.prevent="startGenres"
         >补全标签</button>
-        <span v-if="rawGames.length && !allGenres.length && !ownedGenreJob.busy" class="muted">补全标签后可筛选</span>
+        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">补全标签后可筛选</span>
         <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
         <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
         <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>
@@ -492,9 +528,22 @@ async function exportCSV() {
         </div>
       </div>
       <div class="panel-head">
-        <span>共 {{ result.count }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
+        <div class="lib-tabs">
+          <button type="button" class="tab" :class="{ on: libTab === 'owned' }" @click="libTab = 'owned'">
+            自己拥有 {{ rawGames.length }}
+          </button>
+          <button type="button" class="tab" :class="{ on: libTab === 'family' }" @click="libTab = 'family'">
+            家庭共享 {{ familyRaw.length }}
+          </button>
+        </div>
+        <span v-if="libTab === 'owned'">共 {{ rawGames.length }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
+        <span v-else>家庭共享 {{ familyRaw.length }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
       </div>
-      <div v-if="filteredGames.length === 0" class="empty-state">
+      <div v-if="libTab === 'family' && !familyRaw.length" class="empty-state">
+        <strong>暂无家庭共享游戏</strong>
+        <p>家庭共享来自本机其他已添加账号的拥有游戏缓存（当前账号未拥有的部分）。请先查询其他账号的拥有游戏。</p>
+      </div>
+      <div v-else-if="filteredGames.length === 0" class="empty-state">
         <strong>无匹配游戏</strong>
         <p>尝试调整筛选条件</p>
       </div>
@@ -505,6 +554,7 @@ async function exportCSV() {
               <th style="width:48px"></th>
               <th style="width:100px" class="sortable" @click="toggleSort('appId')">AppID{{ sortMark('appId') }}</th>
               <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
+              <th v-if="libTab === 'family'" style="width:180px">拥有者</th>
               <th style="width:80px">类型</th>
               <th style="width:160px">标签</th>
               <th style="width:140px" class="sortable" @click="toggleSort('playtimeForever')">游戏时长{{ sortMark('playtimeForever') }}</th>
@@ -534,6 +584,7 @@ async function exportCSV() {
                 {{ g.name || `AppID ${g.appId}` }}
                 <span v-if="rowRegionLocked(g)" class="tag lock">锁区</span>
               </td>
+              <td v-if="libTab === 'family'" class="muted">{{ ownerText(g) || '—' }}</td>
               <td>
                 <span v-if="g.parentAppId" class="tag dlc">DLC</span>
                 <span v-else-if="g.isFree" class="tag free">免费</span>
@@ -555,14 +606,16 @@ async function exportCSV() {
                 <span v-else-if="storeKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
                 <span v-else-if="g.unsupported" class="muted" :title="g.storeFailReason || '该区服暂不支持'">该区服暂不支持</span>
                 <span v-else-if="g.priceFailed" class="fail-cell" :title="g.storeFailReason || '获取失败'">获取失败</span>
-                <PriceText
-                  v-else
-                  :price="g.price"
-                  :price-cents="g.priceCents"
-                  :currency="g.currency"
-                  :is-free="g.isFree"
-                  :low="!!g.isDiscounted"
-                />
+                <span v-else class="price-cell">
+                  <PriceText
+                    :price="g.price"
+                    :price-cents="g.priceCents"
+                    :currency="g.currency"
+                    :is-free="g.isFree"
+                    :low="!!g.isDiscounted"
+                  />
+                  <span v-if="g.storeFallback && g.storeCacheCc" class="tag cc" :title="'来自' + regionShort(g.storeCacheCc) + '缓存，非当前区服实时价'">{{ regionShort(g.storeCacheCc) }}</span>
+                </span>
               </td>
               <td v-if="showStore">
                 <span v-if="storeIgnored(g) || storeKind(g) || storePending(g) || g.priceFailed || g.unsupported || g.isFree || !g.initialPrice" class="muted">—</span>
@@ -586,7 +639,10 @@ async function exportCSV() {
                 <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="reviewKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
                 <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
-                <span v-else class="rate" :class="rateClass(g.reviewRate)">{{ g.positivePercent || '—' }}</span>
+                <span v-else class="rate" :class="rateClass(g.reviewRate)">
+                  {{ g.positivePercent || '—' }}
+                  <span v-if="g.reviewFallback && g.reviewCacheCc" class="tag cc" :title="'来自' + regionShort(g.reviewCacheCc) + '缓存'">{{ regionShort(g.reviewCacheCc) }}</span>
+                </span>
               </td>
               <td v-if="showReviews">
                 <span v-if="reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed" class="muted">—</span>
@@ -688,7 +744,12 @@ async function exportCSV() {
 .export-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .btn { padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
 .btn:disabled { opacity: 0.55; }
-.panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); }
+.panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lib-tabs { display: flex; gap: 6px; }
+.tab { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 650; color: var(--muted); }
+.tab.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.price-cell { display: inline-flex; align-items: center; gap: 6px; }
+.tag.cc { background: var(--accent-soft); color: var(--accent); }
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }

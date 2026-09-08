@@ -82,6 +82,8 @@ export function mergePriceFields(game, detail) {
     storeFailReason: detail.failReason || '',
     storeFailKind: detail.failKind || '',
     storeCachedAt: detail.cachedAt || '',
+    storeCacheCc: detail.cacheCc || '',
+    storeFallback: !!detail.fallbackCache,
   }
 }
 

@@ -17,7 +17,7 @@ import {
   priceMapFromItems,
   logPriceEnrichStart,
 } from './storePrices.js'
-import { ensureGenreHooks, isGenreFailed, genresOf } from './genreEnrich.js'
+import { ensureGenreHooks, isGenreFailed, genresOf, ownedGenreJob, peekGenreCache, failedGenreIds, failedGenreItems } from './genreEnrich.js'
 import { notifyTaskProgress, notifyTaskFinished } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
 import { isClassifiedFail } from './failKind.js'
@@ -87,6 +87,8 @@ export function mergeReviewFields(game, detail) {
     reviewFailKind: detail.failKind || '',
     reviewCachedAt: detail.cachedAt || '',
     reviewRate: parseReviewPercent(detail.positivePercent),
+    reviewCacheCc: detail.cacheCc || '',
+    reviewFallback: !!detail.fallbackCache,
   }
 }
 
@@ -128,6 +130,61 @@ export async function peekReviewCache(ids, cc) {
   } catch { /* ignore */ }
 }
 
+function storeHit(it) {
+  if (!it || it.pending || it.priceFailed || it.unsupported) return false
+  return !!(it.isFree || it.price || it.priceCents)
+}
+
+function reviewHit(it) {
+  return !!(it && !it.pending && !it.reviewFailed)
+}
+
+function fallbackCcs(extraCcs, preferredCc) {
+  const pref = String(preferredCc || 'CN').toUpperCase()
+  return [...new Set((extraCcs || []).map(c => String(c || '').toUpperCase()).filter(c => c && c !== pref))]
+}
+
+function applyStoreFallback(items, cc) {
+  rememberGameNames(items)
+  const next = { ...ownedStoreJob.map }
+  for (const it of items || []) {
+    if (!storeHit(it) || storeHit(next[it.appId])) continue
+    next[it.appId] = { ...it, cacheCc: cc, fallbackCache: true }
+  }
+  ownedStoreJob.map = next
+}
+
+function applyReviewFallback(items, cc) {
+  const next = { ...ownedReviewJob.map }
+  for (const it of items || []) {
+    if (!reviewHit(it) || reviewHit(next[it.appId])) continue
+    next[it.appId] = { ...it, cacheCc: cc, fallbackCache: true }
+  }
+  ownedReviewJob.map = next
+}
+
+export async function peekStoreFallbacks(ids, extraCcs, preferredCc) {
+  for (const cc of fallbackCcs(extraCcs, preferredCc)) {
+    const missing = (ids || []).filter(id => !storeHit(ownedStoreJob.map[id]))
+    if (!missing.length) return
+    try {
+      const data = await PeekCachedStorePrices(missing.join(','), cc)
+      applyStoreFallback(data?.items || [], cc)
+    } catch { /* ignore */ }
+  }
+}
+
+export async function peekReviewFallbacks(ids, extraCcs, preferredCc) {
+  for (const cc of fallbackCcs(extraCcs, preferredCc)) {
+    const missing = (ids || []).filter(id => !reviewHit(ownedReviewJob.map[id]))
+    if (!missing.length) return
+    try {
+      const data = await PeekCachedAppReviews(missing.join(','), cc)
+      applyReviewFallback(data?.items || [], cc)
+    } catch { /* ignore */ }
+  }
+}
+
 export async function runStoreEnrich(ids, cc, toast) {
   if (!ids?.length || ownedStoreJob.busy) return
   if (ownedStoreJob.cc && ownedStoreJob.cc !== cc) ownedStoreJob.map = {}
@@ -143,17 +200,19 @@ export async function runStoreEnrich(ids, cc, toast) {
   }
   ownedStoreJob.map = nextMap
   ownedStoreJob.busy = true
+  ownedGenreJob.busy = true
   ownedStoreJob.progress = {
     current: 0,
     total: ids.length,
     failed: 0,
-    message: `正在补全商店信息：已完成 0/${ids.length}，失败0个`,
+    message: `正在补全商店信息（含标签）：已完成 0/${ids.length}，失败0个`,
   }
-  logPriceEnrichStart('owned', ids.length, '拥有游戏')
-  await logProxyUsage('owned', '商店信息')
+  logPriceEnrichStart('owned', ids.length, '拥有游戏（含标签）')
+  await logProxyUsage('owned', '商店信息（含标签）')
   try {
     const data = await EnrichStorePrices(ids.join(','), cc || 'CN')
     applyStoreItems(data?.items || [])
+    await peekGenreCache(ids, cc)
     finishStoreJob(ids, data)
     return
   } catch (e) {
@@ -200,6 +259,7 @@ function finishStoreJob(ids, data) {
   const canceled = ownedStoreJob.cancelRequested
   if (data?.kind === 'network' && !canceled) {
     ownedStoreJob.busy = false
+    ownedGenreJob.busy = false
     ownedStoreJob.kind = 'network'
     ownedStoreJob.summary = data.warning || '当前网络无法连接Steam商店，请检查代理配置'
     ownedStoreJob.progress = { current: 0, total: ids.length, failed: 0, message: ownedStoreJob.summary }
@@ -224,9 +284,12 @@ function finishStoreJob(ids, data) {
     }
   }
   ownedStoreJob.map = next
-  const fail = (ids || []).filter(id => ownedStoreJob.map[id]?.priceFailed).length
-  const ok = (ids || []).filter(id => ownedStoreJob.map[id] && !ownedStoreJob.map[id].priceFailed && !ownedStoreJob.map[id].pending).length
+  const failIds = [...new Set([...failedStoreIds(ids), ...failedGenreIds(ids)])]
+  const failItems = [...failedStoreItems(ids), ...failedGenreItems(ids)]
+  const fail = failIds.length
+  const ok = Math.max(0, (ids || []).length - fail)
   ownedStoreJob.busy = false
+  ownedGenreJob.busy = false
   ownedStoreJob.kind = canceled ? '' : (data?.kind || (fail ? '' : ''))
   ownedStoreJob.summary = canceled
     ? `已取消，已保存${ok}个，可继续补全`
@@ -244,11 +307,12 @@ function finishStoreJob(ids, data) {
     total: ids.length,
     success: ok,
     failed: fail,
-    failedList: failedStoreIds(ids),
-    failedItems: failedStoreItems(ids),
+    failedList: failIds,
+    failedItems: failItems,
     canceled,
   })
   ownedStoreJob.cancelRequested = false
+  ownedGenreJob.cancelRequested = false
 }
 
 function finishReviewJob(ids, data) {
@@ -346,6 +410,7 @@ export function failedReviewItems(ids) {
 
 export async function cancelStoreEnrich() {
   ownedStoreJob.cancelRequested = true
+  ownedGenreJob.cancelRequested = true
   try {
     await CancelOwnedEnrich('store')
   } catch { /* ignore */ }
@@ -362,6 +427,7 @@ export async function refreshOneStore(appId, cc, toast) {
   try {
     const data = await RefreshOwnedStore(appId, cc || 'CN')
     applyStoreItems(data?.items || [])
+    await peekGenreCache([appId], cc)
     if (data?.warning) logApp('warn', 'owned', '商店信息', data.warning)
     else toast?.('已刷新商店信息')
   } catch (e) {

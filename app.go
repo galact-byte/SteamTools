@@ -55,29 +55,36 @@ func toAccountDTO(acc settings.Account, active bool) models.AccountDTO {
 		label = acc.SteamID
 	}
 	return models.AccountDTO{
-		ID:        acc.ID,
-		Label:     label,
-		SteamID:   acc.SteamID,
-		Region:    settings.NormalizeRegion(acc.Region),
+		ID:             acc.ID,
+		Label:          label,
+		SteamID:        acc.SteamID,
+		Region:         settings.NormalizeRegion(acc.Region),
 		HasWebKey: acc.WebKeyCipher != "",
 		IsActive:  active,
-		Level:     acc.Level,
-		GameCount: acc.GameCount,
-		CachedAt:  acc.CachedAt,
-		SteamName: acc.SteamName,
+		Level:          acc.Level,
+		GameCount:      acc.GameCount,
+		CachedAt:       acc.CachedAt,
+		SteamName:      acc.SteamName,
 	}
 }
 
 func (a *App) emitBatchProgress(current, total int, steamID, message string) {
-	if a.ctx == nil {
-		return
+	a.emitCompareProgress("")(current, total, steamID, message)
+}
+
+func (a *App) emitCompareProgress(kind string) steam.ProgressFunc {
+	return func(current, total int, steamID, message string) {
+		if a.ctx == nil {
+			return
+		}
+		runtime.EventsEmit(a.ctx, "batch-progress", map[string]interface{}{
+			"kind":    kind,
+			"current": current,
+			"total":   total,
+			"steamId": steamID,
+			"message": message,
+		})
 	}
-	runtime.EventsEmit(a.ctx, "batch-progress", map[string]interface{}{
-		"current": current,
-		"total":   total,
-		"steamId": steamID,
-		"message": message,
-	})
 }
 
 func (a *App) refreshAccountCache(idx int) {
@@ -627,7 +634,7 @@ func (a *App) CompareGameLibraries(steamIDsCSV string, includeZeroPlaytimeFree b
 	if err != nil {
 		return models.LibraryCompareResult{}, err
 	}
-	result, err := a.steam.CompareGameLibraries(steamIDsCSV, key, includeZeroPlaytimeFree, a.regionMap(), a.emitBatchProgress)
+	result, err := a.steam.CompareGameLibraries(steamIDsCSV, key, includeZeroPlaytimeFree, a.regionMap(), a.emitCompareProgress("library"))
 	if err != nil {
 		return result, err
 	}
@@ -660,7 +667,7 @@ func (a *App) ExportLibraryCompareCSV(result models.LibraryCompareResult) (strin
 }
 
 func (a *App) CompareWishlists(steamIDsCSV string) (models.WishlistCompareResult, error) {
-	result, err := a.steam.CompareWishlists(steamIDsCSV, a.regionMap(), a.emitBatchProgress)
+	result, err := a.steam.CompareWishlists(steamIDsCSV, a.regionMap(), a.emitCompareProgress("wishlist"))
 	if err != nil {
 		return result, err
 	}
@@ -697,7 +704,7 @@ func (a *App) ComparePlaytimeStats(steamIDsCSV string, includeZeroPlaytimeFree b
 	if err != nil {
 		return models.PlaytimeStatsResult{}, err
 	}
-	result, err := a.steam.ComparePlaytimeStats(steamIDsCSV, key, includeZeroPlaytimeFree, a.emitBatchProgress)
+	result, err := a.steam.ComparePlaytimeStats(steamIDsCSV, key, includeZeroPlaytimeFree, a.emitCompareProgress("playtime"))
 	if err != nil {
 		return result, err
 	}
@@ -734,7 +741,7 @@ func (a *App) CompareAchievements(steamIDsCSV string, appID int) (models.Achieve
 	if err != nil {
 		return models.AchievementCompareResult{}, err
 	}
-	result, err := a.steam.CompareAchievements(steamIDsCSV, key, appID, a.emitBatchProgress)
+	result, err := a.steam.CompareAchievements(steamIDsCSV, key, appID, a.emitCompareProgress("achievement"))
 	if err != nil {
 		return result, err
 	}
@@ -759,7 +766,7 @@ func (a *App) InspectAccounts(steamIDsCSV string) (models.AccountInspectResult, 
 	if err != nil {
 		return models.AccountInspectResult{}, err
 	}
-	result, err := a.steam.InspectAccounts(steamIDsCSV, key, a.emitBatchProgress)
+	result, err := a.steam.InspectAccounts(steamIDsCSV, key, a.emitCompareProgress("inspect"))
 	if err != nil {
 		return result, err
 	}
@@ -796,7 +803,7 @@ func (a *App) CompareFriends(steamIDsCSV string) (models.FriendsCompareResult, e
 	if err != nil {
 		return models.FriendsCompareResult{}, err
 	}
-	result, err := a.steam.CompareFriends(steamIDsCSV, key, a.emitBatchProgress)
+	result, err := a.steam.CompareFriends(steamIDsCSV, key, a.emitCompareProgress("friends"))
 	if err != nil {
 		return result, err
 	}

@@ -1,16 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue'
-import {
-  InspectAccounts,
-  ExportAccountInspectJSON,
-  ExportAccountInspectCSV,
-} from '../../wailsjs/go/main/App'
-import { mapSteamError } from '../utils/errorMapper.js'
-import { withQueryLog, logExport } from '../utils/errorLog.js'
+import { computed } from 'vue'
 import { failuresFromResult } from '../utils/steamIdList.js'
 import { formatAccountCaption, accountNote } from '../utils/accountCaption.js'
 import { COMPARE_CONFIGS } from '../compareConfigs.js'
-import { useCancellableQuery } from '../composables/useCancellableQuery.js'
+import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
 import CompareShell from './CompareShell.vue'
 import DataTable from './DataTable.vue'
 
@@ -18,14 +11,12 @@ const props = defineProps({
   accounts: { type: Array, default: () => [] },
   prefillIds: { type: String, default: '' },
 })
-
 const emit = defineEmits(['toast'])
 const config = COMPARE_CONFIGS.inspect
-
-const { loading, cancel, run } = useCancellableQuery()
-const error = ref('')
-const result = ref(null)
-
+const job = computed(() => compareState.inspect)
+const result = computed(() => job.value.result)
+const loading = computed(() => job.value.loading)
+const error = computed(() => job.value.error)
 const rows = computed(() => result.value?.rows || [])
 const failures = computed(() => failuresFromResult(result.value))
 
@@ -47,45 +38,8 @@ const tableColumns = computed(() => [
   { key: 'message', label: '状态' },
 ])
 
-async function onSubmit({ steamIds }) {
-  error.value = ''
-  result.value = null
-  try {
-    const data = await run(() => withQueryLog('inspect', '查询', 'InspectAccounts', () => InspectAccounts(steamIds)))
-    if (data === undefined) return
-    result.value = data
-  } catch (e) {
-    error.value = mapSteamError(e)
-    emit('toast', error.value)
-  }
-}
-
-async function exportJSON() {
-  if (!result.value?.rows?.length) return
-  try {
-    const path = await ExportAccountInspectJSON(result.value)
-    if (path) {
-      logExport('inspect', 'JSON', true)
-      emit('toast', `已保存：${path}`)
-    }
-  } catch (e) {
-    logExport('inspect', 'JSON', false, e)
-    emit('toast', e?.message || String(e))
-  }
-}
-
-async function exportCSV() {
-  if (!result.value?.rows?.length) return
-  try {
-    const path = await ExportAccountInspectCSV(result.value)
-    if (path) {
-      logExport('inspect', 'CSV', true)
-      emit('toast', `已保存：${path}`)
-    }
-  } catch (e) {
-    logExport('inspect', 'CSV', false, e)
-    emit('toast', e?.message || String(e))
-  }
+async function onSubmit(payload) {
+  await replaceCompare('inspect', payload)
 }
 </script>
 
@@ -99,15 +53,11 @@ async function exportCSV() {
     :has-result="!!result"
     :failures="failures"
     @submit="onSubmit"
-    @cancel="cancel"
+    @cancel="cancelCompare('inspect')"
     @toast="emit('toast', $event)"
   >
     <div class="toolbar">
       <span>共 {{ rows.length }} 个账号</span>
-      <div class="export-actions">
-        <button class="btn" :disabled="!rows.length" @click="exportJSON">导出 JSON</button>
-        <button class="btn" :disabled="!rows.length" @click="exportCSV">导出 CSV</button>
-      </div>
     </div>
     <DataTable :columns="tableColumns" :rows="rows" export-name="account_inspect" @toast="emit('toast', $event)" />
   </CompareShell>
@@ -115,7 +65,4 @@ async function exportCSV() {
 
 <style scoped>
 .toolbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.export-actions { display: flex; gap: 8px; }
-.btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.55; }
 </style>

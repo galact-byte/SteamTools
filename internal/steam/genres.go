@@ -47,73 +47,21 @@ func (c *Client) PeekGenreCache(appIDs []int, cc string) []models.AppGenreItem {
 }
 
 func (c *Client) FetchAppGenresWithProgress(appIDs []int, cc string, progress genreProgressFn) ([]models.AppGenreItem, string) {
-	c.genreJobMu.Lock()
-	defer c.genreJobMu.Unlock()
-	if warn := storeBlockWarn(); warn != "" {
-		return nil, warn
-	}
-	ctx := c.replaceGenreCtx()
-	c.stretchGenre.Store(false)
-	pace := &enrichPace{}
-
-	cc = storeCC(cc)
-	if len(appIDs) == 0 {
-		return nil, ""
-	}
-	uniq := uniqueAppIDList(appIDs)
-	c.hydrateGenreCache(uniq)
-	c.hydrateGenreFailClass(uniq, cc)
-	need := c.uncachedGenreIDs(uniq)
-	c.dropGenreResults(need)
-	total := len(uniq)
-	done := total - len(need)
-	failN := 0
-	okN := c.countGenreOK(uniq)
-	emitGenreProgress(progress, done, total, failN, okN, nil)
-	warn := ""
-	runIDWorkers(ctx, need, enrichWorkers, func() time.Duration {
-		if c.stretchGenre.Load() || pace.slowMode() {
-			return enrichSlowGap
+	_, warn := c.FetchAppDetailsWithProgress(appIDs, cc, func(done, total, failed, success int, batch []models.AppDetailItem) {
+		ids := make([]int, 0, len(batch))
+		for _, it := range batch {
+			ids = append(ids, it.AppID)
 		}
-		return enrichWorkerGap
-	}, func(ctx context.Context, id int) error {
-		failed, lastErr := c.fetchGenreBatchWithRetry(ctx, []int{id}, cc)
-		if isCanceled(lastErr) || ctx.Err() != nil {
-			return lastErr
-		}
-		if isRateLimited(lastErr) {
-			c.stretchGenre.Store(true)
-			pace.noteRateLimited()
-		}
-		if len(failed) == 0 && isNetworkAbort(lastErr) {
-			failed = []int{id}
-		}
-		if len(failed) > 0 {
-			c.markGenreFailed(failed, failReasonOf(lastErr))
-		}
-		for _, it := range c.genreItemsFor([]int{id}) {
-			pace.noteItem(it.Failed || len(it.Genres) == 0)
-		}
-		return lastErr
-	}, func(id int, err error) {
-		if isCanceled(err) {
-			return
-		}
-		done++
-		failN = c.countGenreFailed(uniq)
-		okN = c.countGenreOK(uniq)
-		emitGenreProgress(progress, done, total, failN, okN, c.genreItemsFor([]int{id}))
+		emitGenreProgress(progress, done, total, failed, success, c.genreItemsFor(ids))
 	})
-	c.failUnfinishedGenres(uniq, ctx.Err())
-	failN = c.countGenreFailed(uniq)
-	okN = c.countGenreOK(uniq)
-	if ctx.Err() == nil {
-		_ = c.classifyGenreFails(ctx, uniq, cc, done, total, failN, okN, progress)
-		failN = c.countGenreFailed(uniq)
-		okN = c.countGenreOK(uniq)
+	if warn == "" {
+		warn = c.summarizeGenres(uniqueAppIDList(appIDs))
 	}
-	warn = joinWarn(warn, c.summarizeGenres(uniq))
 	return c.genresInOrder(appIDs), warn
+}
+
+func (c *Client) GenreSnapshot(appIDs []int) []models.AppGenreItem {
+	return c.genreItemsFor(appIDs)
 }
 
 func (c *Client) failUnfinishedGenres(appIDs []int, jobErr error) {

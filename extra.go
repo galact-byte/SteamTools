@@ -36,7 +36,7 @@ func (a *App) EnrichStorePrices(appIDsCSV, cc string) (models.AppDetailsResult, 
 	}
 	a.logProxy("商店信息")
 	items, warn := a.steam.FetchAppDetailsWithProgress(ids, cc, func(done, total, failed, success int, batch []models.AppDetailItem) {
-		a.emitOwnedProgress("store-price-progress", "商店信息", done, total, failed, success, batch)
+		a.emitStoreAndGenreProgress(done, total, failed, success, batch)
 	})
 	return models.AppDetailsResult{Items: items, Count: len(items), Warning: warn, Kind: kindFromWarn(warn)}, nil
 }
@@ -106,11 +106,21 @@ func (a *App) emitOwnedProgress(event, kind string, done, total, failed, success
 	})
 }
 
+func (a *App) emitStoreAndGenreProgress(done, total, failed, success int, batch []models.AppDetailItem) {
+	a.emitOwnedProgress("store-price-progress", "商店信息", done, total, failed, success, batch)
+	ids := make([]int, 0, len(batch))
+	for _, it := range batch {
+		ids = append(ids, it.AppID)
+	}
+	a.emitOwnedProgress("store-genre-progress", "游戏标签", done, total, failed, success, a.steam.GenreSnapshot(ids))
+}
+
 func (a *App) CancelOwnedEnrich(kind string) {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "review", "reviews":
 		a.steam.CancelReviewEnrich()
 	case "genre", "genres", "tag", "tags":
+		a.steam.CancelStoreEnrich()
 		a.steam.CancelGenreEnrich()
 	case "wishlist", "wishlist-store":
 		a.steam.CancelWishlistEnrich()

@@ -81,6 +81,7 @@ func (c *Client) RefreshStoreItem(appID int, cc string) ([]models.AppDetailItem,
 		warn = joinWarn(warn, priceFailHint)
 	}
 	_ = c.classifyStoreFails(context.Background(), []int{appID}, cc, 1, 1, 0, 0, nil)
+	c.classifyGenresFromStore([]int{appID}, cc)
 	return c.detailsInOrder([]int{appID}, cc), warn
 }
 
@@ -116,8 +117,13 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 	c.hydratePriceCache(uniq, cacheCC)
 	if classify {
 		c.hydrateStoreFailClass(uniq, cacheCC)
+		c.hydrateGenreCache(uniq)
+		c.hydrateGenreFailClass(uniq, apiCC)
 	}
 	need := c.uncachedIDs(uniq, cacheCC)
+	if classify {
+		need = mergeAppIDs(need, c.uncachedGenreIDs(uniq))
+	}
 	c.dropPriceResults(need, cacheCC)
 	total := len(uniq)
 	done := total - len(need)
@@ -163,6 +169,8 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 	okN = c.countPriceOK(uniq, cacheCC)
 	if classify && ctx.Err() == nil {
 		_ = c.classifyStoreFails(ctx, uniq, cacheCC, done, total, failN, okN, progress)
+		c.failUnfinishedGenres(uniq, ctx.Err())
+		c.classifyGenresFromStore(uniq, cacheCC)
 		failN = c.countPriceFailed(uniq, cacheCC)
 		okN = c.countPriceOK(uniq, cacheCC)
 	}
@@ -204,14 +212,20 @@ func emitPriceProgress(progress func(done, total int), done, total int) {
 }
 
 func uniqueAppIDList(appIDs []int) []int {
-	out := make([]int, 0, len(appIDs))
+	return mergeAppIDs(appIDs)
+}
+
+func mergeAppIDs(lists ...[]int) []int {
 	seen := map[int]bool{}
-	for _, id := range appIDs {
-		if id <= 0 || seen[id] {
-			continue
+	out := make([]int, 0)
+	for _, list := range lists {
+		for _, id := range list {
+			if id <= 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			out = append(out, id)
 		}
-		seen[id] = true
-		out = append(out, id)
 	}
 	return out
 }
@@ -417,23 +431,38 @@ func (c *Client) fetchAppDetailsBatch(appIDs []int, apiCC, cacheCC string, sendC
 	}
 	saved := make([]models.AppDetailItem, 0, len(appIDs))
 	named := make([]models.AppDetailItem, 0, len(appIDs))
+	genres := make([]models.AppGenreItem, 0, len(appIDs))
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, id := range appIDs {
-		item := parseDetailEntry(id, parsed[fmt.Sprintf("%d", id)])
-		if !item.PriceFailed && item.CachedAt == "" {
-			item.CachedAt = now
-		}
-		c.putDetail(item, cacheCC)
+		item, genre := c.saveAppDetailsParsed(id, parsed[fmt.Sprintf("%d", id)], cacheCC, now)
 		if isRealAppName(item.Name) {
 			named = append(named, item)
 		}
 		if !item.PriceFailed {
 			saved = append(saved, item)
 		}
+		if !genre.Failed && len(genre.Genres) > 0 {
+			genres = append(genres, genre)
+		}
 	}
 	persistPriceItems(saved, cacheCC)
+	persistGenreItems(genres)
 	persistAppNames(named)
 	return nil
+}
+
+func (c *Client) saveAppDetailsParsed(id int, raw json.RawMessage, cacheCC, now string) (models.AppDetailItem, models.AppGenreItem) {
+	item := parseDetailEntry(id, raw)
+	if !item.PriceFailed && item.CachedAt == "" {
+		item.CachedAt = now
+	}
+	genre := parseGenreEntry(id, raw)
+	if !genre.Failed && len(genre.Genres) > 0 {
+		genre.CachedAt = now
+	}
+	c.putDetail(item, cacheCC)
+	c.putGenre(genre)
+	return item, genre
 }
 
 func parseDetailEntry(id int, raw json.RawMessage) models.AppDetailItem {

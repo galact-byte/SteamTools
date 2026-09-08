@@ -19,9 +19,13 @@ import {
   overlayOwnedGame,
   peekStoreCache,
   peekReviewCache,
+  peekStoreFallbacks,
+  peekReviewFallbacks,
   failedStoreIds,
   failedReviewIds,
 } from '../utils/ownedEnrich.js'
+import { peekGenreFallbacks } from '../utils/genreEnrich.js'
+import { accountExtraCcs } from '../utils/familyLibrary.js'
 import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import {
   computeLibraryStats,
@@ -98,11 +102,13 @@ async function peekAll() {
   const seq = ++peekSeq
   computing.value = list.length >= 1000
   const ids = list.map(g => g.appId)
+  const cc = props.region || 'CN'
   await Promise.all([
-    peekStoreCache(ids, props.region || 'CN'),
-    peekReviewCache(ids, props.region || 'CN'),
-    peekGenreCache(ids, props.region || 'CN'),
+    peekStoreCache(ids, cc),
+    peekReviewCache(ids, cc),
+    peekGenreCache(ids, cc),
   ])
+  await peekFallbacks(ids, cc)
   if (list.length >= 1000) await new Promise(r => setTimeout(r, 40))
   if (seq === peekSeq) computing.value = false
 }
@@ -125,33 +131,44 @@ function refresh() {
   emit('refresh-owned')
 }
 
+function statsEnrichOpts(extra = {}) {
+  return { extraCcs: accountExtraCcs(props.accounts), ...extra }
+}
+
+async function peekFallbacks(ids, cc) {
+  const extra = accountExtraCcs(props.accounts)
+  await peekStoreFallbacks(ids, extra, cc)
+  await peekReviewFallbacks(ids, extra, cc)
+  await peekGenreFallbacks(ids, extra, cc)
+}
+
 async function enrichStore() {
   const ids = rawGames.value.map(g => g.appId)
   if (ids.length >= 500) emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
-  await enqueueStoreTask(props.activeId, ids, props.region || 'CN')
+  await enqueueStoreTask(props.activeId, ids, props.region || 'CN', statsEnrichOpts())
 }
 
 async function enrichReviews() {
   const ids = rawGames.value.map(g => g.appId)
   if (ids.length >= 500) emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
-  await enqueueReviewTask(props.activeId, ids, props.region || 'CN')
+  await enqueueReviewTask(props.activeId, ids, props.region || 'CN', statsEnrichOpts())
 }
 
 async function enrichTags() {
   const ids = rawGames.value.map(g => g.appId)
   if (!ids.length) return
   if (ids.length >= 500) emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
-  await enqueueGenreTask(props.activeId, ids, props.region || 'CN')
+  await enqueueGenreTask(props.activeId, ids, props.region || 'CN', statsEnrichOpts())
 }
 
 function retryStoreFailed() {
-  enqueueStoreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', { failedOnly: true })
+  enqueueStoreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
 function retryReviewFailed() {
-  enqueueReviewTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', { failedOnly: true })
+  enqueueReviewTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
 function retryGenreFailed() {
-  enqueueGenreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', { failedOnly: true })
+  enqueueGenreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
 
 function openOwned(filter) {

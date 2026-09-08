@@ -14,16 +14,16 @@ import (
 )
 
 type Account struct {
-	ID           string `json:"id"`
-	Label        string `json:"label"`
-	SteamID      string `json:"steamId"`
+	ID                string `json:"id"`
+	Label             string `json:"label"`
+	SteamID           string `json:"steamId"`
 	WebKeyCipher string `json:"webKeyCipher"`
 	Region       string `json:"region"`
-	UpdatedAt    string `json:"updatedAt"`
-	Level        int    `json:"level,omitempty"`
-	GameCount    int    `json:"gameCount,omitempty"`
-	CachedAt     string `json:"cachedAt,omitempty"`
-	SteamName    string `json:"steamName,omitempty"`
+	UpdatedAt         string `json:"updatedAt"`
+	Level             int    `json:"level,omitempty"`
+	GameCount         int    `json:"gameCount,omitempty"`
+	CachedAt          string `json:"cachedAt,omitempty"`
+	SteamName         string `json:"steamName,omitempty"`
 }
 
 type Config struct {

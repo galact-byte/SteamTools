@@ -20,6 +20,7 @@ import {
   statusLabel,
 } from '../utils/taskCenter.js'
 import { gameNameOf } from '../utils/gameNameIndex.js'
+import { formatAccountSelectLabel } from '../utils/accountCaption.js'
 import {
   enrichIgnore,
   hasIgnored,
@@ -27,6 +28,15 @@ import {
   isIgnored,
 } from '../utils/enrichIgnore.js'
 import { failKindOf } from '../utils/failKind.js'
+
+const props = defineProps({
+  accounts: { type: Array, default: () => [] },
+})
+
+function taskAccountTitle(t) {
+  const acc = props.accounts.find(a => a.id === t.accountId)
+  return acc ? formatAccountSelectLabel(acc, props.accounts) : (t.accountId || '')
+}
 
 const root = ref(null)
 const trigger = ref(null)
@@ -210,7 +220,10 @@ async function onClearIgnored() {
             :class="[t.status, { hl: taskCenter.highlightId === t.taskId }]"
           >
             <div class="card-top">
-              <span class="name">{{ t.taskName }}</span>
+              <div class="title">
+                <span class="name">{{ t.taskName }}</span>
+                <span v-if="taskAccountTitle(t)" class="account">{{ taskAccountTitle(t) }}</span>
+              </div>
               <span class="tag" :class="t.status">{{ statusLabel(t.status) }}</span>
             </div>
             <div class="bar-row">
@@ -288,7 +301,13 @@ async function onClearIgnored() {
               >取消</button>
               <template v-else>
                 <button
-                  v-if="t.status === 'canceled'"
+                  v-if="String(t.type || '').startsWith('cmp_')"
+                  type="button"
+                  class="btn"
+                  @click="restartTask(t.taskId)"
+                >重新比对</button>
+                <button
+                  v-else-if="t.status === 'canceled' || t.status === 'suspended'"
                   type="button"
                   class="btn"
                   @click="restartTask(t.taskId)"
@@ -413,7 +432,9 @@ async function onClearIgnored() {
 }
 #task-center-panel .card.hl { outline: 2px solid var(--accent); }
 #task-center-panel .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#task-center-panel .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #task-center-panel .name { font-size: 13px; font-weight: 650; }
+#task-center-panel .account { font-size: 11px; color: var(--muted); }
 #task-center-panel .tag {
   font-size: 11px;
   font-weight: 700;
@@ -424,7 +445,9 @@ async function onClearIgnored() {
 #task-center-panel .tag.pending { color: #1468b3; background: var(--accent-soft); }
 #task-center-panel .tag.success { color: var(--success); background: var(--success-soft); }
 #task-center-panel .tag.failed { color: var(--danger); background: var(--danger-soft); }
-#task-center-panel .tag.canceled { color: var(--muted); background: var(--surface); border: 1px solid var(--border); }
+#task-center-panel .tag.canceled,
+#task-center-panel .tag.suspended { color: var(--muted); background: var(--surface); border: 1px solid var(--border); }
+#task-center-panel .tag.suspended { color: var(--warn); }
 #task-center-panel .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #task-center-panel .track {
   flex: 1;
@@ -441,7 +464,8 @@ async function onClearIgnored() {
 }
 #task-center-panel .card.failed .fill { background: var(--danger); }
 #task-center-panel .card.success .fill { background: var(--success); }
-#task-center-panel .card.canceled .fill { background: var(--muted); }
+#task-center-panel .card.canceled .fill,
+#task-center-panel .card.suspended .fill { background: var(--muted); }
 #task-center-panel .pct { font-size: 12px; font-weight: 700; color: var(--muted); width: 38px; text-align: right; }
 #task-center-panel .stats { margin-top: 8px; font-size: 12px; color: var(--text); }
 #task-center-panel .fails {

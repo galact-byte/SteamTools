@@ -134,6 +134,19 @@ export async function peekGenreCache(ids, cc) {
   } catch { /* ignore */ }
 }
 
+export async function peekGenreFallbacks(ids, extraCcs, preferredCc) {
+  const pref = String(preferredCc || 'CN').toUpperCase()
+  const ccs = [...new Set((extraCcs || []).map(c => String(c || '').toUpperCase()).filter(c => c && c !== pref))]
+  for (const cc of ccs) {
+    const missing = missingGenreIdsFromMap(ids, ownedGenreJob.map)
+    if (!missing.length) return
+    try {
+      const data = await PeekCachedAppGenres(missing.join(','), cc)
+      applyGenreItems(data?.items || [])
+    } catch { /* ignore */ }
+  }
+}
+
 export async function runGenreEnrich(ids, cc, toast) {
   ensureGenreHooks()
   const appIds = (ids || []).map(id => Number(id)).filter(id => id > 0)

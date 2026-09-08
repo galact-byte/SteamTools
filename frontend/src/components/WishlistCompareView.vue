@@ -1,77 +1,54 @@
 <script setup>
-import { ref, computed } from 'vue'
-import {
-  CompareWishlists,
-  ExportWishlistCompareJSON,
-  ExportWishlistCompareCSV,
-} from '../../wailsjs/go/main/App'
-import { mapSteamError } from '../utils/errorMapper.js'
-import { withQueryLog, logExport } from '../utils/errorLog.js'
+import { ref, computed, watch } from 'vue'
+import { ExportWishlistCompareCSV } from '../../wailsjs/go/main/App'
+import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
 import { failuresFromResult } from '../utils/steamIdList.js'
 import { COMPARE_CONFIGS } from '../compareConfigs.js'
-import { useCancellableQuery } from '../composables/useCancellableQuery.js'
-import { formatAccountCaption, exclusiveTabLabel } from '../utils/accountCaption.js'
+import { exclusiveTabLabel } from '../utils/accountCaption.js'
+import { compareState, replaceCompare, cancelCompare } from '../utils/compareJobs.js'
+import { formatCents, initialCentsOf, saveCentsOf, sumWishlistValue } from '../utils/compareFormat.js'
 import CompareShell from './CompareShell.vue'
-import AppIdLink from './AppIdLink.vue'
+import CompareSummary from './CompareSummary.vue'
+import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
-import AccountCaption from './AccountCaption.vue'
-import { fxUnify, setFxUnify, lowestPriceIds } from '../composables/useFx.js'
+import { fxUnify, setFxUnify } from '../composables/useFx.js'
 
 const unifyOn = fxUnify
-
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
   prefillIds: { type: String, default: '' },
 })
-
 const emit = defineEmits(['toast'])
 const config = COMPARE_CONFIGS.wishlist
 const exportOpen = ref(false)
-const exportFields = computed(() => {
-  const fields = [
-    { key: 'appId', label: 'AppID' },
-    { key: 'name', label: '游戏名', accessor: r => realAppName(r.name) },
-    { key: 'price', label: '价格', accessor: r => r.price || '' },
-    { key: 'discountPercent', label: '折扣' },
-  ]
-  for (const id of validIds.value) {
-    const cap = formatAccountCaption(id, props.accounts)
-    fields.push({
-      key: `${id}_in`,
-      label: `${cap}｜在愿望单`,
-      accessor: r => (r.cells || []).find(x => x.steamId === id)?.hasGame ? '是' : '否',
-    })
-    fields.push({
-      key: `${id}_price`,
-      label: `${cap}｜价格`,
-      accessor: r => {
-        const c = (r.cells || []).find(x => x.steamId === id)
-        if (!c || c.priceFailed) return ''
-        return c.price || ''
-      },
-    })
-  }
-  return fields
-})
-
-const { loading, cancel, run } = useCancellableQuery()
-const error = ref('')
-const result = ref(null)
+const search = ref('')
+const sortKey = ref('discount')
+const sortDir = ref('desc')
 const tab = ref('intersection')
 
+const job = computed(() => compareState.wishlist)
+const result = computed(() => job.value.result)
+const loading = computed(() => job.value.loading)
+const error = computed(() => job.value.error)
 const validIds = computed(() => result.value?.validIds || [])
 const intersection = computed(() => result.value?.intersection || [])
 const union = computed(() => result.value?.union || [])
 const exclusive = computed(() => result.value?.exclusive || [])
 const failures = computed(() => failuresFromResult(result.value))
 
+const exportFields = computed(() => [
+  { key: 'appId', label: 'AppID' },
+  { key: 'name', label: '游戏名', accessor: r => realAppName(r.name) },
+  { key: 'price', label: '当前价格' },
+  { key: 'discountPercent', label: '折扣率' },
+  { key: 'initial', label: '原价', accessor: r => formatCents(initialCentsOf(r), r.currency) },
+  { key: 'save', label: '降价金额', accessor: r => formatCents(saveCentsOf(r), r.currency) },
+])
+
 const tabs = computed(() => {
-  const list = [
-    { id: 'intersection', label: '共同愿望', count: intersection.value.length },
-    { id: 'union', label: '全部汇总', count: union.value.length },
-  ]
+  const list = [{ id: 'intersection', label: '共同愿望', count: intersection.value.length }]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -82,50 +59,63 @@ const tabs = computed(() => {
   return list
 })
 
-function regionOf(id) {
-  return result.value?.accounts?.find(a => a.steamId === id)?.region || ''
-}
-
+const tabSid = computed(() => tab.value.startsWith('exclusive-') ? tab.value.slice(10) : '')
 const currentRows = computed(() => {
   if (tab.value === 'intersection') return intersection.value
-  if (tab.value === 'union') return union.value
-  if (tab.value.startsWith('exclusive-')) {
-    const sid = tab.value.slice('exclusive-'.length)
-    return exclusive.value.find(b => b.steamId === sid)?.items || []
-  }
+  if (tabSid.value) return exclusive.value.find(b => b.steamId === tabSid.value)?.items || []
   return []
 })
 
-async function onSubmit({ steamIds }) {
-  error.value = ''
-  result.value = null
-  try {
-    const data = await run(() => withQueryLog('wishcompare', '查询', 'CompareWishlists', () => CompareWishlists(steamIds)))
-    if (data === undefined) return
-    result.value = data
-    tab.value = 'intersection'
-    logNameFailures('wishcompare', data?.union || [])
-    logPriceEnrichFailures('wishcompare', collectFailedPriceItems(data))
-    const fail = (data?.messages || []).find(m => String(m).includes('该区服价格'))
-    if (fail) emit('toast', fail)
-  } catch (e) {
-    error.value = mapSteamError(e)
-    emit('toast', error.value)
+function sortVal(row) {
+  if (sortKey.value === 'name') return realAppName(row.name)
+  if (sortKey.value === 'price') return Number(row.priceCents) || 0
+  return Number(row.discountPercent) || 0
+}
+
+const filteredRows = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  let list = currentRows.value.filter(r =>
+    !q || realAppName(r.name).toLowerCase().includes(q) || String(r.appId).includes(q)
+  )
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...list].sort((a, b) => {
+    const va = sortVal(a)
+    const vb = sortVal(b)
+    if (typeof va === 'string') return String(va).localeCompare(String(vb), 'zh-CN') * dir
+    return (va - vb) * dir
+  })
+})
+
+const summaryItems = computed(() => [
+  { label: '总愿望单数', value: union.value.length },
+  { label: '共同愿望', value: intersection.value.length },
+  { label: '总预估价值', value: sumWishlistValue(union.value) },
+])
+
+function toggleSort(key) {
+  if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = key
+    sortDir.value = key === 'name' ? 'asc' : 'desc'
   }
 }
 
-async function exportJSON() {
-  if (!result.value?.validIds?.length) return
-  try {
-    const path = await ExportWishlistCompareJSON(result.value)
-    if (path) {
-      logExport('wishcompare', 'JSON', true)
-      emit('toast', `已保存：${path}`)
-    }
-  } catch (e) {
-    logExport('wishcompare', 'JSON', false, e)
-    emit('toast', e?.message || String(e))
-  }
+function sortMark(key) {
+  if (sortKey.value !== key) return ''
+  return sortDir.value === 'asc' ? ' ↑' : ' ↓'
+}
+
+watch(loading, (now, was) => {
+  if (!(was && !now) || !result.value) return
+  logNameFailures('wishcompare', result.value.union || [])
+  logPriceEnrichFailures('wishcompare', collectFailedPriceItems(result.value))
+  const fail = (result.value.messages || []).find(m => String(m).includes('该区服价格'))
+  if (fail) emit('toast', fail)
+})
+
+async function onSubmit(payload) {
+  await replaceCompare('wishlist', payload)
+  tab.value = 'intersection'
 }
 
 async function exportCSV() {
@@ -153,63 +143,54 @@ async function exportCSV() {
     :has-result="!!result"
     :failures="failures"
     @submit="onSubmit"
-    @cancel="cancel"
+    @cancel="cancelCompare('wishlist')"
     @toast="emit('toast', $event)"
   >
+    <CompareSummary :items="summaryItems" />
     <div class="toolbar">
       <div class="tabs">
-        <button v-for="t in tabs" :key="t.id" class="tab" :class="{ active: tab === t.id }" :title="t.label" @click="tab = t.id">
+        <button v-for="t in tabs" :key="t.id" class="tab" :class="{ active: tab === t.id }" @click="tab = t.id">
           {{ t.label }} <span class="badge">{{ t.count }}</span>
         </button>
       </div>
       <div class="export-actions">
+        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / AppID" />
         <label class="check">
           <input type="checkbox" :checked="unifyOn" @change="setFxUnify($event.target.checked)" />
           统一基准货币
         </label>
-        <button class="btn" :disabled="!validIds.length" @click="exportJSON">导出 JSON</button>
         <button class="btn" :disabled="!validIds.length" @click="exportCSV">导出 CSV</button>
-        <button class="btn" :disabled="!currentRows.length" @click="exportOpen = true">导出 Excel</button>
+        <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
       </div>
     </div>
-    <div v-if="!currentRows.length" class="empty-state"><p>当前分类暂无游戏</p></div>
+    <div v-if="!filteredRows.length" class="empty-state"><p>当前分类暂无游戏</p></div>
     <div v-else class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
-            <th style="width:90px">AppID</th>
-            <th>名称</th>
-            <th v-for="id in validIds" :key="id" class="acct-col">
-              <div class="acct-head" :title="`${formatAccountCaption(id, accounts)}｜${regionOf(id)} 价格`">
-                <AccountCaption :steam-id="id" :accounts="accounts" />
-              </div>
-              <div class="sub-th">{{ regionOf(id) }} 价格</div>
-            </th>
+            <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
+            <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
+            <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
+            <th style="width:120px">原价</th>
+            <th style="width:120px">降价金额</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in currentRows" :key="row.appId" :class="{ discounted: row.isDiscounted }">
-            <td><AppIdLink :id="row.appId" /></td>
-            <td class="name-cell" :title="realAppName(row.name)">
-              {{ realAppName(row.name) }}
-              <span v-if="row.isDiscounted" class="disc-tag">-{{ row.discountPercent }}%</span>
+          <tr v-for="row in filteredRows" :key="row.appId">
+            <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
+            <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
+              <PriceText
+                :price="row.price"
+                :price-cents="row.priceCents"
+                :currency="row.currency"
+                :is-free="row.isFree"
+                :failed="row.priceFailed"
+                :unify="unifyOn"
+              />
             </td>
-            <td v-for="id in validIds" :key="id">
-              <template v-for="c in row.cells" :key="c.steamId">
-                <div v-if="c.steamId === id" class="cell-price">
-                  <span>{{ c.hasGame ? '✓' : '—' }}</span>
-                  <PriceText
-                    :price="c.price"
-                    :price-cents="c.priceCents"
-                    :currency="c.currency"
-                    :is-free="c.isFree"
-                    :failed="c.priceFailed"
-                    :low="lowestPriceIds(row.cells).has(c.steamId)"
-                    :unify="unifyOn"
-                  />
-                </div>
-              </template>
-            </td>
+            <td>{{ row.discountPercent ? `-${row.discountPercent}%` : '—' }}</td>
+            <td>{{ formatCents(initialCentsOf(row), row.currency) }}</td>
+            <td>{{ formatCents(saveCentsOf(row), row.currency) }}</td>
           </tr>
         </tbody>
       </table>
@@ -218,7 +199,7 @@ async function exportCSV() {
       :open="exportOpen"
       file-name="wishlist_compare"
       :fields="exportFields"
-      :rows="currentRows"
+      :rows="filteredRows"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
@@ -228,20 +209,16 @@ async function exportCSV() {
 <style scoped>
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab.active { background: rgba(26, 159, 255, 0.12); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); }
+.tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .badge { margin-left: 4px; opacity: 0.75; }
-.export-actions { display: flex; gap: 8px; }
+.export-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-.acct-col { min-width: 160px; max-width: 240px; }
-.acct-head { max-width: 220px; font-weight: 600; }
-tr.discounted { background: rgba(76, 175, 80, 0.08); }
-.disc-tag { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(76, 175, 80, 0.25); color: #2e7d32; }
+.btn:disabled { opacity: 0.55; }
+.table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.sub-th { font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
-.cell-price { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.name-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hot :deep(.now), .hot :deep(.price-text) { color: var(--danger); font-weight: 700; }
 </style>

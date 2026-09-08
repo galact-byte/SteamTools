@@ -54,7 +54,7 @@ import LogsView from './components/LogsView.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
-import { bindTaskToast, setTaskAccount } from './utils/taskCenter.js'
+import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
 
@@ -160,7 +160,7 @@ const pageBusy = computed(() => !!loading.value[page.value])
 const needsAccount = computed(() => !noAccountPages.includes(page.value))
 const showQueryBar = computed(() => {
   if (page.value === 'dashboard' || page.value === 'gamestats') return false
-  if (multiAccountPages.includes(page.value)) return true
+  if (multiAccountPages.includes(page.value)) return false
   if (page.value === 'achievements') return true
   return needsAccount.value && !selfQueryPages.includes(page.value)
 })
@@ -348,6 +348,9 @@ async function loadAccounts() {
 async function handleAccountChange(id) {
   if (!id || id === activeAccountId.value) return
   try {
+    clearPageState(page.value)
+    if (page.value === 'gamestats') clearPageState('owned')
+    await suspendOtherAccountTasks(id)
     await SetActiveAccount(id)
     activeAccountId.value = id
     await loadAccounts()
@@ -668,7 +671,11 @@ function navigateToCompare(targetPage, steamIds) {
   page.value = targetPage
 }
 async function onAccountsChanged() {
+  const prev = activeAccountId.value
   await loadAccounts()
+  if (activeAccountId.value && activeAccountId.value !== prev) {
+    await suspendOtherAccountTasks(activeAccountId.value)
+  }
   hydrateFromCache(page.value)
   restartMonitor()
   loadFxRates()
@@ -870,7 +877,7 @@ onUnmounted(() => {
               <template v-if="page === 'accounts'">统一管理 SteamID 与 Web API Key</template>
               <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
               <template v-else-if="page === 'gamestats'">基于当前账号游戏库的本地统计分析，补全价格/标签/评测后可展开更多维度</template>
-              <template v-else-if="multiAccountPages.includes(page)">使用顶部账号选择器预选 SteamID，在本页发起比对</template>
+              <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
               <template v-else-if="page === 'players'">无需账号与WebKey，获取Steam官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。</template>
               <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
@@ -882,7 +889,7 @@ onUnmounted(() => {
               <input type="checkbox" :checked="fxOn" @change="setFxEnabled($event.target.checked)" />
               汇率换算
             </label>
-            <TaskCenter />
+            <TaskCenter :accounts="accounts" />
             <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" @click="toggleTheme">
               {{ theme === 'dark' ? '☀️' : '🌙' }}
             </button>
@@ -960,6 +967,7 @@ onUnmounted(() => {
             :account-id="activeAccountId"
             :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
             :focus="ownedFocus"
+            :accounts="accounts"
             @toast="showToast"
           />
           <LibraryCompareView

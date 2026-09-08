@@ -371,6 +371,36 @@ func (c *Client) applyGenreClass(id int, cc, kind, name string) {
 	persistHomeClass("genre", id, cc, kind, item.Name)
 }
 
+func (c *Client) classifyGenresFromStore(appIDs []int, cc string) {
+	cc = storeCC(cc)
+	for _, id := range appIDs {
+		c.classifyOneGenreFromStore(id, cc)
+	}
+}
+
+func (c *Client) classifyOneGenreFromStore(id int, cc string) {
+	c.genreMu.Lock()
+	g, ok := c.genres[id]
+	c.genreMu.Unlock()
+	if ok && ((!g.Failed && len(g.Genres) > 0) || g.FailKind != "") {
+		return
+	}
+	c.detailMu.Lock()
+	st, sok := c.details[detailKey(id, cc)]
+	c.detailMu.Unlock()
+	if !sok {
+		return
+	}
+	kind := st.FailKind
+	if kind == "" && !st.PriceFailed && !st.Unsupported {
+		kind = FailKindNoData
+	}
+	if kind == "" {
+		return
+	}
+	c.applyGenreClass(id, cc, kind, st.Name)
+}
+
 func (c *Client) applyReviewClass(id int, cc, kind string) {
 	cc = storeCC(cc)
 	reason := classReason(kind)
@@ -473,6 +503,7 @@ func (c *Client) probeStoreUS(ctx context.Context, id int) (ok bool, name string
 		return false, "", fmt.Errorf("商店接口解析失败: %v", err)
 	}
 	item := parseDetailEntry(id, parsed[fmt.Sprintf("%d", id)])
+	genre := parseGenreEntry(id, parsed[fmt.Sprintf("%d", id)])
 	ok = !item.PriceFailed
 	name = ""
 	if isRealAppName(item.Name) {
@@ -484,6 +515,10 @@ func (c *Client) probeStoreUS(ctx context.Context, id int) (ok bool, name string
 		}
 		c.putDetail(item, probeCC)
 		persistPriceItems([]models.AppDetailItem{item}, probeCC)
+	}
+	c.putGenre(genre)
+	if !genre.Failed && len(genre.Genres) > 0 {
+		persistGenreItems([]models.AppGenreItem{genre})
 	}
 	persistProbeClass("store", id, ok, name)
 	return ok, name, nil
