@@ -1,0 +1,78 @@
+name: Release
+
+# 推送 v* 标签时构建 Windows 产物并创建 draft Release；
+# 手动触发（workflow_dispatch）只构建并上传 artifact，方便验证，不建 Release。
+# 正式发布：人工在 GitHub 上审阅 draft、确认 RELEASE_NOTES.md 后手动点击 Publish。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails CLI
+        # 与 go.mod 中的 wails/v2 版本对齐，避免 CLI 与库不匹配
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build portable exe + NSIS installer
+        # wails 会按 wails.json 自动执行 frontend:install / frontend:build
+        run: wails build -platform windows/amd64 -nsis -clean
+
+      - name: Stage artifacts
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          Copy-Item build/bin/SteamTools.exe "dist-release/SteamTools-$ver-windows-amd64.exe"
+          Get-ChildItem build/bin -Filter *installer*.exe -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName "dist-release/SteamTools-$ver-setup.exe" }
+          Get-ChildItem dist-release
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SteamTools-windows-${{ github.ref_name }}
+          path: dist-release/*
+          if-no-files-found: error
+
+      - name: Create draft Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: SteamTools ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: dist-release/*
