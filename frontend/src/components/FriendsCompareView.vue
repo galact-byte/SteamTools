@@ -4,9 +4,9 @@ import { ExportFriendsCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { openSteamProfile } from '../utils/compareFormat.js'
+import { openSteamProfile, ownerCountOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { overlapPct, friendsHeadline } from '../utils/compareInsights.js'
+import { overlapPct } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
 import ExportPicker from './ExportPicker.vue'
 
@@ -44,7 +44,7 @@ const exportFields = computed(() => {
 })
 
 const tabs = computed(() => {
-  const list = [{ id: 'common', label: '共同好友', count: common.value.length }]
+  const list = [{ id: 'common', label: '共同好友', title: '至少 2 个账号都有', count: common.value.length }]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -72,10 +72,9 @@ const filteredRows = computed(() => {
   )
 })
 
-const headline = computed(() => friendsHeadline(union.value.length, common.value.length))
 const summaryItems = computed(() => [
   { label: '好友总数', value: union.value.length },
-  { label: '共同好友', value: common.value.length },
+  { label: '共同好友（≥2）', value: common.value.length },
   { label: '重合度', value: overlapPct(common.value.length, union.value.length) },
 ])
 const breakdown = computed(() => okAccounts.value.map(a => ({
@@ -123,7 +122,7 @@ async function exportJSON() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" :breakdown="breakdown" breakdown-title="各账号好友数" />
+    <CompareSummary :items="summaryItems" :venn="venn" :breakdown="breakdown" breakdown-title="各账号好友数" />
     <div class="toolbar">
       <div class="tabs">
         <button
@@ -149,7 +148,7 @@ async function exportJSON() {
           <tr>
             <th style="width:48px"></th>
             <th>昵称</th>
-            <th>个人资料</th>
+            <th style="width:88px">账号数</th>
           </tr>
         </thead>
         <tbody>
@@ -160,9 +159,7 @@ async function exportJSON() {
             <td>
               <a href="#" class="gname" @click.prevent="openSteamProfile(row.steamId)">{{ row.personaName || row.steamId }}</a>
             </td>
-            <td>
-              <a href="#" class="gname" @click.prevent="openSteamProfile(row.steamId)">打开主页</a>
-            </td>
+            <td>{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
           </tr>
         </tbody>
       </table>

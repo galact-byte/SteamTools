@@ -5,6 +5,7 @@ import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 const props = defineProps({
   id: { type: [Number, String], required: true },
   copyOnRight: { type: Boolean, default: true },
+  plain: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['copied'])
@@ -31,11 +32,12 @@ async function onContext(e) {
 <template>
   <a
     class="appid-link"
+    :class="{ plain }"
     href="#"
-    title="打开 Steam 商店页面"
+    :title="plain ? '左键打开商店，右键复制游戏编号' : '打开 Steam 商店页面'"
     @click.prevent="openStore"
     @contextmenu="onContext"
-  >{{ id }}</a>
+  ><slot>{{ id }}</slot></a>
 </template>
 
 <style scoped>
@@ -46,5 +48,6 @@ async function onContext(e) {
   text-decoration: none;
   cursor: pointer;
 }
+.appid-link.plain { font-family: inherit; font-size: inherit; }
 .appid-link:hover { text-decoration: underline; }
 </style>

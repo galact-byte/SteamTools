@@ -87,7 +87,7 @@ func LibraryCompareToCSV(result models.LibraryCompareResult) (string, error) {
 
 func LibraryCompareSummary(result models.LibraryCompareResult) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("交集 %d · 并集 %d", len(result.Intersection), len(result.Union)))
+	b.WriteString(fmt.Sprintf("共同（≥2）%d · 并集 %d", len(result.Intersection), len(result.Union)))
 	for _, block := range result.Exclusive {
 		b.WriteString(fmt.Sprintf(" · %s 独有 %d", formatExportCaption(block.Label, block.SteamID), len(block.Games)))
 	}

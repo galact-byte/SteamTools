@@ -5,7 +5,7 @@ import { logExport } from '../utils/errorLog.js'
 import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { colorOf } from '../utils/compareColors.js'
-import { achievementHeadline, onlyUnlockedRows, allLockedRows } from '../utils/compareInsights.js'
+import { onlyUnlockedRows, allLockedRows } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -80,10 +80,6 @@ const gap = computed(() => {
   if (ns.length < 2) return 0
   return Math.max(...ns) - Math.min(...ns)
 })
-const headline = computed(() => achievementHeadline(
-  okAccounts.value[0]?.totalCount || commonUnlocked.value.length,
-  gap.value,
-))
 const summaryItems = computed(() => [
   { label: '总成就数', value: okAccounts.value[0]?.totalCount || '—' },
   { label: '解锁数差距', value: gap.value },
@@ -152,7 +148,7 @@ async function exportJSON() {
     <div v-if="result?.gameName" class="game-title">
       <StoreGameName :app-id="result.appId" :name="result.gameName" />
     </div>
-    <CompareSummary :items="summaryItems" :headline="headline" :breakdown="breakdown" breakdown-title="各账号解锁 / 完成率" />
+    <CompareSummary :items="summaryItems" :breakdown="breakdown" breakdown-title="各账号解锁 / 完成率" />
     <div class="toolbar">
       <div class="tabs">
         <button

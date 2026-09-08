@@ -5,10 +5,10 @@ import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures } from '../utils/storePrices.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { formatPlaytime, playtimeOf, lastPlayedOf } from '../utils/compareFormat.js'
+import { formatPlaytime, playtimeOf, lastPlayedOf, ownerCountOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import {
-  overlapPct, playtimeDeltaMin, formatDelta, tagsOfApp, uniqueTagsOf, libraryHeadline,
+  overlapPct, playtimeDeltaMin, formatDelta, tagsOfApp, uniqueTagsOf,
 } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
@@ -21,7 +21,7 @@ const props = defineProps({
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
 const search = ref('')
-const sortKey = ref('playtime')
+const sortKey = ref('owners')
 const sortDir = ref('desc')
 const tab = ref('intersection')
 const genreFilter = ref('')
@@ -41,6 +41,7 @@ const exportFields = computed(() => {
   const fields = [
     { key: 'appId', label: 'AppID' },
     { key: 'name', label: '游戏名' },
+    { key: 'owners', label: '拥有账号数', accessor: r => ownerCountOf(r) },
   ]
   for (const id of validIds.value) {
     const cap = formatAccountCaption(id, props.accounts)
@@ -56,7 +57,7 @@ const exportFields = computed(() => {
 
 const tabs = computed(() => {
   const list = [
-    { id: 'intersection', label: '共同游戏', count: intersection.value.length },
+    { id: 'intersection', label: '共同游戏', title: '至少 2 个账号都有', count: intersection.value.length },
     { id: 'union', label: '全部对比', count: union.value.length },
   ]
   for (const block of exclusive.value) {
@@ -104,6 +105,7 @@ const filteredRows = computed(() => {
   const dir = sortDir.value === 'asc' ? 1 : -1
   list = [...list].sort((a, b) => {
     if (sortKey.value === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN') * dir
+    if (sortKey.value === 'owners') return (ownerCountOf(a) - ownerCountOf(b)) * dir
     if (sortKey.value === 'delta') return (playtimeDeltaMin(a, validIds.value) - playtimeDeltaMin(b, validIds.value)) * dir
     return (rowPlaytime(a) - rowPlaytime(b)) * dir
   })
@@ -114,13 +116,22 @@ const exclusiveTexts = computed(() => exclusive.value.map(b =>
   `${formatAccountCaption(b.steamId, props.accounts, b.label)} 独有 ${b.games?.length || 0}`
 ))
 
-const headline = computed(() => libraryHeadline(union.value.length, intersection.value.length))
-
 const summaryItems = computed(() => [
   { label: '总游戏数', value: union.value.length },
-  { label: '共同拥有', value: intersection.value.length },
+  { label: '共同拥有（≥2）', value: intersection.value.length },
   { label: '重合度', value: overlapPct(intersection.value.length, union.value.length) },
 ])
+const breakdown = computed(() => {
+  if (pair.value) return []
+  return exclusive.value.map(b => ({
+    sid: b.steamId,
+    label: shortAccountLabel(b.steamId, props.accounts, b.label),
+    title: formatAccountCaption(b.steamId, props.accounts, b.label),
+    value: b.games?.length || 0,
+    sub: '独有',
+    color: colorOf(b.steamId),
+  }))
+})
 const exportSummaryItems = computed(() => [
   ...summaryItems.value,
   { label: '各账号独有', value: exclusiveTexts.value.join(' · ') || '—' },
@@ -178,7 +189,7 @@ async function exportCSV() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" :venn="venn" />
+    <CompareSummary :items="summaryItems" :venn="venn" :breakdown="breakdown" breakdown-title="各账号独有" />
     <div class="toolbar">
       <div class="tabs">
         <button
@@ -218,6 +229,7 @@ async function exportCSV() {
           <tr>
             <th style="width:56px">排名</th>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
+            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th
               v-for="id in validIds"
               :key="id"
@@ -234,6 +246,7 @@ async function exportCSV() {
           <tr v-for="(row, i) in filteredRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
             <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
+            <td class="nowrap">{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
             <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
             <td>{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
             <td>{{ lastPlayedOf(row, tabSid) || lastPlayedOf(row, validIds[0]) || '—' }}</td>
@@ -266,4 +279,5 @@ async function exportCSV() {
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
+.nowrap { white-space: nowrap; }
 </style>

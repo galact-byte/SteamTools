@@ -17,7 +17,7 @@ export const COMPARE_CONFIGS = {
     isReverseApi: false,
     emptyTitle: '尚未比对游戏库',
     emptyDescription: '先勾选至少 2 个账号，再选择「库比对」后开始。优先使用本地已缓存的游戏库。',
-    hint: PUBLIC_HINT + ' 库比对优先使用本地已缓存的游戏库。',
+    hint: PUBLIC_HINT + ' 库比对优先使用本地已缓存的游戏库。共同游戏为至少 2 个账号都有。',
   },
   wishlist: {
     minAccount: 2,
@@ -28,7 +28,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '价格/折扣来自商店接口，Steam 更新可能随时失效。',
     isReverseApi: true,
     emptyTitle: '尚未比对愿望单',
-    emptyDescription: '选择至少 2 个公开愿望单账号。先看共同打折与优惠合计，独有列表可复制 AppID。',
+    emptyDescription: '选择至少 2 个公开愿望单账号。共同项为至少 2 个账号都有的游戏。',
     hint: PUBLIC_HINT,
   },
   achievement: {
@@ -52,7 +52,7 @@ export const COMPARE_CONFIGS = {
     riskTip: '好友列表须公开；私密账号会跳过并提示，不中断批量流程。',
     isReverseApi: false,
     emptyTitle: '尚未比对好友',
-    emptyDescription: '选择至少 2 个好友列表公开的账号。先看重合度，再点昵称打开 Steam 主页。',
+    emptyDescription: '选择至少 2 个好友列表公开的账号。共同好友为至少 2 个账号都有的人。',
     hint: PUBLIC_HINT,
   },
   playtime: {

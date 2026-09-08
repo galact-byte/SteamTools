@@ -97,7 +97,7 @@ function onPaste(e) {
 <template>
   <div class="appid-input">
     <div class="main-row">
-      <span v-if="badge === 'nokey'" class="attr-badge nokey">无需WebKey</span>
+      <span v-if="badge === 'nokey'" class="attr-badge nokey">无需密钥</span>
       <span v-else-if="badge === 'account'" class="attr-badge account">需选择账号</span>
       <div class="field">
         <AppIdTagList :tokens="tokens" @remove="removeToken" />

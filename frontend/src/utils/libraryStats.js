@@ -271,7 +271,7 @@ export function buildStatsSheets(stats, extra = {}) {
         ['游戏总数', String(ov.total || 0), extra.account || ''],
         ['总游玩时长', ov.totalPlaytimeText || '', `${ov.totalMinutes || 0} 分钟`],
         ['平均单款时长', ov.avgPlaytimeText || '', ''],
-        ['DLC总数', String(ov.dlcCount || 0), ''],
+        ['追加内容总数', String(ov.dlcCount || 0), ''],
         ['0时长游戏数', String(ov.zeroCount || 0), ov.zeroPct || ''],
         ['近7天游玩数', String(ov.recent7 || 0), ''],
         ['区服', extra.region || '', extra.exportedAt || ''],

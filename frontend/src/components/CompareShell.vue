@@ -220,8 +220,8 @@ function submit(force) {
           :disabled="!canSubmit"
           @click="submit(true)"
         >刷新比对</button>
-        <button type="button" class="btn primary" :disabled="!canSubmit" @click="submit(false)">
-          {{ loading ? '重新比对' : config.actionBtnText }}
+        <button type="button" class="btn primary" :disabled="!canSubmit || loading" @click="submit(false)">
+          {{ loading ? '比对中…' : config.actionBtnText }}
         </button>
       </div>
     </section>

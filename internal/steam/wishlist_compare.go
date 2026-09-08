@@ -126,11 +126,20 @@ func (c *Client) peekWishlistPricesByCC(appIDs []int, ccList []string) map[strin
 }
 
 func buildWishlistIntersection(validIDs []string, libraries map[string]map[int]models.WishlistItem, names map[int]string, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) []models.WishlistCompareRow {
-	first := libraries[validIDs[0]]
+	if len(validIDs) < 2 {
+		return nil
+	}
+	seen := make(map[int]bool)
 	appIDs := make([]int, 0)
-	for appID := range first {
-		if inAllWishlists(appID, validIDs, libraries) {
-			appIDs = append(appIDs, appID)
+	for _, id := range validIDs {
+		for appID := range libraries[id] {
+			if seen[appID] {
+				continue
+			}
+			seen[appID] = true
+			if wishlistOwnerCount(appID, validIDs, libraries) >= 2 {
+				appIDs = append(appIDs, appID)
+			}
 		}
 	}
 	sort.Ints(appIDs)
@@ -217,13 +226,14 @@ func buildWishlistRow(appID int, name string, validIDs []string, libraries map[s
 	return row
 }
 
-func inAllWishlists(appID int, ids []string, libraries map[string]map[int]models.WishlistItem) bool {
+func wishlistOwnerCount(appID int, ids []string, libraries map[string]map[int]models.WishlistItem) int {
+	n := 0
 	for _, id := range ids {
-		if _, ok := libraries[id][appID]; !ok {
-			return false
+		if _, ok := libraries[id][appID]; ok {
+			n++
 		}
 	}
-	return true
+	return n
 }
 
 func inAnyWishlist(appID int, ids []string, libraries map[string]map[int]models.WishlistItem) bool {

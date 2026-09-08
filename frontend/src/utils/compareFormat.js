@@ -31,6 +31,12 @@ export function playtimeOf(row, steamId) {
   return cellOf(row, steamId)?.playtimeForever || 0
 }
 
+export function ownerCountOf(row) {
+  const cells = row?.cells || []
+  if (cells.length) return cells.filter(c => c.hasGame).length
+  return (row?.inAccounts || []).length
+}
+
 export function lastPlayedOf(row, steamId) {
   return cellOf(row, steamId)?.lastPlayed || ''
 }
@@ -49,10 +55,15 @@ export function saveCentsOf(row) {
   return Math.max(0, init - final)
 }
 
+const ZERO_DEC = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK'])
+
 export function formatCents(cents, currency) {
   if (!cents) return '—'
-  const n = (Number(cents) / 100).toFixed(2)
-  return currency ? `${n} ${currency}` : n
+  const n = Number(cents) || 0
+  const cur = String(currency || '').toUpperCase()
+  if (ZERO_DEC.has(cur)) return currency ? `${n} ${cur}` : String(n)
+  const text = (n / 100).toFixed(2)
+  return currency ? `${text} ${currency}` : text
 }
 
 export function sumWishlistValue(rows) {

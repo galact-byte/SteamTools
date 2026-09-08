@@ -6,7 +6,7 @@ import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption
 import { compareState } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
-import { playtimeDeltaMin, formatDelta, playtimeHeadline } from '../utils/compareInsights.js'
+import { playtimeDeltaMin, formatDelta } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -78,7 +78,6 @@ const gameCount = computed(() => perGame.value.length)
 const accountTexts = computed(() => okAccounts.value.map(a =>
   `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${formatPlaytime(a.totalPlaytime)} / ${a.gameCount || 0} 款`
 ))
-const headline = computed(() => playtimeHeadline(formatPlaytime(result.value?.totalPlaytimeAll)))
 const summaryItems = computed(() => [
   { label: '合计时长', value: formatPlaytime(result.value?.totalPlaytimeAll) },
   { label: '人均时长', value: okAccounts.value.length ? formatPlaytime(Math.round((result.value?.totalPlaytimeAll || 0) / okAccounts.value.length)) : '—' },
@@ -127,7 +126,7 @@ function shareBase() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" :breakdown="breakdown" breakdown-title="各账号时长" />
+    <CompareSummary :items="summaryItems" :breakdown="breakdown" breakdown-title="各账号时长" />
     <p class="hint-row">
       多账号对比在本页完成。单账号时长分布、类型占比请到
       <button type="button" class="link" @click="emit('navigate', 'gamestats')">游戏统计</button>
@@ -137,7 +136,7 @@ function shareBase() {
       <div class="tabs">
         <button class="tab" :class="{ active: tab === 'rank' }" @click="tab = 'rank'">总时长排行</button>
         <button class="tab" :class="{ active: tab === 'cross' }" @click="tab = 'cross'">跨账号对比</button>
-        <button class="tab" :class="{ active: tab === 'perTop' }" @click="tab = 'perTop'">各账号 TOP 榜</button>
+        <button class="tab" :class="{ active: tab === 'perTop' }" @click="tab = 'perTop'">各账号排行</button>
       </div>
       <div class="export-actions">
         <select v-if="tab === 'perTop'" v-model="topSid" class="search">

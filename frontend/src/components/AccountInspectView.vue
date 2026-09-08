@@ -22,7 +22,6 @@ const rows = computed(() => result.value?.rows || [])
 const failures = computed(() => failuresFromResult(result.value))
 const okN = computed(() => rows.value.filter(r => r.status === 'ok').length)
 const banN = computed(() => rows.value.filter(r => r.status === 'ok' && (r.vacBanned || r.numberOfGameBans > 0)).length)
-const headline = computed(() => `共 ${rows.value.length} 个账号，成功 ${okN.value}，封禁 ${banN.value}`)
 const summaryItems = computed(() => [
   { label: '账号数', value: rows.value.length },
   { label: '成功', value: okN.value },
@@ -70,10 +69,7 @@ async function onSubmit(payload) {
     @cancel="cancelCompare('inspect')"
     @toast="emit('toast', $event)"
   >
-    <CompareSummary :items="summaryItems" :headline="headline" />
-    <div class="toolbar">
-      <span>共 {{ rows.length }} 个账号</span>
-    </div>
+    <CompareSummary :items="summaryItems" />
     <DataTable
       :columns="tableColumns"
       :rows="rows"
@@ -83,7 +79,3 @@ async function onSubmit(payload) {
     />
   </CompareShell>
 </template>
-
-<style scoped>
-.toolbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
-</style>

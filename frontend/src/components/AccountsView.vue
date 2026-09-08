@@ -652,7 +652,7 @@ async function onClearCache() {
               <div class="acc-meta">
                 <span class="meta-chip">Lv.{{ a.cachedAt ? (a.level || 0) : '—' }}</span>
                 <span class="meta-chip">{{ a.cachedAt ? (a.gameCount || 0) : '—' }} 款游戏</span>
-                <span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? 'Key ✓' : '缺 Key' }}</span>
+                <span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存密钥' : '缺密钥' }}</span>
                 <span v-if="a.cachedAt" class="cache-time">缓存 {{ formatCachedAt(a.cachedAt) }}</span>
                 <span v-else class="cache-time">未缓存</span>
               </div>
