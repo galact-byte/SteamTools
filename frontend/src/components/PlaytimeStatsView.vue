@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { ExportPlaytimeStatsCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
-import { formatAccountCaption } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
 import { formatPlaytime, playtimeOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
@@ -78,11 +78,22 @@ const gameCount = computed(() => perGame.value.length)
 const accountTexts = computed(() => okAccounts.value.map(a =>
   `${formatAccountCaption(a.steamId, props.accounts, a.label)} ${formatPlaytime(a.totalPlaytime)} / ${a.gameCount || 0} 款`
 ))
-const headline = computed(() => playtimeHeadline(formatPlaytime(result.value?.totalPlaytimeAll), accountTexts.value))
+const headline = computed(() => playtimeHeadline(formatPlaytime(result.value?.totalPlaytimeAll)))
 const summaryItems = computed(() => [
   { label: '合计时长', value: formatPlaytime(result.value?.totalPlaytimeAll) },
   { label: '人均时长', value: okAccounts.value.length ? formatPlaytime(Math.round((result.value?.totalPlaytimeAll || 0) / okAccounts.value.length)) : '—' },
   { label: '游戏数（并集）', value: gameCount.value },
+])
+const breakdown = computed(() => okAccounts.value.map(a => ({
+  sid: a.steamId,
+  label: shortAccountLabel(a.steamId, props.accounts, a.label),
+  title: formatAccountCaption(a.steamId, props.accounts, a.label),
+  value: formatPlaytime(a.totalPlaytime),
+  sub: `${a.gameCount || 0} 款`,
+  color: colorOf(a.steamId),
+})))
+const exportSummaryItems = computed(() => [
+  ...summaryItems.value,
   { label: '各账号', value: accountTexts.value.join(' · ') || '—' },
 ])
 
@@ -116,7 +127,7 @@ function shareBase() {
 
 <template>
   <div>
-    <CompareSummary :items="summaryItems" :headline="headline" />
+    <CompareSummary :items="summaryItems" :headline="headline" :breakdown="breakdown" breakdown-title="各账号时长" />
     <p class="hint-row">
       多账号对比在本页完成。单账号时长分布、类型占比请到
       <button type="button" class="link" @click="emit('navigate', 'gamestats')">游戏统计</button>
@@ -130,7 +141,7 @@ function shareBase() {
       </div>
       <div class="export-actions">
         <select v-if="tab === 'perTop'" v-model="topSid" class="search">
-          <option v-for="id in validIds" :key="id" :value="id">{{ formatAccountCaption(id, accounts) }}</option>
+          <option v-for="id in validIds" :key="id" :value="id">{{ shortAccountLabel(id, accounts) }}</option>
         </select>
         <input v-model="search" type="search" class="search" placeholder="搜索游戏名称" />
         <button class="btn" @click="sortDir = sortDir === 'desc' ? 'asc' : 'desc'">
@@ -172,7 +183,7 @@ function shareBase() {
       file-name="playtime_stats"
       :fields="exportFields"
       :rows="filteredRows"
-      :summary-items="summaryItems"
+      :summary-items="exportSummaryItems"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />

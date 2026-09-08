@@ -22,3 +22,10 @@ GEMINI.md
 .agents/
 .pi/
 .omc/
+
+# Local WebView CDP / Playwright debug (do not ship)
+debug/
+third_party/
+.playwright-mcp/
+.cursor/
+webview_cdp_*.go

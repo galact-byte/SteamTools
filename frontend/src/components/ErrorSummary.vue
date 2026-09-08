@@ -1,5 +1,5 @@
 <script setup>
-import { formatAccountCaption } from '../utils/accountCaption.js'
+import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 
 defineProps({
   items: { type: Array, default: () => [] },
@@ -12,7 +12,7 @@ defineProps({
     <div class="fail-head">失败 / 已跳过（{{ items.length }}）</div>
     <ul>
       <li v-for="(item, i) in items" :key="(item.id || item.steamId) + i">
-        <span class="acct" :title="formatAccountCaption(item.id || item.steamId, accounts)">{{ formatAccountCaption(item.id || item.steamId, accounts) }}</span>
+        <span class="acct" :title="formatAccountCaption(item.id || item.steamId, accounts)">{{ shortAccountLabel(item.id || item.steamId, accounts) }}</span>
         <span class="kind" :class="item.kind">{{ item.kind === 'excluded' ? '已跳过' : item.kind === 'invalid' ? 'ID 无效' : '失败' }}</span>
         <span class="reason">{{ item.reason }}</span>
       </li>

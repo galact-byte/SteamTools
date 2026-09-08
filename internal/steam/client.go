@@ -112,7 +112,11 @@ func (c *Client) getJSONWithUA(rawURL string, params url.Values, ua string, thro
 }
 
 func (c *Client) getJSONWithUACtx(ctx context.Context, rawURL string, params url.Values, ua string, throttle bool) ([]byte, int, error) {
-	body, status, err := c.doGETCtx(ctx, rawURL, params, ua, "application/json", throttle)
+	return c.getJSONExtra(ctx, rawURL, params, ua, throttle, nil)
+}
+
+func (c *Client) getJSONExtra(ctx context.Context, rawURL string, params url.Values, ua string, throttle bool, extra http.Header) ([]byte, int, error) {
+	body, status, err := c.doGETExtra(ctx, rawURL, params, ua, "application/json", throttle, extra)
 	if err != nil {
 		return body, status, err
 	}
@@ -134,6 +138,10 @@ func (c *Client) doGET(rawURL string, params url.Values, ua, accept string, thro
 }
 
 func (c *Client) doGETCtx(ctx context.Context, rawURL string, params url.Values, ua, accept string, throttle bool) ([]byte, int, error) {
+	return c.doGETExtra(ctx, rawURL, params, ua, accept, throttle, nil)
+}
+
+func (c *Client) doGETExtra(ctx context.Context, rawURL string, params url.Values, ua, accept string, throttle bool, extra http.Header) ([]byte, int, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -166,6 +174,12 @@ func (c *Client) doGETCtx(ctx context.Context, rawURL string, params url.Values,
 		ua = storeBrowserUA
 	}
 	req.Header.Set("User-Agent", ua)
+	for k, vs := range extra {
+		if len(vs) == 0 {
+			continue
+		}
+		req.Header.Set(k, vs[0])
+	}
 
 	resp, err := httpx.Do(req)
 	if err != nil {

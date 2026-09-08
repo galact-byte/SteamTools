@@ -1,8 +1,10 @@
 package steam
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
@@ -11,16 +13,20 @@ import (
 	"sync"
 	"time"
 
+	"SteamTools/internal/fx"
 	"SteamTools/internal/models"
 	"SteamTools/internal/settings"
 )
 
 const (
-	browseFeaturedURL = "https://store.steampowered.com/api/featuredcategories"
-	browseSearchURL   = "https://store.steampowered.com/search/results/"
-	browseDetailsURL  = "https://store.steampowered.com/api/appdetails"
-	browseKindGap     = 1200 * time.Millisecond
-	browsePageSize    = 25
+	browseFeaturedURL  = "https://store.steampowered.com/api/featuredcategories"
+	browseSearchURL    = "https://store.steampowered.com/search/results/"
+	browseDetailsURL   = "https://store.steampowered.com/api/appdetails"
+	browseAdultReferer = "https://store.steampowered.com/adultonly/"
+	browseAdultDescID  = "3"
+	browseMatureCookie = "wants_mature_content=1; lastagecheckage=1-January-1990; birthtime=631152000; mature_content=1"
+	browseKindGap      = 1200 * time.Millisecond
+	browsePageSize     = 25
 )
 
 var (
@@ -65,11 +71,33 @@ func featuredCacheKey(cc, lang string) string {
 	return browseCC(cc) + "|" + browseLang(lang)
 }
 
-func searchCacheKey(term, cc, lang, tagIDs string, start int) string {
+func searchCacheKey(q models.StoreBrowseQuery) string {
 	return strings.Join([]string{
-		browseCC(cc), browseLang(lang), strings.TrimSpace(term),
-		normalizeTagIDs(tagIDs), strconv.Itoa(start),
+		browseCC(q.CC), browseLang(q.Lang), strings.TrimSpace(q.Term),
+		normalizeTagIDs(q.TagIDs), strconv.Itoa(q.Start),
+		normalizeCategory1(q.Category1), strings.TrimSpace(q.MaxPrice),
+		boolFlag(q.Specials), strings.TrimSpace(q.Filter),
+		boolFlag(q.AdultOnly), boolFlag(q.ChineseOnly),
 	}, "|")
+}
+
+func boolFlag(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
+}
+
+func normalizeCategory1(s string) string {
+	ids := parseTagIDList(s)
+	if len(ids) == 0 {
+		return "998"
+	}
+	parts := make([]string, len(ids))
+	for i, n := range ids {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ",")
 }
 
 func parseTagIDList(s string) []int {
@@ -174,16 +202,20 @@ func (c *Client) fetchBrowseFeatured(cc, lang string) (models.StoreBrowseFeature
 	return out, nil
 }
 
-func (c *Client) SearchStoreBrowse(term, cc, lang string, start int, tagIDs string) (models.StoreBrowseSearchResult, error) {
-	if start < 0 {
-		start = 0
+func (c *Client) SearchStoreBrowse(q models.StoreBrowseQuery) (models.StoreBrowseSearchResult, error) {
+	if q.Start < 0 {
+		q.Start = 0
 	}
-	key := searchCacheKey(term, cc, lang, tagIDs, start)
-	cached, at, has := loadSearchCache(key)
-	if has && time.Since(at) <= browseCacheTTL {
+	key := searchCacheKey(q)
+	loadFn, saveFn := loadSearchCache, saveSearchCache
+	if q.AdultOnly {
+		loadFn, saveFn = loadAdultSearchCache, saveAdultSearchCache
+	}
+	cached, at, has := loadFn(key)
+	if !q.Force && has && time.Since(at) <= browseCacheTTL {
 		return stampSearch(cached, at, true), nil
 	}
-	result, err := c.fetchBrowseSearch(term, cc, lang, start, tagIDs)
+	result, err := c.fetchBrowseSearch(q)
 	if err != nil {
 		if has {
 			out := stampSearch(cached, at, true)
@@ -192,26 +224,50 @@ func (c *Client) SearchStoreBrowse(term, cc, lang string, start int, tagIDs stri
 		}
 		return models.StoreBrowseSearchResult{}, ErrBrowseUnavailable
 	}
-	saveSearchCache(key, result)
+	saveFn(key, result)
 	return result, nil
 }
 
-func (c *Client) fetchBrowseSearch(term, cc, lang string, start int, tagIDs string) (models.StoreBrowseSearchResult, error) {
+func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrowseSearchResult, error) {
 	waitBrowseKind("search")
+	cc := browseCC(q.CC)
 	params := url.Values{}
-	params.Set("term", strings.TrimSpace(term))
-	params.Set("cc", browseCC(cc))
-	params.Set("l", browseLang(lang))
+	params.Set("term", strings.TrimSpace(q.Term))
+	params.Set("cc", cc)
+	params.Set("l", browseLang(q.Lang))
 	params.Set("json", "1")
 	params.Set("infinite", "1")
-	params.Set("start", strconv.Itoa(start))
+	params.Set("start", strconv.Itoa(q.Start))
 	params.Set("count", strconv.Itoa(browsePageSize))
-	params.Set("category1", "998")
+	params.Set("category1", normalizeCategory1(q.Category1))
 	params.Set("ndl", "1")
-	if tags := normalizeTagIDs(tagIDs); tags != "" {
+	if tags := normalizeTagIDs(q.TagIDs); tags != "" {
 		params.Set("tags", tags)
 	}
-	body, status, err := c.getJSONWithUA(browseSearchURL, params, storeBrowserUA, true)
+	if maxp := strings.TrimSpace(q.MaxPrice); maxp != "" {
+		params.Set("maxprice", maxp)
+	}
+	if q.Specials {
+		params.Set("specials", "1")
+	}
+	if f := strings.TrimSpace(q.Filter); f != "" {
+		params.Set("filter", f)
+	}
+	if q.ChineseOnly {
+		params.Add("supportedlang", "schinese")
+		params.Add("supportedlang", "tchinese")
+	}
+	var extra http.Header
+	if q.AdultOnly {
+		params.Set("ignore_preferences", "1")
+		params.Set("hide_adult_content_violence", "0")
+		params.Set("hide_adult_content_sex", "0")
+		params.Add("descids[]", browseAdultDescID)
+		extra = http.Header{}
+		extra.Set("Cookie", browseMatureCookie)
+		extra.Set("Referer", browseAdultReferer)
+	}
+	body, status, err := c.getJSONExtra(context.Background(), browseSearchURL, params, storeBrowserUA, true, extra)
 	if err != nil && status == 0 {
 		return models.StoreBrowseSearchResult{}, err
 	}
@@ -227,12 +283,12 @@ func (c *Client) fetchBrowseSearch(term, cc, lang string, start int, tagIDs stri
 	if json.Unmarshal(body, &parsed) != nil {
 		return models.StoreBrowseSearchResult{}, fmt.Errorf("parse")
 	}
-	items := parseBrowseSearchHTML(parsed.ResultsHTML)
+	items := parseBrowseSearchHTML(parsed.ResultsHTML, fx.CurrencyForRegion(cc))
 	if len(items) == 0 && parsed.TotalCount == 0 {
 		return models.StoreBrowseSearchResult{Items: []models.StoreBrowseItem{}, CachedAt: browseNow()}, nil
 	}
 	return models.StoreBrowseSearchResult{
-		Items: items, Total: parsed.TotalCount, Start: start, CachedAt: browseNow(),
+		Items: items, Total: parsed.TotalCount, Start: q.Start, CachedAt: browseNow(),
 	}, nil
 }
 
@@ -265,7 +321,9 @@ func (c *Client) fetchBrowseDetails(appID int, cc, lang string) (models.StoreBro
 	params.Set("appids", strconv.Itoa(appID))
 	params.Set("cc", browseCC(cc))
 	params.Set("l", browseLang(lang))
-	body, status, err := c.getJSONWithUA(browseDetailsURL, params, storeBrowserUA, true)
+	extra := http.Header{}
+	extra.Set("Cookie", browseMatureCookie)
+	body, status, err := c.getJSONExtra(context.Background(), browseDetailsURL, params, storeBrowserUA, true, extra)
 	if err != nil && status == 0 {
 		return models.StoreBrowseDetailResult{}, err
 	}

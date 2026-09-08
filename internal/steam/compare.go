@@ -108,6 +108,20 @@ func putOwnedLib(libraries map[string]map[int]models.OwnedGameItem, names map[in
 	libraries[id] = lib
 }
 
+func ownedSkipMessage(owned models.OwnedGamesResult, includeZero bool, action string) string {
+	if action == "" {
+		action = "比对"
+	}
+	n := len(owned.Games)
+	if n > 0 && !includeZero {
+		return fmt.Sprintf("该账号有 %d 款游戏，但均为 0 时长，未纳入%s。请勾选「包含未玩过的游戏」", n, action)
+	}
+	if owned.Warning != "" {
+		return owned.Warning
+	}
+	return "游戏库为空，不参与" + action
+}
+
 func applyOwnedFetch(result *models.LibraryCompareResult, libraries map[string]map[int]models.OwnedGameItem, names map[int]string, f ownedFetch, includeZero bool, ccByID map[string]string) {
 	status := models.CompareAccountStatus{SteamID: f.id, Region: regionOrCN(ccByID[f.id])}
 	if f.err != nil {
@@ -116,11 +130,7 @@ func applyOwnedFetch(result *models.LibraryCompareResult, libraries map[string]m
 	}
 	games := filterGames(f.owned.Games, includeZero)
 	if len(games) == 0 {
-		msg := f.owned.Warning
-		if msg == "" {
-			msg = "游戏库为空，不参与比对"
-		}
-		appendOwnedStatus(result, status, compareStatusExcluded, msg)
+		appendOwnedStatus(result, status, compareStatusExcluded, ownedSkipMessage(f.owned, includeZero, "比对"))
 		return
 	}
 	status.GameCount = len(games)

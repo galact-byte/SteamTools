@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"SteamTools/internal/credential"
 	"SteamTools/internal/httpx"
 	"SteamTools/internal/models"
 	"SteamTools/internal/settings"
@@ -56,16 +57,16 @@ func toAccountDTO(acc settings.Account, active bool) models.AccountDTO {
 		label = acc.SteamID
 	}
 	return models.AccountDTO{
-		ID:             acc.ID,
-		Label:          label,
-		SteamID:        acc.SteamID,
-		Region:         settings.NormalizeRegion(acc.Region),
+		ID:        acc.ID,
+		Label:     label,
+		SteamID:   acc.SteamID,
+		Region:    settings.NormalizeRegion(acc.Region),
 		HasWebKey: acc.WebKeyCipher != "",
 		IsActive:  active,
-		Level:          acc.Level,
-		GameCount:      acc.GameCount,
-		CachedAt:       acc.CachedAt,
-		SteamName:      acc.SteamName,
+		Level:     acc.Level,
+		GameCount: acc.GameCount,
+		CachedAt:  acc.CachedAt,
+		SteamName: acc.SteamName,
 	}
 }
 
@@ -257,10 +258,24 @@ func (a *App) RefreshAccountCache(id string) (models.AccountDTO, error) {
 	return toAccountDTO(acc, acc.ID == a.config.ActiveAccountID), nil
 }
 
-func (a *App) ExportAccountsBackup() (models.AccountsExportDTO, error) {
+func (a *App) ExportAccountsBackup(password string) (models.AccountsExportDTO, error) {
+	password = strings.TrimSpace(password)
+	if password == "" {
+		return models.AccountsExportDTO{}, fmt.Errorf("请设置备份密码")
+	}
+	salt, err := credential.NewBackupSalt()
+	if err != nil {
+		return models.AccountsExportDTO{}, err
+	}
 	out := models.AccountsExportDTO{
-		Version:  1,
+		Version:  2,
 		Exported: time.Now().UTC().Format(time.RFC3339),
+		Crypto: &models.AccountsBackupCrypto{
+			Alg:  credential.BackupAlgName,
+			KDF:  credential.BackupKDFName,
+			Iter: credential.BackupKDFIter,
+			Salt: salt,
+		},
 	}
 	for _, acc := range a.config.Accounts {
 		item := models.AccountExportItem{
@@ -270,8 +285,12 @@ func (a *App) ExportAccountsBackup() (models.AccountsExportDTO, error) {
 		}
 		if acc.WebKeyCipher != "" {
 			key, err := settings.GetWebKey(acc)
-			if err == nil {
-				item.WebKey = key
+			if err == nil && key != "" {
+				enc, err := credential.ProtectWithPassword(key, password, salt, credential.BackupKDFIter)
+				if err != nil {
+					return models.AccountsExportDTO{}, err
+				}
+				item.WebKeyEnc = enc
 			}
 		}
 		out.Accounts = append(out.Accounts, item)
@@ -279,7 +298,53 @@ func (a *App) ExportAccountsBackup() (models.AccountsExportDTO, error) {
 	return out, nil
 }
 
-func (a *App) ImportAccountsBackup(jsonData string, merge bool) (models.AccountsImportResult, error) {
+func decryptImportedKeys(payload *models.AccountsExportDTO, password string) error {
+	if payload == nil {
+		return nil
+	}
+	needs := payload.Crypto != nil && strings.TrimSpace(payload.Crypto.Salt) != ""
+	if !needs {
+		for _, it := range payload.Accounts {
+			if strings.TrimSpace(it.WebKeyEnc) != "" {
+				needs = true
+				break
+			}
+		}
+	}
+	if !needs {
+		return nil
+	}
+	password = strings.TrimSpace(password)
+	if password == "" {
+		return fmt.Errorf("请输入备份密码")
+	}
+	salt := ""
+	iter := credential.BackupKDFIter
+	if payload.Crypto != nil {
+		salt = payload.Crypto.Salt
+		if payload.Crypto.Iter > 0 {
+			iter = payload.Crypto.Iter
+		}
+	}
+	if salt == "" {
+		return fmt.Errorf("备份缺少盐值，无法解密")
+	}
+	for i := range payload.Accounts {
+		enc := strings.TrimSpace(payload.Accounts[i].WebKeyEnc)
+		if enc == "" {
+			continue
+		}
+		plain, err := credential.UnprotectWithPassword(enc, password, salt, iter)
+		if err != nil {
+			return err
+		}
+		payload.Accounts[i].WebKey = plain
+		payload.Accounts[i].WebKeyEnc = ""
+	}
+	return nil
+}
+
+func (a *App) ImportAccountsBackup(jsonData string, merge bool, password string) (models.AccountsImportResult, error) {
 	jsonData = strings.TrimSpace(jsonData)
 	if jsonData == "" {
 		return models.AccountsImportResult{}, fmt.Errorf("导入内容为空")
@@ -290,6 +355,9 @@ func (a *App) ImportAccountsBackup(jsonData string, merge bool) (models.Accounts
 	}
 	if len(payload.Accounts) == 0 {
 		return models.AccountsImportResult{}, fmt.Errorf("未找到账号数据")
+	}
+	if err := decryptImportedKeys(&payload, password); err != nil {
+		return models.AccountsImportResult{}, err
 	}
 
 	result := models.AccountsImportResult{}
@@ -372,8 +440,8 @@ func (a *App) ImportAccountsBackup(jsonData string, merge bool) (models.Accounts
 	return result, nil
 }
 
-func (a *App) SaveAccountsBackupFile() (string, error) {
-	payload, err := a.ExportAccountsBackup()
+func (a *App) SaveAccountsBackupFile(password string) (string, error) {
+	payload, err := a.ExportAccountsBackup(password)
 	if err != nil {
 		return "", err
 	}
@@ -387,7 +455,7 @@ func (a *App) SaveAccountsBackupFile() (string, error) {
 	})
 }
 
-func (a *App) ImportAccountsBackupFile(merge bool) (models.AccountsImportResult, error) {
+func (a *App) ImportAccountsBackupFile(merge bool, password string) (models.AccountsImportResult, error) {
 	if a.ctx == nil {
 		return models.AccountsImportResult{}, fmt.Errorf("应用未就绪")
 	}
@@ -408,7 +476,7 @@ func (a *App) ImportAccountsBackupFile(merge bool) (models.AccountsImportResult,
 	if err != nil {
 		return models.AccountsImportResult{}, fmt.Errorf("读取文件失败: %w", err)
 	}
-	return a.ImportAccountsBackup(string(data), merge)
+	return a.ImportAccountsBackup(string(data), merge, password)
 }
 
 func (a *App) regionMap() map[string]string {

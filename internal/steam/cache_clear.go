@@ -79,6 +79,7 @@ func (c *Client) CacheStats() models.CacheKindStats {
 		Genre:     len(loadGenreFile().Items),
 		FailClass: countFailClass(),
 		Query:     countOwnedQueryFile(),
+		Browse:    countBrowseCache(),
 	}
 }
 
@@ -101,6 +102,9 @@ func (c *Client) ClearCaches(in models.ClearCacheKinds) models.CacheKindStats {
 	}
 	if in.Query {
 		out.Query = clearOwnedQueryFile()
+	}
+	if in.Browse {
+		out.Browse = clearBrowseCache()
 	}
 	return out
 }

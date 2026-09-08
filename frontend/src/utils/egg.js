@@ -12,7 +12,12 @@ export const APP_BUILD_TIME = '2026-09-08'
 
 export const LAB_NAV_ITEMS = [
   { id: 'storebrowse', label: '实验‑商店浏览', icon: 'flask' },
+  { id: 'adultonly', label: '实验‑成人商店', icon: 'lock', secret: true },
 ]
+
+const KONAMI = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R', 'B', 'A', 'E']
+const KONAMI_MS = 5000
+const CELEBRATE_MS = 2600
 
 const FLAVORS = [
   '库比钱包先空。',
@@ -26,8 +31,12 @@ const FLAVORS = [
 export const egg = reactive({
   open: false,
   flavor: '',
-  labNav: { storebrowse: false },
+  labNav: { storebrowse: false, adultonly: false },
   debugMode: false,
+  adultAck: false,
+  adultUnlock: false,
+  celebrate: false,
+  fxGen: 0,
 })
 
 let clicks = 0
@@ -118,10 +127,12 @@ export function pickFlavor() {
 export function openEgg() {
   egg.flavor = pickFlavor()
   egg.open = true
+  startKonami()
 }
 
 export function closeEgg() {
   egg.open = false
+  stopKonami()
 }
 
 export function onCreditClick() {
@@ -139,6 +150,8 @@ function eggPayload() {
     showLabNav: !!egg.labNav.storebrowse,
     labNav: { ...egg.labNav },
     debugMode: !!egg.debugMode,
+    adultAck: !!egg.adultAck,
+    adultUnlock: !!egg.adultUnlock,
   }
 }
 
@@ -154,13 +167,23 @@ function persistEgg() {
 
 function applyEggDTO(s) {
   const nav = s?.labNav && typeof s.labNav === 'object' ? s.labNav : {}
-  egg.labNav.storebrowse = nav.storebrowse != null ? !!nav.storebrowse : !!s?.showLabNav
+  for (const it of LAB_NAV_ITEMS) {
+    if (it.id === 'storebrowse') {
+      egg.labNav.storebrowse = nav.storebrowse != null ? !!nav.storebrowse : !!s?.showLabNav
+    } else {
+      egg.labNav[it.id] = !!nav[it.id]
+    }
+  }
   egg.debugMode = !!s?.debugMode
+  egg.adultAck = !!s?.adultAck
+  egg.adultUnlock = !!s?.adultUnlock
+  if (!egg.adultUnlock) egg.labNav.adultonly = false
   writeLocalEgg()
 }
 
 export function setLabNav(id, on) {
   if (!id) return
+  if (id === 'adultonly' && !egg.adultUnlock) return
   egg.labNav[id] = !!on
   persistEgg()
 }
@@ -168,6 +191,108 @@ export function setLabNav(id, on) {
 export function setDebug(on) {
   egg.debugMode = !!on
   persistEgg()
+}
+
+export function setAdultAck(on) {
+  egg.adultAck = !!on
+  persistEgg()
+}
+
+export function visibleLabItems() {
+  return LAB_NAV_ITEMS.filter(i => !i.secret || egg.adultUnlock)
+}
+
+let konamiPos = 0
+let konamiTimer = 0
+let konamiUntil = 0
+let celebrateTimer = 0
+
+function konamiToken(e) {
+  const c = String(e.code || '')
+  if (c === 'ArrowUp') return 'U'
+  if (c === 'ArrowDown') return 'D'
+  if (c === 'ArrowLeft') return 'L'
+  if (c === 'ArrowRight') return 'R'
+  if (c === 'KeyB') return 'B'
+  if (c === 'KeyA') return 'A'
+  if (c === 'Enter') return 'E'
+  const k = String(e.key || '').toLowerCase()
+  if (k === 'arrowup') return 'U'
+  if (k === 'arrowdown') return 'D'
+  if (k === 'arrowleft') return 'L'
+  if (k === 'arrowright') return 'R'
+  if (k === 'b') return 'B'
+  if (k === 'a') return 'A'
+  if (k === 'enter') return 'E'
+  return ''
+}
+
+function resetKonamiAttempt() {
+  konamiPos = 0
+  konamiUntil = 0
+  if (konamiTimer) {
+    clearTimeout(konamiTimer)
+    konamiTimer = 0
+  }
+}
+
+function armKonamiTimer() {
+  if (konamiTimer) clearTimeout(konamiTimer)
+  konamiUntil = Date.now() + KONAMI_MS
+  konamiTimer = window.setTimeout(resetKonamiAttempt, KONAMI_MS)
+}
+
+function startCelebrate() {
+  document.documentElement.classList.remove('egg-celebrate')
+  egg.celebrate = false
+  void document.documentElement.offsetWidth
+  egg.fxGen += 1
+  egg.celebrate = true
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!reduce) document.documentElement.classList.add('egg-celebrate')
+  if (celebrateTimer) clearTimeout(celebrateTimer)
+  celebrateTimer = window.setTimeout(() => {
+    egg.celebrate = false
+    document.documentElement.classList.remove('egg-celebrate')
+    celebrateTimer = 0
+  }, CELEBRATE_MS)
+}
+
+function onKonamiKey(e) {
+  if (!egg.open) return
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+  const step = konamiToken(e)
+  if (!step) return
+  if (konamiUntil && Date.now() > konamiUntil) resetKonamiAttempt()
+  if (konamiPos > 0 || step === KONAMI[0]) e.preventDefault()
+  if (step !== KONAMI[konamiPos]) {
+    if (step === KONAMI[0]) {
+      konamiPos = 1
+      armKonamiTimer()
+    } else {
+      resetKonamiAttempt()
+    }
+    return
+  }
+  if (konamiPos === 0) armKonamiTimer()
+  konamiPos += 1
+  if (konamiPos < KONAMI.length) return
+  if (!egg.adultUnlock) {
+    egg.adultUnlock = true
+    persistEgg()
+  }
+  startCelebrate()
+  resetKonamiAttempt()
+}
+
+function startKonami() {
+  stopKonami()
+  window.addEventListener('keydown', onKonamiKey, true)
+}
+
+function stopKonami() {
+  resetKonamiAttempt()
+  window.removeEventListener('keydown', onKonamiKey, true)
 }
 
 export function setPin(on) {
@@ -212,6 +337,7 @@ function readLocalEgg() {
     }
   } catch { /* ignore */ }
   egg.labNav.storebrowse = readFlag(PIN_KEY)
+  egg.labNav.adultonly = false
 }
 
 readLocalEgg()

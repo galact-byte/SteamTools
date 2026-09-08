@@ -45,11 +45,16 @@ const editingId = ref('')
 const form = ref({ label: '', steamId: '', webKey: '', region: 'CN' })
 const fieldErrors = ref({ label: '', steamId: '', webKey: '', general: '' })
 const importOpen = ref(false)
+const exportOpen = ref(false)
+const backupPassword = ref('')
+const backupPassword2 = ref('')
+const backupPassError = ref('')
 const monitor = ref(loadMonitorSettings())
 
 watch(escapeTick, () => {
   selectedIds.value = []
   importOpen.value = false
+  exportOpen.value = false
 })
 
 const isEditing = computed(() => !!editingId.value)
@@ -219,34 +224,69 @@ function openKeyPage() {
 }
 
 async function exportBackup() {
+  backupPassword.value = ''
+  backupPassword2.value = ''
+  backupPassError.value = ''
+  exportOpen.value = true
+}
+
+function closeExportModal() {
+  exportOpen.value = false
+  resetBackupSecrets()
+}
+
+function closeImportModal() {
+  importOpen.value = false
+  resetBackupSecrets()
+}
+
+async function confirmExport() {
+  const p = backupPassword.value.trim()
+  if (p.length < 6) {
+    backupPassError.value = '密码至少 6 位'
+    return
+  }
+  if (p !== backupPassword2.value.trim()) {
+    backupPassError.value = '两次密码不一致'
+    return
+  }
+  exportOpen.value = false
   try {
-    const path = await SaveAccountsBackupFile()
+    const path = await SaveAccountsBackupFile(p)
     if (path) {
-      logApp('info', 'accounts', '导出', '账号备份已保存')
+      logApp('info', 'accounts', '导出', '账号备份已保存（Key 已加密）')
       emit('toast', `已导出：${path}`)
     }
   } catch (e) {
     emit('toast', e?.message || String(e))
+  } finally {
+    resetBackupSecrets()
   }
 }
 
 async function importBackup() {
+  backupPassword.value = ''
+  backupPassError.value = ''
   importOpen.value = true
 }
 
 async function doImport(merge) {
   importOpen.value = false
+  const password = backupPassword.value.trim()
   if (!merge) {
     const ok = await confirm({
       title: '替换全部账号',
       message: '将清空当前全部账号，再用备份文件覆盖写入。此操作不可撤销，请确认已另行备份。',
       danger: true,
     })
-    if (!ok) return
+    if (!ok) {
+      resetBackupSecrets()
+      return
+    }
   }
   loading.value = true
   try {
-    const r = await ImportAccountsBackupFile(merge)
+    const r = await ImportAccountsBackupFile(merge, password)
     if (r) {
       logApp('info', 'accounts', '导入账号', `新增 ${r.added}，更新 ${r.updated}，跳过 ${r.skipped}`)
       emit('toast', `导入完成：新增 ${r.added}，更新 ${r.updated}，跳过 ${r.skipped}`)
@@ -257,6 +297,7 @@ async function doImport(merge) {
     emit('toast', e?.message || String(e))
   } finally {
     loading.value = false
+    resetBackupSecrets()
   }
 }
 
@@ -342,7 +383,7 @@ async function onWallpaperChange(e) {
   const r = await setWallpaperFromFile(file)
   emit('toast', r.ok ? '壁纸已应用' : r.message)
 }
-const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0 })
+const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0 })
 const cachePick = ref({
   store: true,
   wishlist: true,
@@ -350,6 +391,7 @@ const cachePick = ref({
   genre: true,
   failClass: true,
   query: true,
+  browse: true,
 })
 const CACHE_KINDS = [
   { key: 'store', label: '商店价格' },
@@ -358,6 +400,7 @@ const CACHE_KINDS = [
   { key: 'genre', label: '标签' },
   { key: 'failClass', label: '补全失败分类' },
   { key: 'query', label: '页面查询缓存' },
+  { key: 'browse', label: '商店浏览' },
 ]
 const canClearCache = computed(() => CACHE_KINDS.some(k => cachePick.value[k.key]))
 
@@ -542,6 +585,7 @@ function clearedCount(backend, query, kinds) {
   if (kinds.genre) n += backend.genre || 0
   if (kinds.failClass) n += backend.failClass || 0
   if (kinds.query) n += query
+  if (kinds.browse) n += backend.browse || 0
   return n
 }
 
@@ -794,15 +838,48 @@ async function onClearCache() {
     </div>
 
     <Teleport to="body">
-      <div v-if="importOpen" class="modal-backdrop" @click.self="importOpen = false">
+      <div v-if="exportOpen" class="modal-backdrop" @click.self="closeExportModal">
+        <div class="modal">
+          <header class="modal-head">
+            <h3>导出账号备份</h3>
+            <button type="button" class="close-btn" @click="closeExportModal">×</button>
+          </header>
+          <div class="modal-body">
+            <p>Web API Key 会用密码加随机盐加密后写入文件，导入时需要同一密码。</p>
+            <label class="modal-field">
+              备份密码
+              <input v-model="backupPassword" type="password" autocomplete="new-password" placeholder="至少 6 位" @keyup.enter="confirmExport" />
+            </label>
+            <label class="modal-field">
+              确认密码
+              <input v-model="backupPassword2" type="password" autocomplete="new-password" placeholder="再输入一次" @keyup.enter="confirmExport" />
+            </label>
+            <p v-if="backupPassError" class="field-error">{{ backupPassError }}</p>
+          </div>
+          <footer class="modal-foot">
+            <button type="button" class="btn" @click="closeExportModal">取消</button>
+            <button type="button" class="btn primary" :disabled="loading" @click="confirmExport">导出</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <div v-if="importOpen" class="modal-backdrop" @click.self="closeImportModal">
         <div class="modal">
           <header class="modal-head">
             <h3>导入账号备份</h3>
-            <button type="button" class="close-btn" @click="importOpen = false">×</button>
+            <button type="button" class="close-btn" @click="closeImportModal">×</button>
           </header>
-          <p class="modal-body">请选择导入方式。替换全部会清空现有账号，属于高危操作。</p>
+          <div class="modal-body">
+            <p>请选择导入方式。替换全部会清空现有账号，属于高危操作。</p>
+            <label class="modal-field">
+              备份密码
+              <input v-model="backupPassword" type="password" autocomplete="off" placeholder="加密备份必填，旧版明文备份可留空" />
+            </label>
+          </div>
           <footer class="modal-foot">
-            <button type="button" class="btn" @click="importOpen = false">取消</button>
+            <button type="button" class="btn" @click="closeImportModal">取消</button>
             <button type="button" class="btn" :disabled="loading" @click="doImport(true)">合并导入</button>
             <button type="button" class="btn danger" :disabled="loading" @click="doImport(false)">替换全部</button>
           </footer>
@@ -1027,6 +1104,21 @@ code {
 .modal { width: min(420px, 92vw); background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
 .modal-body { padding: 0 18px 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.modal-field input {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
 .close-btn { font-size: 22px; opacity: .6; }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }

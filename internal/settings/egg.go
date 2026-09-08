@@ -10,10 +10,12 @@ import (
 )
 
 type eggFile struct {
-	Version    int             `json:"version"`
-	ShowLabNav bool            `json:"showLabNav"`
-	LabNav     map[string]bool `json:"labNav,omitempty"`
-	DebugMode  bool            `json:"debugMode"`
+	Version     int             `json:"version"`
+	ShowLabNav  bool            `json:"showLabNav"`
+	LabNav      map[string]bool `json:"labNav,omitempty"`
+	DebugMode   bool            `json:"debugMode"`
+	AdultAck    bool            `json:"adultAck,omitempty"`
+	AdultUnlock bool            `json:"adultUnlock,omitempty"`
 }
 
 var eggMu sync.Mutex
@@ -46,10 +48,12 @@ func LoadEgg() models.EggSettings {
 	}
 	nav := labNavOf(f)
 	return models.EggSettings{
-		ShowLabNav: nav["storebrowse"],
-		LabNav:     nav,
-		DebugMode:  f.DebugMode,
-		Found:      true,
+		ShowLabNav:  nav["storebrowse"],
+		LabNav:      nav,
+		DebugMode:   f.DebugMode,
+		AdultAck:    f.AdultAck,
+		AdultUnlock: f.AdultUnlock,
+		Found:       true,
 	}
 }
 
@@ -64,10 +68,12 @@ func SaveEgg(s models.EggSettings) error {
 		nav["storebrowse"] = true
 	}
 	f := eggFile{
-		Version:    2,
-		ShowLabNav: nav["storebrowse"],
-		LabNav:     nav,
-		DebugMode:  s.DebugMode,
+		Version:     2,
+		ShowLabNav:  nav["storebrowse"],
+		LabNav:      nav,
+		DebugMode:   s.DebugMode,
+		AdultAck:    s.AdultAck,
+		AdultUnlock: s.AdultUnlock,
 	}
 	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
 		return err

@@ -38,7 +38,7 @@ const selectedIds = ref([])
 const manualText = ref('')
 const manualOpen = ref(false)
 const appId = ref('')
-const checkboxOn = ref(false)
+const checkboxOn = ref(!!props.config.checkboxDefaultOn)
 const triedRecent = ref(false)
 const batchProgress = useBatchProgress(() => props.progressKind)
 const accountHeading = computed(() => {
@@ -113,6 +113,10 @@ watch(() => [props.prefillIds, props.accounts], () => {
 watch(() => props.restoreAppId, (v) => {
   if (v) appId.value = String(v)
 }, { immediate: true })
+
+watch(() => props.kind, () => {
+  checkboxOn.value = !!props.config.checkboxDefaultOn
+})
 
 watch(queryTick, () => { submit(false) })
 
