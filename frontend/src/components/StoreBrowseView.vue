@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   PeekStoreBrowseFeatured,
   GetStoreBrowseFeatured,
+  PeekStoreBrowseTags,
+  GetStoreBrowseTags,
   SearchStoreBrowse,
   GetStoreBrowseDetails,
 } from '../../wailsjs/go/main/App'
@@ -24,11 +26,7 @@ const TABS = [
   { id: 'comingSoon', label: '即将发售' },
   { id: 'specials', label: '特惠打折' },
 ]
-const TAGS = [
-  { id: 19, name: '动作' }, { id: 21, name: '冒险' }, { id: 492, name: '独立' },
-  { id: 122, name: '角色扮演' }, { id: 9, name: '策略' }, { id: 599, name: '模拟' },
-  { id: 597, name: '休闲' }, { id: 4182, name: '单人' }, { id: 3859, name: '多人' },
-]
+const QUICK_IDS = [19, 21, 492, 122, 9, 599, 597, 4182, 3859]
 const CCS = ['CN', 'US', 'EU', 'JP', 'HK', 'RU', 'IN', 'TR', 'AR']
 function initCC(r) {
   const s = String(r || 'CN').toUpperCase()
@@ -40,7 +38,9 @@ const cc = ref(initCC(props.region))
 const lang = ref('schinese')
 const tab = ref('topSellers')
 const search = ref('')
-const tagId = ref(0)
+const tagInput = ref('')
+const tagCSV = ref('')
+const catalog = ref([])
 const featured = ref(null)
 const list = ref([])
 const total = ref(0)
@@ -57,12 +57,38 @@ const observer = new IntersectionObserver(onScrollEnd, { rootMargin: '120px' })
 
 const steamId = computed(() => props.accounts.find(a => a.id === props.activeId)?.steamId || '')
 const owned = computed(() => new Set(ownedGamesFromCache(steamId.value).map(g => Number(g.appId))))
-const listMode = computed(() => !!(search.value.trim() || tagId.value))
+const hasSearch = computed(() => !!search.value.trim())
+const listMode = computed(() => !!(hasSearch.value || tagCSV.value))
+const quickTags = computed(() => {
+  const byId = new Map(catalog.value.map(t => [t.id, t]))
+  return QUICK_IDS.map(id => byId.get(id)).filter(t => t && t.name)
+})
 const cards = computed(() => {
   if (listMode.value) return list.value
   return featured.value?.[tab.value] || []
 })
-const emptyText = computed(() => (error.value ? '' : '没有找到游戏'))
+const emptyText = computed(() => {
+  if (error.value) return ''
+  if (tagCSV.value) return '没有匹配标签的游戏'
+  return '没有找到游戏'
+})
+
+function splitTags(s) {
+  return String(s || '').split(',').map(t => t.trim()).filter(Boolean)
+}
+
+function sameName(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+}
+
+function findTag(token) {
+  const t = String(token || '').trim()
+  return catalog.value.find(x => sameName(x.name, t) || sameName(x.nameEn, t))
+}
+
+function inputHasTag(t) {
+  return splitTags(tagInput.value).some(x => sameName(x, t.name) || sameName(x, t.nameEn))
+}
 
 function cap(item) {
   return item.capsule || `https://cdn.akamai.steamstatic.com/steam/apps/${item.appId}/header.jpg`
@@ -149,7 +175,7 @@ async function runSearch(reset) {
   busy.value = true
   error.value = ''
   try {
-    const data = await SearchStoreBrowse(search.value.trim(), cc.value, lang.value, start.value, tagId.value)
+    const data = await SearchStoreBrowse(search.value.trim(), cc.value, lang.value, start.value, tagCSV.value)
     warning.value = data.warning || ''
     list.value = reset ? (data.items || []) : [...list.value, ...(data.items || [])]
     total.value = data.total || list.value.length
@@ -161,23 +187,61 @@ async function runSearch(reset) {
   }
 }
 
-function submitSearch() {
-  tagId.value = 0
-  if (!search.value.trim()) {
+async function loadTags() {
+  try {
+    const peek = await PeekStoreBrowseTags()
+    if (peek.tags?.length) catalog.value = peek.tags
+    const data = await GetStoreBrowseTags()
+    if (data.tags?.length) catalog.value = data.tags
+  } catch { /* 拿不到则隐藏快速标签 */ }
+}
+
+function resolveTokens(tokens) {
+  const ids = []
+  const unknown = []
+  const seen = new Set()
+  for (const tok of tokens) {
+    const hit = findTag(tok)
+    if (!hit) { unknown.push(tok); continue }
+    if (seen.has(hit.id)) continue
+    seen.add(hit.id)
+    ids.push(hit.id)
+  }
+  return { ids, unknown }
+}
+
+function bindTagCSV(tokens) {
+  if (!tokens.length) { tagCSV.value = ''; return true }
+  if (!catalog.value.length) { emit('toast', '标签列表不可用'); return false }
+  const r = resolveTokens(tokens)
+  if (r.unknown.length) { emit('toast', `未识别标签：${r.unknown.join(',')}`); return false }
+  tagCSV.value = r.ids.join(',')
+  return true
+}
+
+function applyFilter() {
+  if (!bindTagCSV(splitTags(tagInput.value))) return
+  if (!search.value.trim() && !tagCSV.value) {
     list.value = []
+    total.value = 0
     return
   }
   runSearch(true)
 }
 
-function pickTag(id) {
-  search.value = ''
-  tagId.value = tagId.value === id ? 0 : id
-  if (!tagId.value) {
-    list.value = []
-    return
-  }
-  runSearch(true)
+function toggleQuick(t) {
+  const tokens = splitTags(tagInput.value)
+  const idx = tokens.findIndex(x => sameName(x, t.name) || sameName(x, t.nameEn))
+  if (idx >= 0) tokens.splice(idx, 1)
+  else tokens.push(t.name)
+  tagInput.value = tokens.join(',')
+  applyFilter()
+}
+
+function pickTab(id) {
+  tab.value = id
+  tagInput.value = ''
+  tagCSV.value = ''
 }
 
 function onRefresh() {
@@ -231,8 +295,14 @@ watch([cc, lang], () => {
   else loadFeatured()
 })
 
+watch(search, (v, prev) => {
+  if (String(v || '').trim() || !String(prev || '').trim()) return
+  applyFilter()
+})
+
 onMounted(() => {
   loadFeatured()
+  loadTags()
   if (sentinel.value) observer.observe(sentinel.value)
 })
 onUnmounted(() => observer.disconnect())
@@ -253,15 +323,27 @@ watch(sentinel, (el, prev) => {
         <option value="schinese">schinese</option>
         <option value="english">english</option>
       </select>
-      <input v-model="search" class="search" placeholder="搜索游戏名称" @keydown.enter="submitSearch" />
-      <button type="button" class="btn" @click="submitSearch">搜索</button>
+      <input v-model="search" class="search" placeholder="搜索游戏名称" @keydown.enter="applyFilter" />
+      <button type="button" class="btn" @click="applyFilter">搜索</button>
       <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
     </div>
     <div v-if="!listMode" class="tabs">
-      <button v-for="t in TABS" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="tab = t.id">{{ t.label }}</button>
+      <button v-for="t in TABS" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="pickTab(t.id)">{{ t.label }}</button>
     </div>
-    <div class="tags">
-      <button v-for="t in TAGS" :key="t.id" class="chip" :class="{ on: tagId === t.id }" @click="pickTag(t.id)">{{ t.name }}</button>
+    <div v-if="!hasSearch" class="tags">
+      <button
+        v-for="t in quickTags"
+        :key="t.id"
+        class="chip"
+        :class="{ on: inputHasTag(t) }"
+        @click="toggleQuick(t)"
+      >{{ t.name }}</button>
+      <input
+        v-model="tagInput"
+        class="search"
+        placeholder="输入Steam标签筛选（如：开放世界,魂类）"
+        @keydown.enter="applyFilter"
+      />
     </div>
     <p v-if="warning" class="hint">{{ warning }}</p>
     <div v-if="loading && !cards.length" class="grid">
@@ -328,6 +410,7 @@ watch(sentinel, (el, prev) => {
   background: #e8eaed; border-radius: 8px;
 }
 .toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tags .search { flex: 1; min-width: 220px; }
 .ctl, .search, .btn {
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); font-size: 12px;

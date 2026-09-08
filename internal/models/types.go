@@ -595,11 +595,10 @@ type CacheKindStats struct {
 }
 
 type EggSettings struct {
-	ShowLabNav  bool            `json:"showLabNav"`
-	LabNav      map[string]bool `json:"labNav"`
-	NoGapEnrich bool            `json:"noGapEnrich"`
-	DebugMode   bool            `json:"debugMode"`
-	Found       bool            `json:"found"`
+	ShowLabNav bool            `json:"showLabNav"`
+	LabNav     map[string]bool `json:"labNav"`
+	DebugMode  bool            `json:"debugMode"`
+	Found      bool            `json:"found"`
 }
 
 type StoreBrowseItem struct {
@@ -647,4 +646,18 @@ type StoreBrowseDetailResult struct {
 	StoreURL    string   `json:"storeUrl"`
 	Warning     string   `json:"warning"`
 	FromCache   bool     `json:"fromCache"`
+}
+
+type StoreBrowseTag struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	NameEn string `json:"nameEn"`
+}
+
+type StoreBrowseTagListResult struct {
+	Tags         []StoreBrowseTag `json:"tags"`
+	CachedAt     string           `json:"cachedAt"`
+	FromCache    bool             `json:"fromCache"`
+	CacheExpired bool             `json:"cacheExpired"`
+	Warning      string           `json:"warning"`
 }

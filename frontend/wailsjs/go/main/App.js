@@ -230,6 +230,10 @@ export function GetStoreBrowseFeatured(arg1, arg2) {
   return window['go']['main']['App']['GetStoreBrowseFeatured'](arg1, arg2);
 }
 
+export function GetStoreBrowseTags() {
+  return window['go']['main']['App']['GetStoreBrowseTags']();
+}
+
 export function GetUserStatsForGame(arg1) {
   return window['go']['main']['App']['GetUserStatsForGame'](arg1);
 }
@@ -284,6 +288,10 @@ export function PeekSteamNews() {
 
 export function PeekStoreBrowseFeatured(arg1, arg2) {
   return window['go']['main']['App']['PeekStoreBrowseFeatured'](arg1, arg2);
+}
+
+export function PeekStoreBrowseTags() {
+  return window['go']['main']['App']['PeekStoreBrowseTags']();
 }
 
 export function RefreshAccountCache(arg1) {

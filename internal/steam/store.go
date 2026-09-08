@@ -186,7 +186,10 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 		return c.detailsInOrder(appIDs, cacheCC), block
 	}
 	runIDWorkers(ctx, need, enrichWorkers, enrichGate("store"), func() time.Duration {
-		return slowOrWorker(c.stretchStore.Load() || pace.slowMode())
+		if c.stretchStore.Load() || pace.slowMode() {
+			return enrichSlowGap
+		}
+		return enrichWorkerGap
 	}, func(ctx context.Context, id int) error {
 		failed, lastErr := c.fetchBatchWithRetry(ctx, []int{id}, apiCC, cacheCC, sendCC)
 		if isCanceled(lastErr) || ctx.Err() != nil {

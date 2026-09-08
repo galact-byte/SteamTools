@@ -1,6 +1,5 @@
 import { reactive } from 'vue'
 import { GetEggSettings, SaveEggSettings } from '../../wailsjs/go/main/App'
-import { ownedGamesFromCache } from './familyLibrary.js'
 
 const PIN_KEY = 'steamtools-egg-pin'
 const LAB_KEY = 'steamtools-egg-lab'
@@ -28,7 +27,6 @@ export const egg = reactive({
   open: false,
   flavor: '',
   labNav: { storebrowse: false },
-  noGapEnrich: false,
   debugMode: false,
 })
 
@@ -136,22 +134,10 @@ export function onCreditClick() {
   openEgg()
 }
 
-export function pickRandomOwned(accounts) {
-  const games = []
-  for (const a of accounts || []) {
-    for (const g of ownedGamesFromCache(a.steamId)) {
-      if (Number(g.appId) > 0) games.push(g)
-    }
-  }
-  if (!games.length) return null
-  return games[Math.floor(Math.random() * games.length)]
-}
-
 function eggPayload() {
   return {
     showLabNav: !!egg.labNav.storebrowse,
     labNav: { ...egg.labNav },
-    noGapEnrich: !!egg.noGapEnrich,
     debugMode: !!egg.debugMode,
   }
 }
@@ -169,7 +155,6 @@ function persistEgg() {
 function applyEggDTO(s) {
   const nav = s?.labNav && typeof s.labNav === 'object' ? s.labNav : {}
   egg.labNav.storebrowse = nav.storebrowse != null ? !!nav.storebrowse : !!s?.showLabNav
-  egg.noGapEnrich = !!s?.noGapEnrich
   egg.debugMode = !!s?.debugMode
   writeLocalEgg()
 }
@@ -177,11 +162,6 @@ function applyEggDTO(s) {
 export function setLabNav(id, on) {
   if (!id) return
   egg.labNav[id] = !!on
-  persistEgg()
-}
-
-export function setNoGap(on) {
-  egg.noGapEnrich = !!on
   persistEgg()
 }
 

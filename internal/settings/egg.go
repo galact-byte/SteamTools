@@ -5,30 +5,21 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 
 	"SteamTools/internal/models"
 )
 
 type eggFile struct {
-	Version     int             `json:"version"`
-	ShowLabNav  bool            `json:"showLabNav"`
-	LabNav      map[string]bool `json:"labNav,omitempty"`
-	NoGapEnrich bool            `json:"noGapEnrich"`
-	DebugMode   bool            `json:"debugMode"`
+	Version    int             `json:"version"`
+	ShowLabNav bool            `json:"showLabNav"`
+	LabNav     map[string]bool `json:"labNav,omitempty"`
+	DebugMode  bool            `json:"debugMode"`
 }
 
-var (
-	eggMu    sync.Mutex
-	eggNoGap atomic.Bool
-)
+var eggMu sync.Mutex
 
 func eggPath() string {
 	return filepath.Join(ConfigDir(), "egg.json")
-}
-
-func EggNoGap() bool {
-	return eggNoGap.Load()
 }
 
 func labNavOf(f eggFile) map[string]bool {
@@ -54,13 +45,11 @@ func LoadEgg() models.EggSettings {
 		return models.EggSettings{}
 	}
 	nav := labNavOf(f)
-	eggNoGap.Store(f.NoGapEnrich)
 	return models.EggSettings{
-		ShowLabNav:  nav["storebrowse"],
-		LabNav:      nav,
-		NoGapEnrich: f.NoGapEnrich,
-		DebugMode:   f.DebugMode,
-		Found:       true,
+		ShowLabNav: nav["storebrowse"],
+		LabNav:     nav,
+		DebugMode:  f.DebugMode,
+		Found:      true,
 	}
 }
 
@@ -75,13 +64,11 @@ func SaveEgg(s models.EggSettings) error {
 		nav["storebrowse"] = true
 	}
 	f := eggFile{
-		Version:     2,
-		ShowLabNav:  nav["storebrowse"],
-		LabNav:      nav,
-		NoGapEnrich: s.NoGapEnrich,
-		DebugMode:   s.DebugMode,
+		Version:    2,
+		ShowLabNav: nav["storebrowse"],
+		LabNav:     nav,
+		DebugMode:  s.DebugMode,
 	}
-	eggNoGap.Store(f.NoGapEnrich)
 	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
 		return err
 	}

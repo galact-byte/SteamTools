@@ -532,9 +532,18 @@ func (a *App) GetStoreBrowseFeatured(cc, lang string) (models.StoreBrowseFeature
 	return a.steam.GetStoreBrowseFeatured(cc, lang)
 }
 
-func (a *App) SearchStoreBrowse(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+func (a *App) SearchStoreBrowse(term, cc, lang string, start int, tagIDs string) (models.StoreBrowseSearchResult, error) {
 	a.logProxy("商店搜索")
-	return a.steam.SearchStoreBrowse(term, cc, lang, start, tagID)
+	return a.steam.SearchStoreBrowse(term, cc, lang, start, tagIDs)
+}
+
+func (a *App) PeekStoreBrowseTags() models.StoreBrowseTagListResult {
+	return a.steam.PeekStoreBrowseTags()
+}
+
+func (a *App) GetStoreBrowseTags() (models.StoreBrowseTagListResult, error) {
+	a.logProxy("商店标签")
+	return a.steam.GetStoreBrowseTags()
 }
 
 func (a *App) GetStoreBrowseDetails(appID int, cc, lang string) (models.StoreBrowseDetailResult, error) {

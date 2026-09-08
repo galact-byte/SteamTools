@@ -1130,7 +1130,7 @@ onUnmounted(() => {
       <div v-for="t in toasts" :key="t.id" class="toast">{{ t.msg }}</div>
     </div>
 
-    <EggMenu :accounts="accounts" @toast="showToast" @navigate="page = $event" />
+    <EggMenu :accounts="accounts" />
 
     <ConfirmDialog
       :open="confirmState.open"

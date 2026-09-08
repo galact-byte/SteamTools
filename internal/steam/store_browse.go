@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,11 +65,38 @@ func featuredCacheKey(cc, lang string) string {
 	return browseCC(cc) + "|" + browseLang(lang)
 }
 
-func searchCacheKey(term, cc, lang string, start, tagID int) string {
+func searchCacheKey(term, cc, lang, tagIDs string, start int) string {
 	return strings.Join([]string{
 		browseCC(cc), browseLang(lang), strings.TrimSpace(term),
-		strconv.Itoa(tagID), strconv.Itoa(start),
+		normalizeTagIDs(tagIDs), strconv.Itoa(start),
 	}, "|")
+}
+
+func parseTagIDList(s string) []int {
+	seen := map[int]struct{}{}
+	var ids []int
+	for _, p := range strings.Split(s, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil || n <= 0 {
+			continue
+		}
+		if _, ok := seen[n]; ok {
+			continue
+		}
+		seen[n] = struct{}{}
+		ids = append(ids, n)
+	}
+	sort.Ints(ids)
+	return ids
+}
+
+func normalizeTagIDs(s string) string {
+	ids := parseTagIDList(s)
+	parts := make([]string, len(ids))
+	for i, n := range ids {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ",")
 }
 
 func detailCacheKey(appID int, cc, lang string) string {
@@ -146,16 +174,16 @@ func (c *Client) fetchBrowseFeatured(cc, lang string) (models.StoreBrowseFeature
 	return out, nil
 }
 
-func (c *Client) SearchStoreBrowse(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+func (c *Client) SearchStoreBrowse(term, cc, lang string, start int, tagIDs string) (models.StoreBrowseSearchResult, error) {
 	if start < 0 {
 		start = 0
 	}
-	key := searchCacheKey(term, cc, lang, start, tagID)
+	key := searchCacheKey(term, cc, lang, tagIDs, start)
 	cached, at, has := loadSearchCache(key)
 	if has && time.Since(at) <= browseCacheTTL {
 		return stampSearch(cached, at, true), nil
 	}
-	result, err := c.fetchBrowseSearch(term, cc, lang, start, tagID)
+	result, err := c.fetchBrowseSearch(term, cc, lang, start, tagIDs)
 	if err != nil {
 		if has {
 			out := stampSearch(cached, at, true)
@@ -168,7 +196,7 @@ func (c *Client) SearchStoreBrowse(term, cc, lang string, start, tagID int) (mod
 	return result, nil
 }
 
-func (c *Client) fetchBrowseSearch(term, cc, lang string, start, tagID int) (models.StoreBrowseSearchResult, error) {
+func (c *Client) fetchBrowseSearch(term, cc, lang string, start int, tagIDs string) (models.StoreBrowseSearchResult, error) {
 	waitBrowseKind("search")
 	params := url.Values{}
 	params.Set("term", strings.TrimSpace(term))
@@ -180,8 +208,8 @@ func (c *Client) fetchBrowseSearch(term, cc, lang string, start, tagID int) (mod
 	params.Set("count", strconv.Itoa(browsePageSize))
 	params.Set("category1", "998")
 	params.Set("ndl", "1")
-	if tagID > 0 {
-		params.Set("tags", strconv.Itoa(tagID))
+	if tags := normalizeTagIDs(tagIDs); tags != "" {
+		params.Set("tags", tags)
 	}
 	body, status, err := c.getJSONWithUA(browseSearchURL, params, storeBrowserUA, true)
 	if err != nil && status == 0 {

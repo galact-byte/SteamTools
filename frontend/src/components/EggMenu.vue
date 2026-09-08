@@ -4,16 +4,14 @@ import { GetCacheStats } from '../../wailsjs/go/main/App'
 import { useEscapeTick } from '../composables/useAppConfirm.js'
 import { pageLabel } from '../utils/errorLog.js'
 import {
-  egg, closeEgg, setLabNav, setNoGap, setDebug, pickRandomOwned,
+  egg, closeEgg, setLabNav, setDebug,
   readStats, topPages, formatRun, formatBytes, localStorageBytes,
   APP_VERSION, APP_BUILD_TIME, LAB_NAV_ITEMS,
 } from '../utils/egg.js'
-import { openStoreApp } from '../utils/compareFormat.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['navigate', 'toast'])
 const escapeTick = useEscapeTick()
 const cacheLine = ref('—')
 const snap = ref(readStats())
@@ -40,22 +38,6 @@ async function refresh() {
   } catch { /* ignore */ }
   cacheLine.value = `${formatBytes(localStorageBytes())}（浏览器） · ${disk}`
 }
-
-function goBrowse() {
-  closeEgg()
-  emit('navigate', 'storebrowse')
-}
-
-function goRandom() {
-  const g = pickRandomOwned(props.accounts)
-  if (!g) {
-    emit('toast', '没有可推荐的已缓存游戏库')
-    return
-  }
-  closeEgg()
-  openStoreApp(g.appId)
-  emit('toast', g.name || `AppID ${g.appId}`)
-}
 </script>
 
 <template>
@@ -79,16 +61,8 @@ function goRandom() {
           </label>
           <p class="hint">修改后重启界面生效</p>
         </section>
-        <section class="block actions">
-          <button type="button" class="btn" @click="goRandom">随机推荐</button>
-          <button type="button" class="btn" @click="goBrowse">商店浏览</button>
-        </section>
         <section class="block">
           <h4>调试</h4>
-          <label class="sw">
-            <input type="checkbox" :checked="egg.noGapEnrich" @change="setNoGap($event.target.checked)" />
-            无间隔补全
-          </label>
           <label class="sw">
             <input type="checkbox" :checked="egg.debugMode" @change="setDebug($event.target.checked)" />
             调试模式
@@ -130,8 +104,6 @@ function goRandom() {
 .row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
 .row b { color: var(--text); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 .sw { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
-.btn { align-self: flex-start; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; }
-.actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .hint { margin: 0; font-size: 11px; color: var(--muted); }
 .meta { color: var(--muted); font-size: 11px; }
 .meta p { margin: 0; line-height: 1.45; }

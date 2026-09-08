@@ -116,6 +116,8 @@ export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promi
 
 export function GetStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
 
+export function GetStoreBrowseTags():Promise<models.StoreBrowseTagListResult>;
+
 export function GetUserStatsForGame(arg1:number):Promise<models.GameStatsResult>;
 
 export function GetWishlist():Promise<models.WishlistResult>;
@@ -144,6 +146,8 @@ export function PeekSteamNews():Promise<models.NewsResult>;
 
 export function PeekStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
 
+export function PeekStoreBrowseTags():Promise<models.StoreBrowseTagListResult>;
+
 export function RefreshAccountCache(arg1:string):Promise<models.AccountDTO>;
 
 export function RefreshExchangeRates():Promise<models.ExchangeRatesDTO>;
@@ -164,7 +168,7 @@ export function SaveNetworkSettings(arg1:models.NetworkSettingsDTO):Promise<mode
 
 export function SavePlainTextFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 
-export function SearchStoreBrowse(arg1:string,arg2:string,arg3:string,arg4:number,arg5:number):Promise<models.StoreBrowseSearchResult>;
+export function SearchStoreBrowse(arg1:string,arg2:string,arg3:string,arg4:number,arg5:string):Promise<models.StoreBrowseSearchResult>;
 
 export function SeedOwnedQueryCache(arg1:string,arg2:string,arg3:string):Promise<void>;
 

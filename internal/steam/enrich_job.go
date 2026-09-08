@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"SteamTools/internal/httpx"
-	"SteamTools/internal/settings"
 )
 
 const (
@@ -34,9 +33,6 @@ type enrichPace struct {
 func (p *enrichPace) gap() time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if settings.EggNoGap() {
-		return 0
-	}
 	if p.slow {
 		return enrichSlowGap
 	}
@@ -430,9 +426,6 @@ func abortCompare(ctx context.Context) error {
 }
 
 func (c *Client) storeGap() time.Duration {
-	if settings.EggNoGap() {
-		return 0
-	}
 	if c.stretchStore.Load() {
 		return enrichSlowGap
 	}
@@ -440,9 +433,6 @@ func (c *Client) storeGap() time.Duration {
 }
 
 func (c *Client) reviewGap() time.Duration {
-	if settings.EggNoGap() {
-		return 0
-	}
 	if c.stretchReview.Load() {
 		return enrichSlowGap
 	}
@@ -450,23 +440,10 @@ func (c *Client) reviewGap() time.Duration {
 }
 
 func (c *Client) genreGap() time.Duration {
-	if settings.EggNoGap() {
-		return 0
-	}
 	if c.stretchGenre.Load() {
 		return enrichSlowGap
 	}
 	return enrichBatchGap
-}
-
-func slowOrWorker(slow bool) time.Duration {
-	if settings.EggNoGap() {
-		return 0
-	}
-	if slow {
-		return enrichSlowGap
-	}
-	return enrichWorkerGap
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

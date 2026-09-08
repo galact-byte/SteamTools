@@ -970,7 +970,6 @@ export namespace models {
 	export class EggSettings {
 	    showLabNav: boolean;
 	    labNav: Record<string, boolean>;
-	    noGapEnrich: boolean;
 	    debugMode: boolean;
 	    found: boolean;
 	
@@ -982,7 +981,6 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.showLabNav = source["showLabNav"];
 	        this.labNav = source["labNav"];
-	        this.noGapEnrich = source["noGapEnrich"];
 	        this.debugMode = source["debugMode"];
 	        this.found = source["found"];
 	    }
@@ -1915,6 +1913,60 @@ export namespace models {
 	        this.items = this.convertValues(source["items"], StoreBrowseItem);
 	        this.total = source["total"];
 	        this.start = source["start"];
+	        this.cachedAt = source["cachedAt"];
+	        this.fromCache = source["fromCache"];
+	        this.cacheExpired = source["cacheExpired"];
+	        this.warning = source["warning"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class StoreBrowseTag {
+	    id: number;
+	    name: string;
+	    nameEn: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseTag(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.nameEn = source["nameEn"];
+	    }
+	}
+	export class StoreBrowseTagListResult {
+	    tags: StoreBrowseTag[];
+	    cachedAt: string;
+	    fromCache: boolean;
+	    cacheExpired: boolean;
+	    warning: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseTagListResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tags = this.convertValues(source["tags"], StoreBrowseTag);
 	        this.cachedAt = source["cachedAt"];
 	        this.fromCache = source["fromCache"];
 	        this.cacheExpired = source["cacheExpired"];

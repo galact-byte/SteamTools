@@ -1,22 +1,12 @@
 package steam
 
 import (
-	"context"
-	"fmt"
-
 	"SteamTools/internal/models"
 )
 
-func (c *Client) fetchPricesByCC(ctx context.Context, appIDs []int, ccList []string, onProgress ProgressFunc) (map[string]map[int]models.AppDetailItem, string) {
+func (c *Client) peekPricesByCC(appIDs []int, ccList []string) map[string]map[int]models.AppDetailItem {
 	out := make(map[string]map[int]models.AppDetailItem)
-	warn := ""
 	seen := map[string]bool{}
-	type ccNeed struct {
-		cc   string
-		need []int
-	}
-	jobs := make([]ccNeed, 0)
-	grand := 0
 	for _, cc := range ccList {
 		key := storeCC(cc)
 		if seen[key] {
@@ -24,36 +14,9 @@ func (c *Client) fetchPricesByCC(ctx context.Context, appIDs []int, ccList []str
 		}
 		seen[key] = true
 		c.hydratePriceCache(appIDs, key)
-		need := c.uncachedIDs(appIDs, key)
-		if len(need) == 0 {
-			out[key] = indexDetails(c.detailsInOrder(appIDs, key))
-			continue
-		}
-		jobs = append(jobs, ccNeed{cc: key, need: need})
-		grand += len(need)
+		out[key] = indexDetails(c.detailsInOrder(appIDs, key))
 	}
-	if grand > 0 {
-		emitProgress(onProgress, 0, grand, "", fmt.Sprintf("正在补全商店价格 %d/%d", 0, grand))
-	}
-	done := 0
-	for _, job := range jobs {
-		if err := abortCompare(ctx); err != nil {
-			return out, warn
-		}
-		base := done
-		items, w := c.FetchAppDetailsWithCtx(ctx, job.need, job.cc, func(cur, total, failed, success int, batch []models.AppDetailItem) {
-			n := base + cur
-			if n > grand {
-				n = grand
-			}
-			emitProgress(onProgress, n, grand, "", fmt.Sprintf("正在补全商店价格 %d/%d", n, grand))
-		})
-		_ = items
-		done += len(job.need)
-		out[job.cc] = indexDetails(c.detailsInOrder(appIDs, job.cc))
-		warn = joinWarn(warn, w)
-	}
-	return out, warn
+	return out
 }
 
 func uniqueAppIDsFromLibrary(libraries map[string]map[int]models.OwnedGameItem) []int {
