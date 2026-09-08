@@ -1,0 +1,16 @@
+# Frontend dependencies
+node_modules/
+frontend/node_modules/
+
+# Frontend / Vite build output
+frontend/dist/
+frontend/.vite/
+dist/
+
+# Wails npm install hash
+frontend/package.json.md5
+
+# Compiled binaries
+build/bin/
+*.exe
+*.exe~

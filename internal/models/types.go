@@ -1,0 +1,577 @@
+package models
+
+type AccountDTO struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	SteamID   string `json:"steamId"`
+	Region    string `json:"region"`
+	HasWebKey bool   `json:"hasWebKey"`
+	IsActive  bool   `json:"isActive"`
+	Level     int    `json:"level"`
+	GameCount int    `json:"gameCount"`
+	CachedAt  string `json:"cachedAt"`
+	SteamName string `json:"steamName"`
+}
+
+type AccountExportItem struct {
+	Label   string `json:"label"`
+	SteamID string `json:"steamId"`
+	Region  string `json:"region"`
+	WebKey  string `json:"webKey,omitempty"`
+}
+
+type AccountsExportDTO struct {
+	Version  int                 `json:"version"`
+	Exported string              `json:"exported"`
+	Accounts []AccountExportItem `json:"accounts"`
+}
+
+type AccountsImportResult struct {
+	Added   int      `json:"added"`
+	Updated int      `json:"updated"`
+	Skipped int      `json:"skipped"`
+	Errors  []string `json:"errors"`
+}
+
+type AccountsStateDTO struct {
+	Accounts        []AccountDTO `json:"accounts"`
+	ActiveAccountID string       `json:"activeAccountId"`
+}
+
+type PlayerProfile struct {
+	SteamID     string `json:"steamId"`
+	PersonaName string `json:"personaName"`
+	AvatarFull  string `json:"avatarFull"`
+	TimeCreated string `json:"timeCreated"`
+	OnlineState string `json:"onlineState"`
+	IsPublic    bool   `json:"isPublic"`
+}
+
+type ProfileResult struct {
+	Profile PlayerProfile `json:"profile"`
+	Warning string        `json:"warning"`
+}
+
+type ResolveVanityResult struct {
+	SteamID string `json:"steamId"`
+	Vanity  string `json:"vanity"`
+}
+
+type BadgeItem struct {
+	BadgeID         int    `json:"badgeId"`
+	AppID           int    `json:"appId,omitempty"`
+	Level           int    `json:"level"`
+	XP              int    `json:"xp"`
+	CompletionTime  string `json:"completionTime"`
+	Scarcity        int    `json:"scarcity,omitempty"`
+	BorderColor     int    `json:"borderColor,omitempty"`
+	CommunityItemID string `json:"communityItemId,omitempty"`
+}
+
+type BadgesResult struct {
+	PlayerLevel                int         `json:"playerLevel"`
+	PlayerXP                   int         `json:"playerXp"`
+	PlayerXPNeededToLevelUp    int         `json:"playerXpNeededToLevelUp"`
+	PlayerXPNeededCurrentLevel int         `json:"playerXpNeededCurrentLevel"`
+	Badges                     []BadgeItem `json:"badges"`
+	Count                      int         `json:"count"`
+	Warning                    string      `json:"warning"`
+}
+
+type AchievementItem struct {
+	APIName     string `json:"apiName"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+	IconGray    string `json:"iconGray"`
+	Hidden      bool   `json:"hidden"`
+	Achieved    bool   `json:"achieved"`
+	UnlockTime  string `json:"unlockTime"`
+}
+
+type AchievementsResult struct {
+	AppID         int               `json:"appId"`
+	GameName      string            `json:"gameName"`
+	Achievements  []AchievementItem `json:"achievements"`
+	UnlockedCount int               `json:"unlockedCount"`
+	TotalCount    int               `json:"totalCount"`
+	Warning       string            `json:"warning"`
+}
+
+type FriendItem struct {
+	SteamID     string `json:"steamId"`
+	PersonaName string `json:"personaName"`
+	AvatarFull  string `json:"avatarFull"`
+}
+
+type FriendsResult struct {
+	Friends []FriendItem `json:"friends"`
+	Count   int          `json:"count"`
+	Warning string       `json:"warning"`
+}
+
+type GameBanItem struct {
+	AppID    int    `json:"appId"`
+	Name     string `json:"name"`
+	BanType  string `json:"banType"`
+	BanStart string `json:"banStart"`
+}
+
+type BanInfo struct {
+	SteamID          string        `json:"steamId"`
+	PersonaName      string        `json:"personaName"`
+	CommunityBanned  bool          `json:"communityBanned"`
+	VACBanned        bool          `json:"vacBanned"`
+	NumberOfVACBans  int           `json:"numberOfVacBans"`
+	DaysSinceLastBan int           `json:"daysSinceLastBan"`
+	NumberOfGameBans int           `json:"numberOfGameBans"`
+	EconomyBan       string        `json:"economyBan"`
+	GameBans         []GameBanItem `json:"gameBans"`
+	CachedAt         string        `json:"cachedAt"`
+}
+
+type BansResult struct {
+	Ban       BanInfo `json:"ban"`
+	Warning   string  `json:"warning"`
+	FromCache bool    `json:"fromCache"`
+}
+
+type AppDetailItem struct {
+	AppID           int    `json:"appId"`
+	Name            string `json:"name"`
+	HeaderImage     string `json:"headerImage"`
+	Price           string `json:"price"`
+	PriceCents      int    `json:"priceCents"`
+	Currency        string `json:"currency"`
+	InitialPrice    string `json:"initialPrice"`
+	InitialCents    int    `json:"initialCents"`
+	DiscountPercent int    `json:"discountPercent"`
+	IsDiscounted    bool   `json:"isDiscounted"`
+	IsFree          bool   `json:"isFree"`
+	PriceFailed     bool   `json:"priceFailed"`
+	Unsupported     bool   `json:"unsupported"`
+	FailReason      string `json:"failReason"`
+	FailKind        string `json:"failKind,omitempty"`
+	CachedAt        string `json:"cachedAt"`
+	Pending         bool   `json:"pending"`
+}
+
+type AppDetailsResult struct {
+	Items   []AppDetailItem `json:"items"`
+	Count   int             `json:"count"`
+	Warning string          `json:"warning"`
+	Kind    string          `json:"kind,omitempty"`
+}
+
+type OwnedGameItem struct {
+	AppID            int    `json:"appId"`
+	Name             string `json:"name"`
+	PlaytimeForever  int    `json:"playtimeForever"`
+	ImgIconURL       string `json:"imgIconUrl"`
+	LastPlayed       string `json:"lastPlayed"`
+	RtimeLastPlayed  int    `json:"rtimeLastPlayed"`
+	ParentAppID      int    `json:"parentAppId"`
+	IsFree           bool   `json:"isFree"`
+	Price            string `json:"price"`
+	PriceCents       int    `json:"priceCents"`
+	Currency         string `json:"currency"`
+	InitialPrice     string `json:"initialPrice"`
+	InitialCents     int    `json:"initialCents"`
+	DiscountPercent  int    `json:"discountPercent"`
+	IsDiscounted     bool   `json:"isDiscounted"`
+	PriceFailed      bool   `json:"priceFailed"`
+	Unsupported      bool   `json:"unsupported"`
+	StoreFailReason  string `json:"storeFailReason"`
+	StoreCachedAt    string `json:"storeCachedAt"`
+	TotalReviews     int    `json:"totalReviews"`
+	TotalPositive    int    `json:"totalPositive"`
+	TotalNegative    int    `json:"totalNegative"`
+	PositivePercent  string `json:"positivePercent"`
+	ReviewFailed     bool   `json:"reviewFailed"`
+	ReviewFailReason string `json:"reviewFailReason"`
+	ReviewCachedAt   string `json:"reviewCachedAt"`
+	Region           string `json:"region"`
+}
+
+type OwnedGamesResult struct {
+	Games          []OwnedGameItem `json:"games"`
+	Count          int             `json:"count"`
+	Warning        string          `json:"warning"`
+	Region         string          `json:"region,omitempty"`
+	ExportedAt     string          `json:"exportedAt,omitempty"`
+	IncludeStore   bool            `json:"includeStore,omitempty"`
+	IncludeReviews bool            `json:"includeReviews,omitempty"`
+}
+
+type WishlistItem struct {
+	AppID           int    `json:"appId"`
+	Name            string `json:"name"`
+	Priority        int    `json:"priority"`
+	DateAdded       int    `json:"dateAdded"`
+	Price           string `json:"price"`
+	PriceCents      int    `json:"priceCents"`
+	Currency        string `json:"currency"`
+	DiscountPercent int    `json:"discountPercent"`
+	IsDiscounted    bool   `json:"isDiscounted"`
+	IsFree          bool   `json:"isFree"`
+	PriceFailed     bool   `json:"priceFailed"`
+}
+
+type WishlistResult struct {
+	Items   []WishlistItem `json:"items"`
+	Count   int            `json:"count"`
+	Warning string         `json:"warning"`
+}
+
+type RecentGameItem struct {
+	AppID           int    `json:"appId"`
+	Name            string `json:"name"`
+	Playtime2Weeks  int    `json:"playtime2Weeks"`
+	PlaytimeForever int    `json:"playtimeForever"`
+	ImgIconURL      string `json:"imgIconUrl"`
+}
+
+type RecentGamesResult struct {
+	Games   []RecentGameItem `json:"games"`
+	Count   int              `json:"count"`
+	Warning string           `json:"warning"`
+}
+
+type StatItem struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type GameStatsResult struct {
+	AppID    int        `json:"appId"`
+	GameName string     `json:"gameName"`
+	Stats    []StatItem `json:"stats"`
+	Count    int        `json:"count"`
+	Warning  string     `json:"warning"`
+}
+
+type NewsItem struct {
+	Title    string `json:"title"`
+	URL      string `json:"url"`
+	Author   string `json:"author"`
+	Summary  string `json:"summary"`
+	Date     string `json:"date"`
+	FeedName string `json:"feedName"`
+}
+
+type NewsResult struct {
+	AppID        int        `json:"appId"`
+	Items        []NewsItem `json:"items"`
+	Count        int        `json:"count"`
+	Warning      string     `json:"warning"`
+	CachedAt     string     `json:"cachedAt"`
+	FromCache    bool       `json:"fromCache"`
+	CacheExpired bool       `json:"cacheExpired"`
+}
+
+type PlayersOnlineResult struct {
+	AppID       int    `json:"appId"`
+	PlayerCount int    `json:"playerCount"`
+	Warning     string `json:"warning"`
+}
+
+type SteamChartItem struct {
+	Rank           int    `json:"rank"`
+	AppID          int    `json:"appId"`
+	Name           string `json:"name"`
+	CurrentPlayers int    `json:"currentPlayers"`
+	PeakPlayers    int    `json:"peakPlayers"`
+	Tags           string `json:"tags"`
+	HasCurrent     bool   `json:"hasCurrent"`
+	HasPeak        bool   `json:"hasPeak"`
+}
+
+type SteamChartBoard struct {
+	ID    string           `json:"id"`
+	Title string           `json:"title"`
+	Items []SteamChartItem `json:"items"`
+}
+
+type SteamChartsResult struct {
+	Boards       []SteamChartBoard `json:"boards"`
+	CachedAt     string            `json:"cachedAt"`
+	FromCache    bool              `json:"fromCache"`
+	CacheExpired bool              `json:"cacheExpired"`
+	Warning      string            `json:"warning"`
+}
+
+type AppReviewItem struct {
+	AppID           int    `json:"appId"`
+	TotalReviews    int    `json:"totalReviews"`
+	TotalPositive   int    `json:"totalPositive"`
+	TotalNegative   int    `json:"totalNegative"`
+	PositivePercent string `json:"positivePercent"`
+	ReviewScore     string `json:"reviewScore"`
+	ReviewFailed    bool   `json:"reviewFailed"`
+	FailReason      string `json:"failReason"`
+	FailKind        string `json:"failKind,omitempty"`
+	CachedAt        string `json:"cachedAt"`
+	Pending         bool   `json:"pending"`
+}
+
+type AppReviewsResult struct {
+	Items   []AppReviewItem `json:"items"`
+	Count   int             `json:"count"`
+	Warning string          `json:"warning"`
+	Kind    string          `json:"kind,omitempty"`
+}
+
+type CompareAccountStatus struct {
+	SteamID   string `json:"steamId"`
+	Label     string `json:"label"`
+	Region    string `json:"region"`
+	Status    string `json:"status"`
+	Message   string `json:"message"`
+	GameCount int    `json:"gameCount"`
+}
+
+type CompareAccountCell struct {
+	SteamID         string `json:"steamId"`
+	PlaytimeForever int    `json:"playtimeForever"`
+	LastPlayed      string `json:"lastPlayed"`
+	HasGame         bool   `json:"hasGame"`
+	Price           string `json:"price"`
+	PriceCents      int    `json:"priceCents"`
+	Currency        string `json:"currency"`
+	IsFree          bool   `json:"isFree"`
+	PriceFailed     bool   `json:"priceFailed"`
+}
+
+type CompareGameRow struct {
+	AppID            int                  `json:"appId"`
+	Name             string               `json:"name"`
+	Cells            []CompareAccountCell `json:"cells"`
+	Highlight        bool                 `json:"highlight"`
+	HighlightSteamID string               `json:"highlightSteamId"`
+	HighlightReason  string               `json:"highlightReason"`
+}
+
+type CompareExclusiveBlock struct {
+	SteamID string           `json:"steamId"`
+	Label   string           `json:"label"`
+	Games   []CompareGameRow `json:"games"`
+}
+
+type LibraryCompareResult struct {
+	Accounts     []CompareAccountStatus  `json:"accounts"`
+	ValidIDs     []string                `json:"validIds"`
+	Intersection []CompareGameRow        `json:"intersection"`
+	Exclusive    []CompareExclusiveBlock `json:"exclusive"`
+	Union        []CompareGameRow        `json:"union"`
+	Messages     []string                `json:"messages"`
+}
+
+type WishlistAccountCell struct {
+	SteamID         string `json:"steamId"`
+	HasGame         bool   `json:"hasGame"`
+	Priority        int    `json:"priority"`
+	DateAdded       int    `json:"dateAdded"`
+	Price           string `json:"price"`
+	PriceCents      int    `json:"priceCents"`
+	Currency        string `json:"currency"`
+	DiscountPercent int    `json:"discountPercent"`
+	IsDiscounted    bool   `json:"isDiscounted"`
+	IsFree          bool   `json:"isFree"`
+	PriceFailed     bool   `json:"priceFailed"`
+}
+
+type WishlistCompareRow struct {
+	AppID           int                   `json:"appId"`
+	Name            string                `json:"name"`
+	Price           string                `json:"price"`
+	PriceCents      int                   `json:"priceCents"`
+	Currency        string                `json:"currency"`
+	DiscountPercent int                   `json:"discountPercent"`
+	IsDiscounted    bool                  `json:"isDiscounted"`
+	IsFree          bool                  `json:"isFree"`
+	Cells           []WishlistAccountCell `json:"cells"`
+}
+
+type WishlistExclusiveBlock struct {
+	SteamID string               `json:"steamId"`
+	Label   string               `json:"label"`
+	Items   []WishlistCompareRow `json:"items"`
+}
+
+type WishlistCompareResult struct {
+	Accounts     []CompareAccountStatus   `json:"accounts"`
+	ValidIDs     []string                 `json:"validIds"`
+	Intersection []WishlistCompareRow     `json:"intersection"`
+	Exclusive    []WishlistExclusiveBlock `json:"exclusive"`
+	Union        []WishlistCompareRow     `json:"union"`
+	Messages     []string                 `json:"messages"`
+}
+
+type PlaytimeAccountSummary struct {
+	SteamID       string `json:"steamId"`
+	Label         string `json:"label"`
+	PersonaName   string `json:"personaName"`
+	GameCount     int    `json:"gameCount"`
+	TotalPlaytime int    `json:"totalPlaytime"`
+	Status        string `json:"status"`
+	Message       string `json:"message"`
+}
+
+type PlaytimeGameRow struct {
+	AppID         int                  `json:"appId"`
+	Name          string               `json:"name"`
+	TotalPlaytime int                  `json:"totalPlaytime"`
+	Cells         []CompareAccountCell `json:"cells"`
+}
+
+type PlaytimeStatsResult struct {
+	Accounts          []PlaytimeAccountSummary `json:"accounts"`
+	ValidIDs          []string                 `json:"validIds"`
+	TotalPlaytimeAll  int                      `json:"totalPlaytimeAll"`
+	TopGames          []PlaytimeGameRow        `json:"topGames"`
+	PerGameComparison []PlaytimeGameRow        `json:"perGameComparison"`
+	Messages          []string                 `json:"messages"`
+}
+
+type AchievementAccountResult struct {
+	SteamID       string            `json:"steamId"`
+	Label         string            `json:"label"`
+	PersonaName   string            `json:"personaName"`
+	UnlockedCount int               `json:"unlockedCount"`
+	TotalCount    int               `json:"totalCount"`
+	Status        string            `json:"status"`
+	Message       string            `json:"message"`
+	Missing       []AchievementItem `json:"missing"`
+}
+
+type AchievementCompareResult struct {
+	AppID          int                        `json:"appId"`
+	GameName       string                     `json:"gameName"`
+	Accounts       []AchievementAccountResult `json:"accounts"`
+	ValidIDs       []string                   `json:"validIds"`
+	CommonUnlocked []AchievementItem          `json:"commonUnlocked"`
+	Skipped        bool                       `json:"skipped"`
+	SkipReason     string                     `json:"skipReason"`
+	Messages       []string                   `json:"messages"`
+}
+
+type AccountInspectRow struct {
+	SteamID          string `json:"steamId"`
+	Label            string `json:"label"`
+	PersonaName      string `json:"personaName"`
+	PlayerLevel      int    `json:"playerLevel"`
+	GameCount        int    `json:"gameCount"`
+	VACBanned        bool   `json:"vacBanned"`
+	NumberOfVACBans  int    `json:"numberOfVacBans"`
+	NumberOfGameBans int    `json:"numberOfGameBans"`
+	TimeCreated      string `json:"timeCreated"`
+	IsPublic         bool   `json:"isPublic"`
+	Status           string `json:"status"`
+	Message          string `json:"message"`
+}
+
+type AccountInspectResult struct {
+	Rows     []AccountInspectRow `json:"rows"`
+	Messages []string            `json:"messages"`
+}
+
+type FriendCompareRow struct {
+	SteamID     string   `json:"steamId"`
+	PersonaName string   `json:"personaName"`
+	AvatarFull  string   `json:"avatarFull"`
+	InAccounts  []string `json:"inAccounts"`
+}
+
+type FriendsExclusiveBlock struct {
+	SteamID string             `json:"steamId"`
+	Label   string             `json:"label"`
+	Friends []FriendCompareRow `json:"friends"`
+}
+
+type FriendsCompareResult struct {
+	Accounts  []CompareAccountStatus  `json:"accounts"`
+	ValidIDs  []string                `json:"validIds"`
+	Common    []FriendCompareRow      `json:"common"`
+	Exclusive []FriendsExclusiveBlock `json:"exclusive"`
+	Union     []FriendCompareRow      `json:"union"`
+	Messages  []string                `json:"messages"`
+}
+
+type AppGenreItem struct {
+	AppID      int      `json:"appId"`
+	Name       string   `json:"name"`
+	Genres     []string `json:"genres"`
+	CachedAt   string   `json:"cachedAt"`
+	Failed     bool     `json:"failed"`
+	FailReason string   `json:"failReason"`
+	FailKind   string   `json:"failKind,omitempty"`
+}
+
+type AppGenresResult struct {
+	Items   []AppGenreItem `json:"items"`
+	Count   int            `json:"count"`
+	Warning string         `json:"warning"`
+	Kind    string         `json:"kind,omitempty"`
+}
+
+type OverviewAccount struct {
+	AccountID     string `json:"accountId"`
+	Label         string `json:"label"`
+	PersonaName   string `json:"personaName"`
+	PlayerLevel   int    `json:"playerLevel"`
+	GameCount     int    `json:"gameCount"`
+	TotalPlaytime int    `json:"totalPlaytime"`
+	VACBanned     bool   `json:"vacBanned"`
+	IsPublic      bool   `json:"isPublic"`
+	Status        string `json:"status"`
+	Message       string `json:"message"`
+}
+
+type AccountsOverviewResult struct {
+	Accounts      []OverviewAccount `json:"accounts"`
+	AccountCount  int               `json:"accountCount"`
+	TotalGames    int               `json:"totalGames"`
+	TotalPlaytime int               `json:"totalPlaytime"`
+	Messages      []string          `json:"messages"`
+}
+
+type TableExportDTO struct {
+	FileName string     `json:"fileName"`
+	Headers  []string   `json:"headers"`
+	Rows     [][]string `json:"rows"`
+}
+
+type TableSheetDTO struct {
+	Name    string     `json:"name"`
+	Headers []string   `json:"headers"`
+	Rows    [][]string `json:"rows"`
+}
+
+type TableSheetsDTO struct {
+	FileName string          `json:"fileName"`
+	Sheets   []TableSheetDTO `json:"sheets"`
+}
+
+type ExchangeRatesDTO struct {
+	Rates     map[string]float64 `json:"rates"`
+	Manual    map[string]float64 `json:"manual"`
+	UpdatedAt string             `json:"updatedAt"`
+	Source    string             `json:"source"`
+	Warning   string             `json:"warning"`
+	Requested []string           `json:"requested"`
+	Failed    []string           `json:"failed"`
+}
+
+type NetworkSettingsDTO struct {
+	Enabled    bool   `json:"enabled"`
+	Mode       string `json:"mode"`
+	ProxyURL   string `json:"proxyUrl"`
+	ProxyLabel string `json:"proxyLabel"`
+	TimeoutSec int    `json:"timeoutSec"`
+}
+
+type ProxyTestResult struct {
+	OK      bool   `json:"ok"`
+	Proxy   string `json:"proxy"`
+	Message string `json:"message"`
+}

@@ -1,0 +1,759 @@
+<script setup>
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import {
+  ExportOwnedGamesFromResultJSON,
+  ExportOwnedGamesFromResultCSV,
+} from '../../wailsjs/go/main/App'
+import { isPrivateError } from '../utils/errorMapper.js'
+import { logExport, logApp } from '../utils/errorLog.js'
+import {
+  ownedGenreJob,
+  ensureGenreHooks,
+  peekGenreCache,
+  primaryGenre,
+  genresOf,
+  allGenreLabels,
+  isGenreFailed,
+  recOf,
+} from '../utils/genreEnrich.js'
+import { readSnapshots, diffSnapshots } from '../utils/librarySnapshots.js'
+import { LAST_PLAYED_BUCKETS, matchLastPlayed } from '../utils/libraryStats.js'
+import {
+  readShowStorePref,
+  writeShowStorePref,
+  readShowReviewsPref,
+  writeShowReviewsPref,
+} from '../utils/storePrices.js'
+import {
+  ownedStoreJob,
+  ownedReviewJob,
+  ensureOwnedEnrichHooks,
+  refreshOneStore,
+  refreshOneReview,
+  overlayOwnedGame,
+  gamesForOwnedExport,
+} from '../utils/ownedEnrich.js'
+import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
+import { rememberGameNames } from '../utils/gameNameIndex.js'
+import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
+import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
+import EmptyState from './EmptyState.vue'
+import AppIdLink from './AppIdLink.vue'
+import ExportPicker from './ExportPicker.vue'
+import PriceText from './PriceText.vue'
+
+const props = defineProps({
+  result: { type: Object, default: null },
+  loading: { type: Boolean, default: false },
+  error: { type: String, default: '' },
+  steamId: { type: String, default: '' },
+  accountId: { type: String, default: '' },
+  region: { type: String, default: 'CN' },
+  focus: { type: Object, default: null },
+})
+
+const emit = defineEmits(['toast'])
+
+const hideDLC = ref(false)
+const hideZeroFree = ref(false)
+const showStore = ref(readShowStorePref())
+const showReviews = ref(readShowReviewsPref())
+const onlyDiscounted = ref(false)
+const onlyHighReviews = ref(false)
+const minPlaytime = ref(0)
+const maxPlaytime = ref(null)
+const recentlyPlayedDays = ref(0)
+const lastPlayedBucket = ref('')
+const highlightAppId = ref(0)
+const search = ref('')
+const sortKey = ref('playtimeForever')
+const sortDir = ref('desc')
+const genreFilter = ref('')
+const exportOpen = ref(false)
+const histExportOpen = ref(false)
+const histOpen = ref(false)
+const snapA = ref(0)
+const snapB = ref(1)
+const snapshots = ref([])
+const ctxMenu = ref(null)
+let largeStoreHinted = false
+let largeReviewHinted = false
+let largeGenreHinted = false
+
+const rawGames = computed(() => props.result?.games || [])
+const games = computed(() => rawGames.value.map(g =>
+  overlayOwnedGame(g, showStore.value, showReviews.value)
+))
+const histDiff = computed(() => {
+  const list = snapshots.value
+  if (!list[snapA.value] || !list[snapB.value]) return { added: [], removed: [] }
+  const older = list[snapA.value]
+  const newer = list[snapB.value]
+  const [a, b] = new Date(older.at) <= new Date(newer.at) ? [older, newer] : [newer, older]
+  return diffSnapshots(a, b)
+})
+
+const allGenres = computed(() => {
+  void ownedGenreJob.map
+  return allGenreLabels(rawGames.value.map(g => g.appId))
+})
+
+const filteredGames = computed(() => {
+  let list = games.value
+  if (hideDLC.value) list = list.filter(g => !g.parentAppId)
+  if (hideZeroFree.value) list = list.filter(g => !(g.isFree && !(g.playtimeForever > 0)))
+  if (minPlaytime.value > 0) list = list.filter(g => g.playtimeForever >= minPlaytime.value)
+  if (maxPlaytime.value != null && maxPlaytime.value > 0) {
+    list = list.filter(g => (g.playtimeForever || 0) < maxPlaytime.value)
+  }
+  if (lastPlayedBucket.value) {
+    const bucket = LAST_PLAYED_BUCKETS.find(b => b.id === lastPlayedBucket.value)
+    if (bucket) list = list.filter(g => matchLastPlayed(g, bucket))
+  } else if (recentlyPlayedDays.value > 0) {
+    const cutoff = Math.floor(Date.now() / 1000) - recentlyPlayedDays.value * 86400
+    list = list.filter(g => g.rtimeLastPlayed >= cutoff)
+  }
+  if (genreFilter.value) {
+    list = list.filter(g => genresOf(g.appId).includes(genreFilter.value))
+  }
+  if (showStore.value && onlyDiscounted.value) {
+    list = list.filter(g => !!g.isDiscounted && !g.priceFailed && !g.unsupported)
+  }
+  if (showReviews.value && onlyHighReviews.value) {
+    list = list.filter(g => (g.reviewRate || 0) >= 80 && !g.reviewFailed)
+  }
+  const q = search.value.trim().toLowerCase()
+  if (q) {
+    list = list.filter(g =>
+      String(g.name || '').toLowerCase().includes(q) || String(g.appId).includes(q)
+    )
+  }
+  const key = sortKey.value
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...list].sort((a, b) => {
+    const va = sortValue(a, key)
+    const vb = sortValue(b, key)
+    if (va == null && vb == null) return 0
+    if (va == null) return 1
+    if (vb == null) return -1
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir
+    return String(va).localeCompare(String(vb), 'zh-CN') * dir
+  })
+})
+
+function sortValue(g, key) {
+  if (key === 'reviewRate') return Number.isFinite(g.reviewRate) ? g.reviewRate : -1
+  if (key === 'totalReviews') return g.totalReviews || 0
+  if (key === 'priceCents') {
+    if (g.isFree) return 0
+    if (g.priceFailed || g.unsupported) return Number.POSITIVE_INFINITY
+    return g.priceCents || 0
+  }
+  if (key === 'discountPercent') return g.discountPercent || 0
+  return g[key]
+}
+
+const histRows = computed(() => [
+  ...histDiff.value.added.map(g => ({ ...g, change: '新增' })),
+  ...histDiff.value.removed.map(g => ({ ...g, change: '移除' })),
+])
+const histFields = [
+  { key: 'change', label: '变化' },
+  { key: 'name', label: '游戏名' },
+  { key: 'appId', label: 'AppID' },
+]
+const exportRows = computed(() => gamesForOwnedExport(filteredGames.value, {
+  showStore: showStore.value,
+  showReviews: showReviews.value,
+  region: props.region || 'CN',
+}))
+const exportFields = computed(() => {
+  const fields = [
+    { key: 'name', label: '游戏名' },
+    { key: 'appId', label: 'AppID' },
+    { key: 'playtimeForever', label: '时长(分钟)', accessor: r => r.playtimeForever },
+    { key: 'lastPlayed', label: '上次游玩' },
+    { key: 'region', label: '区服' },
+    { key: 'tags', label: '标签', accessor: r => isGenreFailed(r.appId) ? '' : (genresOf(r.appId).join(', ') || '') },
+  ]
+  if (showStore.value) {
+    fields.push(
+      { key: 'price', label: '当前价格', accessor: r => r.priceFailed ? '' : (r.price || '') },
+      { key: 'initialPrice', label: '原价', accessor: r => r.priceFailed ? '' : (r.initialPrice || '') },
+      { key: 'discountPercent', label: '折扣率', accessor: r => r.discountPercent ? `-${r.discountPercent}%` : '' },
+      { key: 'currency', label: '货币' },
+      { key: 'storeCachedAt', label: '商店缓存时间' },
+    )
+  }
+  if (showReviews.value) {
+    fields.push(
+      { key: 'totalReviews', label: '总评测数' },
+      { key: 'positivePercent', label: '好评率' },
+      { key: 'totalPositive', label: '好评数' },
+      { key: 'totalNegative', label: '差评数' },
+      { key: 'reviewCachedAt', label: '评测缓存时间' },
+    )
+  }
+  return fields
+})
+
+function maybeLargeHint(count, kind) {
+  if (count < 500) return
+  if (kind === 'store' && largeStoreHinted) return
+  if (kind === 'review' && largeReviewHinted) return
+  if (kind === 'genre' && largeGenreHinted) return
+  if (kind === 'store') largeStoreHinted = true
+  else if (kind === 'review') largeReviewHinted = true
+  else if (kind === 'genre') largeGenreHinted = true
+  emit('toast', '游戏数量较多，补全预计耗时1-2分钟，请耐心等待')
+}
+
+function startStore(opts = {}) {
+  if (!showStore.value) return
+  const ids = rawGames.value.map(g => g.appId)
+  if (!ids.length) return
+  maybeLargeHint(ids.length, 'store')
+  enqueueStoreTask(props.accountId, ids, props.region || 'CN', { silent: !!opts.silent })
+}
+
+function startReviews(opts = {}) {
+  if (!showReviews.value) return
+  const ids = rawGames.value.map(g => g.appId)
+  if (!ids.length) return
+  maybeLargeHint(ids.length, 'review')
+  enqueueReviewTask(props.accountId, ids, props.region || 'CN', { silent: !!opts.silent })
+}
+
+watch(showStore, (on) => {
+  writeShowStorePref(on)
+  if (on) startStore()
+  else onlyDiscounted.value = false
+})
+
+watch(showReviews, (on) => {
+  writeShowReviewsPref(on)
+  if (on) startReviews()
+  else onlyHighReviews.value = false
+})
+
+watch(() => props.region, () => {
+  if (showStore.value) startStore({ silent: true })
+  if (showReviews.value) startReviews({ silent: true })
+})
+
+watch(() => [props.steamId, props.result], () => {
+  snapshots.value = readSnapshots(props.steamId)
+  const games = props.result?.games || []
+  rememberGameNames(games)
+  if (games.length) {
+    peekGenreCache(games.map(g => g.appId), props.region || 'CN')
+    if (showStore.value) startStore({ silent: true })
+    if (showReviews.value) startReviews({ silent: true })
+  }
+}, { immediate: true })
+
+function onDocClick() {
+  ctxMenu.value = null
+}
+
+onMounted(() => {
+  ensureOwnedEnrichHooks()
+  ensureGenreHooks()
+  document.addEventListener('click', onDocClick)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', onDocClick)
+})
+
+function startGenres() {
+  const ids = rawGames.value.map(g => Number(g.appId)).filter(id => id > 0)
+  if (!ids.length) {
+    logApp('warn', 'owned', '游戏标签', '开始补全游戏标签，共0个AppID')
+    return
+  }
+  maybeLargeHint(ids.length, 'genre')
+  enqueueGenreTask(props.accountId, ids, props.region || 'CN')
+}
+
+function applyFocus(f) {
+  if (!f) return
+  hideDLC.value = false
+  hideZeroFree.value = false
+  onlyDiscounted.value = false
+  onlyHighReviews.value = false
+  minPlaytime.value = f.minPlaytime || 0
+  maxPlaytime.value = f.maxPlaytime == null ? null : f.maxPlaytime
+  recentlyPlayedDays.value = 0
+  lastPlayedBucket.value = f.lastPlayedBucket || ''
+  genreFilter.value = f.genre || ''
+  search.value = f.search || (f.appId ? String(f.appId) : '')
+  highlightAppId.value = f.appId || 0
+  if (f.showStore) showStore.value = true
+  if (f.showReviews) showReviews.value = true
+  nextTick(() => {
+    const el = document.querySelector(`[data-appid="${f.appId}"]`)
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
+watch(() => props.focus, (f) => applyFocus(f), { deep: true, immediate: true })
+
+function toggleSort(key) {
+  if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = key
+    sortDir.value = ['playtimeForever', 'appId', 'totalReviews', 'discountPercent', 'reviewRate'].includes(key)
+      ? 'desc'
+      : 'asc'
+  }
+}
+function sortMark(key) {
+  if (sortKey.value !== key) return ''
+  return sortDir.value === 'asc' ? ' ↑' : ' ↓'
+}
+function formatPlaytime(minutes) {
+  if (!minutes) return '0 分钟'
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return `${m} 分钟`
+  return `${h} 小时 ${m} 分钟`
+}
+function iconURL(appId, hash) {
+  if (!hash) return ''
+  return `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${hash}.jpg`
+}
+function tagsTitle(id) {
+  if (genreIgnored(id)) return '已忽略补全'
+  const rec = recOf(id)
+  const kind = failKindOf(rec)
+  if (kind === 'region') return REGION_TIP
+  if (kind === 'nodata') return NODATA_TIP
+  if (isGenreFailed(id)) return rec?.failReason || '获取失败'
+  return genresOf(id).join(', ')
+}
+function rateClass(n) {
+  if (n >= 80) return 'good'
+  if (n >= 50) return 'mid'
+  if (n >= 0) return 'bad'
+  return ''
+}
+function storePending(g) {
+  return showStore.value && ownedStoreJob.busy && !ownedStoreJob.map[g.appId]
+}
+function reviewPending(g) {
+  return showReviews.value && ownedReviewJob.busy && !ownedReviewJob.map[g.appId]
+}
+function genrePending(id) {
+  return ownedGenreJob.busy && !recOf(id)
+}
+function genreIgnored(id) {
+  void enrichIgnore.rev
+  if (!isIgnored('genre', id, props.accountId)) return false
+  return genrePending(id) || isGenreFailed(id) || !primaryGenre(id)
+}
+function storeIgnored(g) {
+  void enrichIgnore.rev
+  if (!isIgnored('store', g.appId, props.accountId)) return false
+  return storePending(g) || g.priceFailed || g.unsupported || (!g.price && !g.isFree)
+}
+function reviewIgnored(g) {
+  void enrichIgnore.rev
+  if (!isIgnored('review', g.appId, props.accountId)) return false
+  return reviewPending(g) || g.reviewFailed || failKindOf({ failKind: g.reviewFailKind, failReason: g.reviewFailReason })
+}
+function rowIgnored(g) {
+  void enrichIgnore.rev
+  return isIgnoredAny(g.appId, props.accountId)
+}
+function storeKind(g) {
+  return failKindOf({ failKind: g.storeFailKind, failReason: g.storeFailReason, unsupported: g.unsupported })
+}
+function reviewKind(g) {
+  return failKindOf({ failKind: g.reviewFailKind, failReason: g.reviewFailReason })
+}
+function genreKind(id) {
+  return failKindOf(recOf(id))
+}
+function rowRegionLocked(g) {
+  return storeKind(g) === 'region' || reviewKind(g) === 'region' || genreKind(g.appId) === 'region'
+}
+
+function onRowContext(e, g) {
+  e.preventDefault()
+  ctxMenu.value = { x: e.clientX, y: e.clientY, appId: g.appId, name: g.name, ignored: rowIgnored(g) }
+}
+
+function toastFn(msg) {
+  emit('toast', msg)
+}
+
+function refreshStoreOne() {
+  const id = ctxMenu.value?.appId
+  ctxMenu.value = null
+  if (!id) return
+  showStore.value = true
+  refreshOneStore(id, props.region || 'CN', toastFn)
+}
+
+function refreshReviewOne() {
+  const id = ctxMenu.value?.appId
+  ctxMenu.value = null
+  if (!id) return
+  showReviews.value = true
+  refreshOneReview(id, props.region || 'CN', toastFn)
+}
+
+function unignoreOne() {
+  const id = ctxMenu.value?.appId
+  ctxMenu.value = null
+  if (!id) return
+  if (unignoreApp(id, props.accountId)) emit('toast', '已取消忽略')
+}
+
+function exportPayload() {
+  const games = exportRows.value
+  return {
+    ...props.result,
+    games,
+    count: games.length,
+    region: props.region || 'CN',
+    exportedAt: new Date().toISOString(),
+    includeStore: showStore.value,
+    includeReviews: showReviews.value,
+  }
+}
+
+async function exportJSON() {
+  if (!filteredGames.value.length) return
+  try {
+    const path = await ExportOwnedGamesFromResultJSON(exportPayload())
+    if (path) {
+      logExport('owned', 'JSON', true)
+      emit('toast', `已保存：${path}`)
+    }
+  } catch (e) {
+    logExport('owned', 'JSON', false, e)
+    emit('toast', e?.message || String(e))
+  }
+}
+async function exportCSV() {
+  if (!filteredGames.value.length) return
+  try {
+    const path = await ExportOwnedGamesFromResultCSV(exportPayload())
+    if (path) {
+      logExport('owned', 'CSV', true)
+      emit('toast', `已保存：${path}`)
+    }
+  } catch (e) {
+    logExport('owned', 'CSV', false, e)
+    emit('toast', e?.message || String(e))
+  }
+}
+</script>
+
+<template>
+  <div class="panel">
+    <div v-if="loading && !result" class="loading-wrap">
+      <div v-for="i in 6" :key="i" class="skeleton-row skeleton" />
+    </div>
+    <EmptyState v-else-if="error && !result" title="查询失败" :description="error" :private="isPrivateError(error)" />
+    <EmptyState v-else-if="!result" title="尚未查询" description="选择账号后点击「查询」" />
+    <template v-else>
+      <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
+      <div class="toolbar">
+        <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / AppID" />
+        <label class="check"><input v-model="hideDLC" type="checkbox" /> 过滤 DLC</label>
+        <label class="check"><input v-model="hideZeroFree" type="checkbox" /> 过滤 0 时长免费游戏</label>
+        <label class="min-pt">最低时长(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
+        <label class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
+        <label class="min-pt">
+          标签
+          <select v-model="genreFilter" class="genre-filter">
+            <option value="">全部</option>
+            <option v-for="g in allGenres" :key="g" :value="g">{{ g }}</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="btn"
+          :disabled="!rawGames.length"
+          @click.prevent="startGenres"
+        >补全标签</button>
+        <span v-if="rawGames.length && !allGenres.length && !ownedGenreJob.busy" class="muted">补全标签后可筛选</span>
+        <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
+        <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
+        <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>
+        <label v-if="showReviews" class="check"><input v-model="onlyHighReviews" type="checkbox" /> 好评率≥80%</label>
+        <div class="export-actions">
+          <button class="btn" :disabled="snapshots.length < 2" @click="histOpen = true">历史对比</button>
+          <button class="btn" :disabled="!filteredGames.length" @click="exportJSON">导出 JSON</button>
+          <button class="btn" :disabled="!filteredGames.length" @click="exportCSV">导出 CSV</button>
+          <button class="btn" :disabled="!filteredGames.length" @click="exportOpen = true">导出 Excel</button>
+        </div>
+      </div>
+      <div class="panel-head">
+        <span>共 {{ result.count }} 款 · 筛选后 {{ filteredGames.length }} 款</span>
+      </div>
+      <div v-if="filteredGames.length === 0" class="empty-state">
+        <strong>无匹配游戏</strong>
+        <p>尝试调整筛选条件</p>
+      </div>
+      <div v-else class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:48px"></th>
+              <th style="width:100px" class="sortable" @click="toggleSort('appId')">AppID{{ sortMark('appId') }}</th>
+              <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
+              <th style="width:80px">类型</th>
+              <th style="width:160px">标签</th>
+              <th style="width:140px" class="sortable" @click="toggleSort('playtimeForever')">游戏时长{{ sortMark('playtimeForever') }}</th>
+              <th v-if="showStore" style="width:120px" class="sortable" @click="toggleSort('priceCents')">当前价格{{ sortMark('priceCents') }}</th>
+              <th v-if="showStore" style="width:100px">原价</th>
+              <th v-if="showStore" style="width:90px" class="sortable" @click="toggleSort('discountPercent')">折扣率{{ sortMark('discountPercent') }}</th>
+              <th v-if="showReviews" style="width:90px" class="sortable" @click="toggleSort('totalReviews')">总评测数{{ sortMark('totalReviews') }}</th>
+              <th v-if="showReviews" style="width:90px" class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</th>
+              <th v-if="showReviews" style="width:80px">好评数</th>
+              <th v-if="showReviews" style="width:80px">差评数</th>
+              <th style="width:160px" class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="g in filteredGames"
+              :key="g.appId"
+              :data-appid="g.appId"
+              :class="{ hl: highlightAppId === g.appId }"
+              @contextmenu="onRowContext($event, g)"
+            >
+              <td>
+                <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" loading="lazy" />
+              </td>
+              <td><AppIdLink :id="g.appId" @copied="emit('toast', `已复制 AppID ${$event}`)" /></td>
+              <td>
+                {{ g.name || `AppID ${g.appId}` }}
+                <span v-if="rowRegionLocked(g)" class="tag lock">锁区</span>
+              </td>
+              <td>
+                <span v-if="g.parentAppId" class="tag dlc">DLC</span>
+                <span v-else-if="g.isFree" class="tag free">免费</span>
+                <span v-else class="tag game">游戏</span>
+              </td>
+              <td class="muted" :title="tagsTitle(g.appId) || undefined">
+                <span v-if="genrePending(g.appId) && !genreIgnored(g.appId)">补全中</span>
+                <span v-else-if="genreIgnored(g.appId)" title="已忽略补全">—</span>
+                <span v-else-if="genreKind(g.appId) === 'region'" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                <span v-else-if="genreKind(g.appId) === 'nodata'" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || '获取失败'">获取失败</span>
+                <span v-else>{{ primaryGenre(g.appId) || '—' }}</span>
+              </td>
+              <td>{{ formatPlaytime(g.playtimeForever) }}</td>
+              <td v-if="showStore">
+                <span v-if="storePending(g) && !storeIgnored(g)" class="muted">{{ ownedStoreJob.busy ? '补全中' : '—' }}</span>
+                <span v-else-if="storeIgnored(g)" class="muted" title="已忽略补全">—</span>
+                <span v-else-if="storeKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                <span v-else-if="storeKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                <span v-else-if="g.unsupported" class="muted" :title="g.storeFailReason || '该区服暂不支持'">该区服暂不支持</span>
+                <span v-else-if="g.priceFailed" class="fail-cell" :title="g.storeFailReason || '获取失败'">获取失败</span>
+                <PriceText
+                  v-else
+                  :price="g.price"
+                  :price-cents="g.priceCents"
+                  :currency="g.currency"
+                  :is-free="g.isFree"
+                  :low="!!g.isDiscounted"
+                />
+              </td>
+              <td v-if="showStore">
+                <span v-if="storeIgnored(g) || storeKind(g) || storePending(g) || g.priceFailed || g.unsupported || g.isFree || !g.initialPrice" class="muted">—</span>
+                <span v-else class="strike">{{ g.initialPrice }}</span>
+              </td>
+              <td v-if="showStore">
+                <span v-if="g.isDiscounted && !g.priceFailed && !g.unsupported && !storeIgnored(g) && !storeKind(g)" class="disc-tag">-{{ g.discountPercent }}%</span>
+                <span v-else class="muted">—</span>
+              </td>
+              <td v-if="showReviews">
+                <span v-if="reviewPending(g) && !reviewIgnored(g)" class="muted">{{ ownedReviewJob.busy ? '补全中' : '—' }}</span>
+                <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
+                <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                <span v-else-if="reviewKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
+                <span v-else>{{ g.totalReviews || 0 }}</span>
+              </td>
+              <td v-if="showReviews">
+                <span v-if="reviewPending(g) && !reviewIgnored(g)" class="muted">{{ ownedReviewJob.busy ? '补全中' : '—' }}</span>
+                <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
+                <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                <span v-else-if="reviewKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
+                <span v-else class="rate" :class="rateClass(g.reviewRate)">{{ g.positivePercent || '—' }}</span>
+              </td>
+              <td v-if="showReviews">
+                <span v-if="reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed" class="muted">—</span>
+                <span v-else>{{ g.totalPositive || 0 }}</span>
+              </td>
+              <td v-if="showReviews">
+                <span v-if="reviewIgnored(g) || reviewKind(g) || reviewPending(g) || g.reviewFailed" class="muted">—</span>
+                <span v-else>{{ g.totalNegative || 0 }}</span>
+              </td>
+              <td>{{ g.lastPlayed || '从未/未知' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <ExportPicker
+      :open="exportOpen"
+      file-name="owned_games"
+      :fields="exportFields"
+      :rows="exportRows"
+      @close="exportOpen = false"
+      @toast="emit('toast', $event)"
+    />
+    <ExportPicker
+      :open="histExportOpen"
+      file-name="owned_history_diff"
+      :fields="histFields"
+      :rows="histRows"
+      @close="histExportOpen = false"
+      @toast="emit('toast', $event)"
+    />
+
+    <Teleport to="body">
+      <div
+        v-if="ctxMenu"
+        class="ctx-menu"
+        :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
+        @click.stop
+      >
+        <button type="button" @click="refreshStoreOne">刷新商店信息</button>
+        <button type="button" @click="refreshReviewOne">刷新评测数据</button>
+        <button v-if="ctxMenu.ignored" type="button" @click="unignoreOne">取消忽略</button>
+      </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <div v-if="histOpen" class="modal-backdrop" @click.self="histOpen = false">
+        <div class="modal">
+          <header class="modal-head">
+            <h3>游戏库历史对比</h3>
+            <button type="button" class="close-btn" @click="histOpen = false">×</button>
+          </header>
+          <p class="hint">仅保留最近 10 次查询快照，数据只存在本机。</p>
+          <div class="snap-row">
+            <label>快照 A
+              <select v-model.number="snapA">
+                <option v-for="(s, i) in snapshots" :key="s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
+              </select>
+            </label>
+            <label>快照 B
+              <select v-model.number="snapB">
+                <option v-for="(s, i) in snapshots" :key="'b'+s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
+              </select>
+            </label>
+          </div>
+          <div class="diff">
+            <div>
+              <h4>新增 {{ histDiff.added.length }}</h4>
+              <ul>
+                <li v-for="g in histDiff.added" :key="'a'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
+              </ul>
+            </div>
+            <div>
+              <h4>移除 {{ histDiff.removed.length }}</h4>
+              <ul>
+                <li v-for="g in histDiff.removed" :key="'r'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
+              </ul>
+            </div>
+          </div>
+          <footer class="modal-foot">
+            <button type="button" class="btn" :disabled="!histRows.length" @click="histExportOpen = true">导出对比</button>
+            <button type="button" class="btn" @click="histOpen = false">关闭</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.min-pt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.min-pt input, .min-pt select { width: 92px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.min-pt select.genre-filter { width: 120px; }
+.export-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+.btn:disabled { opacity: 0.55; }
+.panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); }
+.price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+.price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
+.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.skeleton-row { height: 40px; }
+.tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+.tag.dlc { background: #e8eaf6; color: #3949ab; }
+.tag.free { background: #e8f5e9; color: #2e7d32; }
+.tag.game { background: var(--surface-2); color: var(--muted); }
+.tag.lock { background: var(--surface-2); color: var(--muted); margin-left: 6px; }
+.disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
+.strike { color: var(--muted); text-decoration: line-through; font-size: 12px; }
+.fail-cell { color: var(--muted); font-size: 12px; cursor: help; }
+.rate { font-weight: 700; }
+.rate.good { color: var(--success); }
+.rate.mid { color: var(--warn); }
+.rate.bad { color: var(--danger); }
+.sortable { cursor: pointer; user-select: none; }
+.sortable:hover { color: var(--accent); }
+.data-table tbody tr:nth-child(even) { background: var(--surface-2); }
+.data-table tbody tr.hl { outline: 2px solid var(--accent); outline-offset: -2px; }
+.info-banner { margin: 8px 16px 0; }
+.warn-banner.enrich-banner { margin: 8px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+.warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.empty-state { padding: 32px; text-align: center; color: var(--muted); }
+.muted { color: var(--muted); font-size: 12px; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110; }
+.modal { width: min(720px, 94vw); max-height: 82vh; overflow: auto; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
+.hint { padding: 0 18px 8px; font-size: 12px; color: var(--muted); }
+.snap-row { display: flex; gap: 12px; padding: 0 18px 12px; flex-wrap: wrap; }
+.snap-row select { margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); }
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 18px 12px; }
+.diff h4 { font-size: 13px; margin-bottom: 6px; }
+.diff ul { list-style: none; font-size: 12px; max-height: 240px; overflow: auto; }
+.diff li { padding: 3px 0; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+.close-btn { font-size: 22px; opacity: .6; }
+</style>
+
+<style>
+.ctx-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  padding: 4px;
+}
+.ctx-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ctx-menu button:hover {
+  background: var(--surface-2);
+}
+</style>

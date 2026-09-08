@@ -1,0 +1,243 @@
+package steam
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+
+	"SteamTools/internal/models"
+)
+
+func (c *Client) CompareWishlists(steamIDsCSV string, ccByID map[string]string, onProgress ProgressFunc) (models.WishlistCompareResult, error) {
+	ids, err := parseSteamIDList(steamIDsCSV)
+	if err != nil {
+		return models.WishlistCompareResult{}, err
+	}
+
+	result := models.WishlistCompareResult{}
+	libraries := make(map[string]map[int]models.WishlistItem)
+	names := make(map[int]string)
+	allAppIDs := make(map[int]bool)
+	total := len(ids)
+
+	for i, id := range ids {
+		emitProgress(onProgress, i+1, total, id, "正在获取愿望单…")
+		status := models.CompareAccountStatus{SteamID: id, Region: regionOrCN(ccByID[id])}
+		wl, err := c.GetWishlist(id, ccByID[id])
+		if err != nil {
+			status.Status = compareStatusFailed
+			status.Message = wishlistErrMsg(err)
+			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
+			result.Accounts = append(result.Accounts, status)
+			continue
+		}
+		if len(wl.Items) == 0 {
+			status.Status = compareStatusExcluded
+			if wl.Warning != "" {
+				status.Message = wl.Warning
+			} else {
+				status.Message = "愿望单为空或未公开"
+			}
+			result.Messages = append(result.Messages, fmt.Sprintf("%s: %s", id, status.Message))
+			result.Accounts = append(result.Accounts, status)
+			continue
+		}
+
+		status.Status = compareStatusOK
+		status.GameCount = len(wl.Items)
+		status.Message = "已纳入比对"
+		result.Accounts = append(result.Accounts, status)
+		result.ValidIDs = append(result.ValidIDs, id)
+
+		lib := make(map[int]models.WishlistItem, len(wl.Items))
+		for _, item := range wl.Items {
+			lib[item.AppID] = item
+			allAppIDs[item.AppID] = true
+			if item.Name != "" && isRealAppName(item.Name) {
+				names[item.AppID] = item.Name
+			}
+		}
+		libraries[id] = lib
+	}
+
+	if len(result.ValidIDs) < 2 {
+		result.Messages = append(result.Messages, "有效参与比对的账号不足 2 个")
+		return result, nil
+	}
+
+	priceMap, warn := c.fetchWishlistPrices(allAppIDs, result.ValidIDs, ccByID)
+	if warn != "" {
+		result.Messages = append(result.Messages, warn)
+	}
+	result.Intersection = buildWishlistIntersection(result.ValidIDs, libraries, names, priceMap, ccByID)
+	result.Exclusive = buildWishlistExclusive(result.ValidIDs, libraries, names, priceMap, ccByID)
+	result.Union = buildWishlistUnion(result.ValidIDs, libraries, names, priceMap, ccByID)
+	return result, nil
+}
+
+func wishlistErrMsg(err error) string {
+	if errors.Is(err, ErrRateLimited) {
+		return "请求过于频繁 (429)，请稍后再试"
+	}
+	if errors.Is(err, ErrWishlistUnavailable) {
+		return "愿望单接口不可用或愿望单为私密"
+	}
+	if errors.Is(err, ErrNetwork) {
+		return "网络错误"
+	}
+	return err.Error()
+}
+
+func (c *Client) fetchWishlistPrices(appIDSet map[int]bool, validIDs []string, ccByID map[string]string) (map[string]map[int]models.AppDetailItem, string) {
+	if len(appIDSet) == 0 {
+		return nil, ""
+	}
+	appIDs := make([]int, 0, len(appIDSet))
+	for id := range appIDSet {
+		appIDs = append(appIDs, id)
+	}
+	sort.Ints(appIDs)
+	return c.fetchWishlistPricesByCC(appIDs, ccListOf(validIDs, ccByID))
+}
+
+func (c *Client) fetchWishlistPricesByCC(appIDs []int, ccList []string) (map[string]map[int]models.AppDetailItem, string) {
+	out := make(map[string]map[int]models.AppDetailItem, len(ccList))
+	warn := ""
+	seen := map[string]bool{}
+	for _, cc := range ccList {
+		key := storeCC(cc)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		items, w := c.FetchWishlistAppDetails(appIDs, key, nil)
+		out[key] = indexDetails(items)
+		warn = joinWarn(warn, w)
+	}
+	return out, warn
+}
+
+func buildWishlistIntersection(validIDs []string, libraries map[string]map[int]models.WishlistItem, names map[int]string, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) []models.WishlistCompareRow {
+	first := libraries[validIDs[0]]
+	appIDs := make([]int, 0)
+	for appID := range first {
+		if inAllWishlists(appID, validIDs, libraries) {
+			appIDs = append(appIDs, appID)
+		}
+	}
+	sort.Ints(appIDs)
+	rows := make([]models.WishlistCompareRow, 0, len(appIDs))
+	for _, appID := range appIDs {
+		rows = append(rows, buildWishlistRow(appID, pickWishlistName(appID, validIDs, libraries, names), validIDs, libraries, prices, ccByID))
+	}
+	return rows
+}
+
+func buildWishlistExclusive(validIDs []string, libraries map[string]map[int]models.WishlistItem, names map[int]string, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) []models.WishlistExclusiveBlock {
+	blocks := make([]models.WishlistExclusiveBlock, 0)
+	for _, id := range validIDs {
+		lib := libraries[id]
+		if lib == nil {
+			continue
+		}
+		others := otherIDs(validIDs, id)
+		appIDs := make([]int, 0)
+		for appID := range lib {
+			if !inAnyWishlist(appID, others, libraries) {
+				appIDs = append(appIDs, appID)
+			}
+		}
+		sort.Ints(appIDs)
+		block := models.WishlistExclusiveBlock{SteamID: id}
+		for _, appID := range appIDs {
+			block.Items = append(block.Items, buildWishlistRow(appID, pickWishlistName(appID, validIDs, libraries, names), validIDs, libraries, prices, ccByID))
+		}
+		if len(block.Items) > 0 {
+			blocks = append(blocks, block)
+		}
+	}
+	return blocks
+}
+
+func buildWishlistUnion(validIDs []string, libraries map[string]map[int]models.WishlistItem, names map[int]string, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) []models.WishlistCompareRow {
+	seen := make(map[int]bool)
+	appIDs := make([]int, 0)
+	for _, id := range validIDs {
+		for appID := range libraries[id] {
+			if !seen[appID] {
+				seen[appID] = true
+				appIDs = append(appIDs, appID)
+			}
+		}
+	}
+	sort.Ints(appIDs)
+	rows := make([]models.WishlistCompareRow, 0, len(appIDs))
+	for _, appID := range appIDs {
+		rows = append(rows, buildWishlistRow(appID, pickWishlistName(appID, validIDs, libraries, names), validIDs, libraries, prices, ccByID))
+	}
+	return rows
+}
+
+func buildWishlistRow(appID int, name string, validIDs []string, libraries map[string]map[int]models.WishlistItem, prices map[string]map[int]models.AppDetailItem, ccByID map[string]string) models.WishlistCompareRow {
+	row := models.WishlistCompareRow{AppID: appID, Name: name}
+	for _, id := range validIDs {
+		cell := models.WishlistAccountCell{SteamID: id}
+		if item, ok := libraries[id][appID]; ok {
+			cell.HasGame = true
+			cell.Priority = item.Priority
+			cell.DateAdded = item.DateAdded
+		}
+		if d, ok := lookupCCPrice(prices, regionOrCN(ccByID[id]), appID); ok {
+			cell.Price = d.Price
+			cell.PriceCents = d.PriceCents
+			cell.Currency = d.Currency
+			cell.DiscountPercent = d.DiscountPercent
+			cell.IsDiscounted = d.IsDiscounted
+			cell.IsFree = d.IsFree
+			cell.PriceFailed = d.PriceFailed
+			if row.Price == "" {
+				row.Price = d.Price
+				row.PriceCents = d.PriceCents
+				row.Currency = d.Currency
+				row.DiscountPercent = d.DiscountPercent
+				row.IsDiscounted = d.IsDiscounted
+				row.IsFree = d.IsFree
+			}
+		}
+		row.Cells = append(row.Cells, cell)
+	}
+	return row
+}
+
+func inAllWishlists(appID int, ids []string, libraries map[string]map[int]models.WishlistItem) bool {
+	for _, id := range ids {
+		if _, ok := libraries[id][appID]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func inAnyWishlist(appID int, ids []string, libraries map[string]map[int]models.WishlistItem) bool {
+	for _, id := range ids {
+		if _, ok := libraries[id][appID]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func pickWishlistName(appID int, ids []string, libraries map[string]map[int]models.WishlistItem, names map[int]string) string {
+	if n := names[appID]; isRealAppName(n) {
+		return n
+	}
+	for _, id := range ids {
+		if item, ok := libraries[id][appID]; ok && isRealAppName(item.Name) {
+			return item.Name
+		}
+	}
+	if n := lookupAppName(appID); isRealAppName(n) {
+		return n
+	}
+	return ""
+}

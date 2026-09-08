@@ -1,0 +1,108 @@
+# SteamTools
+
+面向 Windows 的本地 Steam 查询桌面应用。用自己的 Steam Web API Key 查看账号资料、游戏库、愿望单，并支持多账号比对、商店信息补全和导出。数据保存在本机，不上传账号。
+
+## 功能
+
+**账号基础信息**
+
+- 多账号管理（SteamID64 / 自定义 URL 名、区服、Web API Key）
+- 账号总览、用户资料、等级徽章、VAC 封禁、好友列表
+
+**游戏库**
+
+- 拥有游戏：筛选、补全商店价格 / 评测 / 标签，导出 JSON、CSV、Excel
+- 最近游玩
+- 游戏统计：时长分布、类型与标签、折扣与评测等图表（补全数据后维度更全）
+
+**多账号比对**
+
+- 游戏库、愿望单、成就、好友、游玩时长
+- 账号检查：批量查看昵称、等级、游戏数、封禁与注册时间
+
+比对依赖对方资料公开；私密账号会跳过并提示，不会中断整批请求。
+
+**愿望单与工具**
+
+- 愿望单浏览与折扣监控（达阈值时发送 Windows 桌面通知）
+- 按 AppID 查询成就
+- Steam 公开新闻、官方榜单（无需账号与 Key）
+
+**其它**
+
+- 任务中心：后台补全商店信息、评测、标签，支持重试失败项
+- 汇率换算（公开汇率，仅供参考）
+- 浅色 / 深色主题
+- 运行日志仅保存在本机
+
+## 环境要求
+
+- Windows 10 / 11（系统代理、凭据保护、桌面通知按 Windows 实现）
+- [Go](https://go.dev/dl/) 1.25+
+- [Node.js](https://nodejs.org/) 18+（前端构建）
+- [Wails v2](https://wails.io/) CLI
+
+```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@latest
+```
+
+## 快速开始
+
+```bash
+# 安装前端依赖
+cd frontend
+npm install
+cd ..
+
+# 开发（热重载）
+wails dev
+
+# 打包
+wails build
+```
+
+产物在 `build/bin/`，也可直接运行仓库根目录已编译的 `SteamTools.exe`。
+
+## 使用说明
+
+1. 打开 **账号管理**，申请 [Steam Web API Key](https://steamcommunity.com/dev/apikey)（需登录 Steam）。
+2. 填写 SteamID64 或自定义 ID、Key，并选择商店区服。
+3. 在对应页面选择账号后点击 **查询**。新闻、榜单无需账号。
+4. 访问 Steam 受限时，在账号管理中配置网络代理：系统代理、自定义 `http://` / `socks5://`，或直连。可用「测试代理连接」探测 `api.steampowered.com` 与 `store.steampowered.com`。
+
+部分 Steam 资料（游戏库、愿望单、好友等）需设为公开，否则接口会失败或被跳过。商店价格、评测、标签来自 Steam 商店接口，已下架或无商店页的 AppID 可能显示「无数据」。
+
+## 数据与隐私
+
+配置目录（Windows）：`%AppData%\SteamTools`
+
+| 文件 | 内容 |
+| --- | --- |
+| `accounts.json` | 账号列表；Web API Key 经 Windows DPAPI 加密后写入 |
+| `network.json` | 代理设置 |
+| 其它缓存文件 | 商店价格、评测、标签、封禁等本地缓存 |
+
+查询与导出记录只写本机日志，不会上传。汇率为公开参考价，实际结算以 Steam 为准。
+
+## 技术栈
+
+- 后端：[Go](https://go.dev/) + [Wails v2](https://wails.io/)
+- 前端：[Vue 3](https://vuejs.org/) + [Vite](https://vitejs.dev/)
+- Steam Web API、商店 `appdetails` / 评测接口、部分未文档化服务（如愿望单）
+
+Steam 接口变更可能导致个别功能失效。
+
+## 目录结构
+
+```
+SteamTools/
+├── app.go / extra.go / main.go   # Wails 绑定与窗口入口
+├── internal/
+│   ├── steam/                    # Steam / 商店请求
+│   ├── settings/                 # 账号配置
+│   ├── httpx/                    # HTTP 客户端与代理
+│   ├── credential/               # Key 加密存储
+│   └── fx/                       # 汇率
+├── frontend/src/                 # Vue 页面与组件
+└── build/                        # Wails 打包资源与输出
+```

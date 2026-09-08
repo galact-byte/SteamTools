@@ -1,0 +1,1055 @@
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
+import {
+  ListAccounts,
+  AddAccount,
+  UpdateAccount,
+  DeleteAccount,
+  SetActiveAccount,
+  ResolveVanityURL,
+  RefreshAccountCache,
+  SaveAccountsBackupFile,
+  ImportAccountsBackupFile,
+  SavePlainTextFile,
+  GetNetworkSettings,
+  SaveNetworkSettings,
+  TestProxyConnection,
+} from '../../wailsjs/go/main/App'
+import { mapSteamError } from '../utils/errorMapper.js'
+import { formatAppLogText, logApp, maskSteamId, withQueryLog } from '../utils/errorLog.js'
+import { loadMonitorSettings, saveMonitorSettings } from '../utils/wishlistMonitor.js'
+import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
+import EmptyState from './EmptyState.vue'
+import RegionSelect from './RegionSelect.vue'
+import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
+import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
+
+const ratesMeta = fxMeta
+
+const emit = defineEmits(['changed', 'toast', 'navigate-compare', 'monitor-changed'])
+const confirm = useAppConfirm()
+const escapeTick = useEscapeTick()
+
+const accounts = ref([])
+const activeId = ref('')
+const loading = ref(false)
+const selectedIds = ref([])
+
+const editingId = ref('')
+const form = ref({ label: '', steamId: '', webKey: '', region: 'CN' })
+const fieldErrors = ref({ label: '', steamId: '', webKey: '', general: '' })
+const importOpen = ref(false)
+const monitor = ref(loadMonitorSettings())
+
+watch(escapeTick, () => {
+  selectedIds.value = []
+  importOpen.value = false
+})
+
+const isEditing = computed(() => !!editingId.value)
+const title = computed(() => (isEditing.value ? '编辑账号' : '添加账号'))
+const allSelected = computed(() => accounts.value.length > 0 && selectedIds.value.length === accounts.value.length)
+const canCompare = computed(() => selectedIds.value.length >= 2)
+const canInspect = computed(() => selectedIds.value.length >= 1)
+
+async function reload() {
+  const state = await ListAccounts()
+  accounts.value = state.accounts || []
+  activeId.value = state.activeAccountId || ''
+}
+
+onMounted(async () => {
+  try { await reload() } catch (e) { emit('toast', e?.message || String(e)) }
+  await loadFxRates()
+  fillManualDraft()
+  await loadNetwork()
+})
+
+function resetForm() {
+  editingId.value = ''
+  form.value = { label: '', steamId: '', webKey: '', region: 'CN' }
+  fieldErrors.value = { label: '', steamId: '', webKey: '', general: '' }
+}
+
+function toggleSelectAll() {
+  if (allSelected.value) selectedIds.value = []
+  else selectedIds.value = accounts.value.map(a => a.id)
+}
+
+function startEdit(acc) {
+  editingId.value = acc.id
+  form.value = { label: acc.label || '', steamId: acc.steamId, webKey: '', region: acc.region || 'CN' }
+  fieldErrors.value = { label: '', steamId: '', webKey: '', general: '' }
+}
+
+function toggleSelect(id) {
+  const idx = selectedIds.value.indexOf(id)
+  if (idx >= 0) selectedIds.value.splice(idx, 1)
+  else selectedIds.value.push(id)
+}
+
+function selectedSteamIds() {
+  return selectedIds.value
+    .map(id => accounts.value.find(a => a.id === id)?.steamId)
+    .filter(Boolean)
+    .join('\n')
+}
+
+function goCompare(page) {
+  emit('navigate-compare', page, selectedSteamIds())
+}
+
+async function refreshCache(id) {
+  loading.value = true
+  try {
+    await withQueryLog('accounts', '刷新缓存', 'RefreshAccountCache', () => RefreshAccountCache(id))
+    await reload()
+    emit('changed')
+    emit('toast', '缓存已刷新')
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submit() {
+  fieldErrors.value = { label: '', steamId: '', webKey: '', general: '' }
+  if (!form.value.steamId.trim()) {
+    fieldErrors.value.steamId = '请填写 SteamID64 或自定义 ID'
+    return
+  }
+  if (!isEditing.value && !form.value.webKey.trim()) {
+    fieldErrors.value.webKey = '请填写 Web API Key'
+    return
+  }
+  loading.value = true
+  try {
+    const note = form.value.label.trim() || '未命名'
+    if (isEditing.value) {
+      await UpdateAccount(editingId.value, form.value.label.trim(), form.value.steamId.trim(), form.value.webKey.trim(), normalizeRegion(form.value.region))
+      logApp('info', 'accounts', '编辑账号', `备注=${note}`)
+      emit('toast', '账号已更新')
+    } else {
+      await AddAccount(form.value.label.trim(), form.value.steamId.trim(), form.value.webKey.trim(), normalizeRegion(form.value.region))
+      logApp('info', 'accounts', '添加账号', `备注=${note}`)
+      emit('toast', '账号已添加')
+    }
+    resetForm()
+    await reload()
+    emit('changed')
+  } catch (e) {
+    logApp('error', 'accounts', isEditing.value ? '编辑账号' : '添加账号', e)
+    fieldErrors.value.general = mapSteamError(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function remove(id) {
+  const ok = await confirm({
+    title: '删除账号',
+    message: '确定删除该账号？本地保存的备注与 Key 将一并移除，且无法撤销。',
+    danger: true,
+  })
+  if (!ok) return
+  loading.value = true
+  try {
+    await DeleteAccount(id)
+    selectedIds.value = selectedIds.value.filter(x => x !== id)
+    if (editingId.value === id) resetForm()
+    await reload()
+    emit('changed')
+    logApp('info', 'accounts', '删除账号', '已删除本地账号')
+    emit('toast', '账号已删除')
+  } catch (e) {
+    logApp('error', 'accounts', '删除账号', e)
+    emit('toast', e?.message || String(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function setActive(id) {
+  loading.value = true
+  try {
+    await SetActiveAccount(id)
+    activeId.value = id
+    await reload()
+    emit('changed')
+    emit('toast', '已切换当前账号')
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function resolveVanity() {
+  const v = form.value.steamId.trim()
+  if (!v || /^\d{17}$/.test(v)) return
+  const key = form.value.webKey.trim()
+  if (!key && !isEditing.value) {
+    fieldErrors.value.webKey = '解析自定义 ID 需先填写 Web Key'
+    return
+  }
+  loading.value = true
+  try {
+    const r = await ResolveVanityURL(v, key)
+    form.value.steamId = r.steamId
+    logApp('info', 'accounts', '查询', `自定义ID已解析为 ${maskSteamId(r.steamId)}`)
+    emit('toast', `已解析为 ${r.steamId}`)
+  } catch (e) {
+    logApp('error', 'accounts', '查询', e)
+    fieldErrors.value.steamId = mapSteamError(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+function openKeyPage() {
+  BrowserOpenURL('https://steamcommunity.com/dev/apikey')
+}
+
+async function exportBackup() {
+  try {
+    const path = await SaveAccountsBackupFile()
+    if (path) {
+      logApp('info', 'accounts', '导出', '账号备份已保存')
+      emit('toast', `已导出：${path}`)
+    }
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  }
+}
+
+async function importBackup() {
+  importOpen.value = true
+}
+
+async function doImport(merge) {
+  importOpen.value = false
+  if (!merge) {
+    const ok = await confirm({
+      title: '替换全部账号',
+      message: '将清空当前全部账号，再用备份文件覆盖写入。此操作不可撤销，请确认已另行备份。',
+      danger: true,
+    })
+    if (!ok) return
+  }
+  loading.value = true
+  try {
+    const r = await ImportAccountsBackupFile(merge)
+    if (r) {
+      logApp('info', 'accounts', '导入账号', `新增 ${r.added}，更新 ${r.updated}，跳过 ${r.skipped}`)
+      emit('toast', `导入完成：新增 ${r.added}，更新 ${r.updated}，跳过 ${r.skipped}`)
+      await reload()
+      emit('changed')
+    }
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function exportErrorLog() {
+  try {
+    const path = await SavePlainTextFile('steamtools_app_log.txt', formatAppLogText(), '导出运行日志')
+    if (path) {
+      logApp('info', 'accounts', '导出', '运行日志已导出')
+      emit('toast', `已导出：${path}`)
+    }
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  }
+}
+
+function persistMonitor() {
+  const prev = loadMonitorSettings()
+  saveMonitorSettings({
+    enabled: monitor.value.enabled,
+    intervalMinutes: monitor.value.intervalMinutes,
+    minDiscount: monitor.value.minDiscount,
+    accountIds: monitor.value.accountIds,
+  })
+  emit('monitor-changed')
+  if (!!prev.enabled !== !!monitor.value.enabled) {
+    logApp('info', 'accounts', '折扣监控', monitor.value.enabled ? '已启用' : '已停用')
+  }
+}
+
+function toggleMonitorAccount(id) {
+  const ids = [...monitor.value.accountIds]
+  const i = ids.indexOf(id)
+  if (i >= 0) ids.splice(i, 1)
+  else ids.push(id)
+  monitor.value = { ...monitor.value, accountIds: ids }
+  persistMonitor()
+}
+
+function formatCachedAt(at) {
+  if (!at) return ''
+  try {
+    return new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  } catch { return '' }
+}
+
+const visibleFxCurrencies = computed(() => {
+  const counts = {}
+  for (const a of accounts.value) {
+    const cur = currencyForRegion(a.region)
+    if (!cur || cur === 'CNY') continue
+    counts[cur] = (counts[cur] || 0) + 1
+  }
+  return Object.keys(counts).sort((a, b) => {
+    const byCount = (counts[b] || 0) - (counts[a] || 0)
+    if (byCount) return byCount
+    const ia = FX_CURRENCY_ORDER.indexOf(a)
+    const ib = FX_CURRENCY_ORDER.indexOf(b)
+    const oa = ia < 0 ? 999 : ia
+    const ob = ib < 0 ? 999 : ib
+    if (oa !== ob) return oa - ob
+    return a.localeCompare(b)
+  })
+})
+
+const manualDraft = ref({})
+const fxBusy = ref(false)
+const netBusy = ref(false)
+const netHint = ref('')
+const netError = ref('')
+const net = ref({
+  enabled: true,
+  mode: 'system',
+  proxyUrl: '',
+  timeoutSec: 20,
+})
+
+function fillManualDraft() {
+  const d = { ...manualDraft.value }
+  const keys = new Set([
+    ...Object.keys(fxManual.value || {}),
+    ...Object.keys(fxRates.value || {}),
+    ...visibleFxCurrencies.value,
+  ])
+  for (const c of keys) {
+    if (!c || c === 'CNY') continue
+    const v = fxManual.value[c] || fxRates.value[c]
+    d[c] = v ? Number(v).toFixed(4) : ''
+  }
+  manualDraft.value = d
+}
+
+watch(visibleFxCurrencies, (list) => {
+  const d = { ...manualDraft.value }
+  let changed = false
+  for (const c of list) {
+    if (d[c] != null && d[c] !== '') continue
+    const v = fxManual.value[c] || fxRates.value[c]
+    d[c] = v ? Number(v).toFixed(4) : ''
+    changed = true
+  }
+  if (changed) manualDraft.value = d
+})
+
+async function onSaveManual() {
+  fxBusy.value = true
+  try {
+    const out = { ...(fxManual.value || {}) }
+    for (const c of visibleFxCurrencies.value) {
+      const n = Number(manualDraft.value[c])
+      if (n > 0) out[c] = n
+      else delete out[c]
+    }
+    await saveFxManual(out)
+    fillManualDraft()
+    emit('toast', '手动汇率已保存')
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  } finally {
+    fxBusy.value = false
+  }
+}
+
+async function onRefreshFx() {
+  fxBusy.value = true
+  try {
+    await refreshFxRates()
+    fillManualDraft()
+    emit('toast', fxMeta.value.warning || '汇率已刷新')
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  } finally {
+    fxBusy.value = false
+  }
+}
+
+function validateProxyUrl(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return '请填写代理地址'
+  try {
+    const u = new URL(s)
+    const scheme = (u.protocol || '').replace(':', '').toLowerCase()
+    if (!['http', 'https', 'socks5', 'socks5h', 'socks'].includes(scheme)) {
+      return '仅支持 http / https / socks5 代理'
+    }
+    if (!u.hostname) return '代理地址缺少主机'
+    if (!u.port) return '代理地址请包含端口，示例 socks5://127.0.0.1:7890'
+  } catch {
+    return '代理地址格式无效，示例 http://127.0.0.1:7890'
+  }
+  return ''
+}
+
+async function loadNetwork() {
+  try {
+    const s = await GetNetworkSettings()
+    net.value = {
+      enabled: s.enabled !== false,
+      mode: s.mode || 'system',
+      proxyUrl: s.proxyUrl || '',
+      timeoutSec: Math.min(60, Math.max(10, Number(s.timeoutSec) || 20)),
+    }
+  } catch (e) {
+    emit('toast', e?.message || String(e))
+  }
+}
+
+async function saveNetwork(opts = {}) {
+  const quiet = !!opts.quiet
+  netError.value = ''
+  const url = String(net.value.proxyUrl || '').trim()
+  if (net.value.enabled && net.value.mode === 'custom' && url) {
+    const err = validateProxyUrl(url)
+    if (err) {
+      netError.value = err
+      if (!quiet) emit('toast', err)
+      return false
+    }
+  }
+  let timeout = Number(net.value.timeoutSec) || 20
+  if (timeout < 10) timeout = 10
+  if (timeout > 60) timeout = 60
+  net.value.timeoutSec = timeout
+  netBusy.value = true
+  try {
+    const saved = await SaveNetworkSettings({
+      enabled: !!net.value.enabled,
+      mode: net.value.mode,
+      proxyUrl: url,
+      timeoutSec: timeout,
+    })
+    net.value = {
+      enabled: saved.enabled !== false,
+      mode: saved.mode || 'system',
+      proxyUrl: saved.proxyUrl || '',
+      timeoutSec: saved.timeoutSec || 20,
+    }
+    netHint.value = '代理设置已保存，后续新请求立即生效'
+    logApp('info', 'accounts', '代理设置', `mode=${net.value.mode} timeout=${net.value.timeoutSec}s`)
+    if (!quiet) emit('toast', '代理设置已保存')
+    return true
+  } catch (e) {
+    const msg = mapSteamError(e)
+    netError.value = msg
+    if (!quiet) emit('toast', msg)
+    return false
+  } finally {
+    netBusy.value = false
+  }
+}
+
+async function testProxy() {
+  netError.value = ''
+  if (net.value.enabled && net.value.mode === 'custom') {
+    const err = validateProxyUrl(net.value.proxyUrl)
+    if (err) {
+      netError.value = err
+      emit('toast', err)
+      return
+    }
+  }
+  const ok = await saveNetwork({ quiet: true })
+  if (!ok) return
+  netBusy.value = true
+  try {
+    const r = await TestProxyConnection()
+    netHint.value = r.message || ''
+    if (r.ok) {
+      logApp('info', 'accounts', '代理测试', `代理测试成功，代理地址 ${r.proxy || '直连'}`)
+      emit('toast', r.message || '代理测试成功')
+    } else {
+      logApp('error', 'accounts', '代理测试', '代理测试失败，请检查代理地址是否正确')
+      emit('toast', r.message || '代理测试失败，请检查代理地址是否正确')
+    }
+  } catch (e) {
+    const msg = mapSteamError(e)
+    logApp('error', 'accounts', '代理测试', e)
+    emit('toast', msg)
+  } finally {
+    netBusy.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="panel">
+    <div class="layout">
+      <section class="list-section">
+        <div class="section-head">
+          <h3>已保存账号</h3>
+          <div class="head-actions">
+            <button v-if="accounts.length" type="button" class="link" @click="toggleSelectAll">
+              {{ allSelected ? '取消全选' : '全选' }}
+            </button>
+            <span class="count">{{ accounts.length }} 个</span>
+          </div>
+        </div>
+
+        <EmptyState v-if="!accounts.length" title="暂无账号" description="请在右侧添加 Steam 账号" />
+
+        <ul v-else class="acc-list">
+          <li
+            v-for="a in accounts"
+            :key="a.id"
+            class="acc-item"
+            :class="{ active: a.id === activeId, selected: selectedIds.includes(a.id) }"
+            @click="toggleSelect(a.id)"
+          >
+            <input
+              type="checkbox"
+              class="acc-check"
+              :checked="selectedIds.includes(a.id)"
+              @click.stop
+              @change="toggleSelect(a.id)"
+            />
+            <div class="acc-main">
+              <div class="acc-name-row">
+                <span class="acc-name">{{ a.label || a.steamId }}</span>
+                <span class="region-badge">{{ regionShort(a.region) }}</span>
+                <span v-if="a.id === activeId" class="current-badge">当前</span>
+              </div>
+              <code>{{ a.steamId }}</code>
+              <div class="acc-meta">
+                <span class="meta-chip">Lv.{{ a.cachedAt ? (a.level || 0) : '—' }}</span>
+                <span class="meta-chip">{{ a.cachedAt ? (a.gameCount || 0) : '—' }} 款游戏</span>
+                <span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? 'Key ✓' : '缺 Key' }}</span>
+                <span v-if="a.cachedAt" class="cache-time">缓存 {{ formatCachedAt(a.cachedAt) }}</span>
+                <span v-else class="cache-time">未缓存</span>
+              </div>
+            </div>
+            <div class="acc-actions" @click.stop>
+              <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" :disabled="loading" @click="setActive(a.id)">★</button>
+              <button type="button" class="icon-btn" title="刷新缓存" :disabled="loading" @click="refreshCache(a.id)">↻</button>
+              <button type="button" class="icon-btn" title="编辑" :disabled="loading" @click="startEdit(a)">✎</button>
+              <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" :disabled="loading" @click="toggleMonitorAccount(a.id)">％</button>
+              <button type="button" class="icon-btn danger" title="删除" :disabled="loading" @click="remove(a.id)">✕</button>
+            </div>
+          </li>
+        </ul>
+
+        <div class="backup-row">
+          <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出备份</button>
+          <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入备份</button>
+          <button type="button" class="btn sm" :disabled="loading" @click="exportErrorLog">导出运行日志</button>
+          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">库比对</button>
+          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('wishcompare')">愿望单比对</button>
+          <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">批量巡检</button>
+        </div>
+
+        <div class="monitor-box">
+          <h4>愿望单折扣监控</h4>
+          <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对点过 ％ 的账号轮询）</label>
+          <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
+          <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
+          <p class="hint">关闭总开关后不会轮询。降价达阈值时发送 Windows 桌面通知，点击通知可打开商店页。</p>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <div class="section-head">
+          <h3>{{ title }}</h3>
+          <button v-if="isEditing" type="button" class="link" @click="resetForm">取消编辑</button>
+        </div>
+
+        <a class="key-banner" href="#" @click.prevent="openKeyPage">
+          <span class="key-icon">🔑</span>
+          <div>
+            <strong>申请 Steam Web API Key</strong>
+            <p>点击前往 Steam 开发者页面申请 Key（需登录 Steam）</p>
+          </div>
+          <span class="key-arrow">→</span>
+        </a>
+
+        <form class="form" @submit.prevent="submit">
+          <label>
+            备注名称（可选）
+            <input v-model="form.label" type="text" placeholder="例如：主号 / 小号" :class="{ invalid: fieldErrors.label }" />
+            <span v-if="fieldErrors.label" class="field-error">{{ fieldErrors.label }}</span>
+          </label>
+          <label>
+            SteamID64 / 自定义 ID
+            <div class="row">
+              <input v-model="form.steamId" type="text" placeholder="76561198xxxxxxxx 或自定义 URL 名" :class="{ invalid: fieldErrors.steamId }" />
+              <button
+                v-if="form.steamId.trim() && !/^\d{17}$/.test(form.steamId.trim())"
+                type="button"
+                class="btn sm"
+                :disabled="loading"
+                @click="resolveVanity"
+              >解析</button>
+            </div>
+            <span v-if="fieldErrors.steamId" class="field-error">{{ fieldErrors.steamId }}</span>
+          </label>
+          <RegionSelect v-model="form.region" />
+          <label>
+            Web API Key
+            <input
+              v-model="form.webKey"
+              type="password"
+              :placeholder="isEditing ? '留空则不修改' : '必填'"
+              autocomplete="off"
+              :class="{ invalid: fieldErrors.webKey }"
+            />
+            <span v-if="fieldErrors.webKey" class="field-error">{{ fieldErrors.webKey }}</span>
+          </label>
+          <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
+          <button type="submit" class="btn primary block" :disabled="loading">
+            {{ loading ? '保存中…' : (isEditing ? '保存修改' : '添加账号') }}
+          </button>
+        </form>
+        <p class="hint">SteamID 与 Web Key 加密保存在本机。等级与游戏数来自本地缓存，仅点击列表中的刷新按钮才会向 Steam 请求更新。</p>
+        <div class="fx-box">
+          <h4>手动覆盖汇率</h4>
+          <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
+          <div v-if="visibleFxCurrencies.length" class="fx-grid">
+            <label v-for="c in visibleFxCurrencies" :key="c">
+              1 {{ c }} =
+              <input v-model="manualDraft[c]" type="number" min="0" step="0.0001" />
+              CNY
+            </label>
+          </div>
+          <p v-else class="hint">添加外区账号后将显示对应货币汇率</p>
+          <div class="fx-actions">
+            <button type="button" class="btn sm" :disabled="fxBusy" @click="onRefreshFx">刷新公开汇率</button>
+            <button type="button" class="btn sm primary" :disabled="fxBusy" @click="onSaveManual">保存手动汇率</button>
+          </div>
+          <p class="cache-time">来源 {{ ratesMeta.source || '—' }} · 更新 {{ ratesMeta.updatedAt || '尚未拉取' }}</p>
+        </div>
+        <div class="fx-box">
+          <h4>网络代理</h4>
+          <p class="hint">Steam WebAPI、商店价格/评测/标签、榜单、新闻与汇率请求共用同一出口。默认读取 Windows 系统代理。配置仅保存在本机，不上传。「测试代理连接」会同时探测 api.steampowered.com 与 store.steampowered.com。</p>
+          <label class="check-row">
+            <input type="checkbox" v-model="net.enabled" @change="saveNetwork({ quiet: true })" />
+            启用代理
+          </label>
+          <div class="proxy-modes">
+            <label><input type="radio" value="system" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 使用系统代理</label>
+            <label><input type="radio" value="custom" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 手动自定义代理</label>
+            <label><input type="radio" value="direct" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 不使用代理（直连）</label>
+          </div>
+          <label v-if="net.mode === 'custom'" class="proxy-url-row">
+            代理地址
+            <input
+              v-model="net.proxyUrl"
+              type="text"
+              class="proxy-url"
+              placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
+              @blur="saveNetwork({ quiet: true })"
+            />
+          </label>
+          <span v-if="netError" class="error">{{ netError }}</span>
+          <label class="timeout-row">
+            请求超时
+            <input v-model.number="net.timeoutSec" type="number" min="10" max="60" step="1" @change="saveNetwork({ quiet: true })" />
+            秒（10–60，默认 20）
+          </label>
+          <div class="fx-actions">
+            <button type="button" class="btn sm" :disabled="netBusy" @click="saveNetwork()">保存代理设置</button>
+            <button type="button" class="btn sm primary" :disabled="netBusy" @click="testProxy">
+              {{ netBusy ? '测试中…' : '测试代理连接' }}
+            </button>
+          </div>
+          <p v-if="netHint" class="cache-time">{{ netHint }}</p>
+        </div>
+      </section>
+    </div>
+
+    <Teleport to="body">
+      <div v-if="importOpen" class="modal-backdrop" @click.self="importOpen = false">
+        <div class="modal">
+          <header class="modal-head">
+            <h3>导入账号备份</h3>
+            <button type="button" class="close-btn" @click="importOpen = false">×</button>
+          </header>
+          <p class="modal-body">请选择导入方式。替换全部会清空现有账号，属于高危操作。</p>
+          <footer class="modal-foot">
+            <button type="button" class="btn" @click="importOpen = false">取消</button>
+            <button type="button" class="btn" :disabled="loading" @click="doImport(true)">合并导入</button>
+            <button type="button" class="btn danger" :disabled="loading" @click="doImport(false)">替换全部</button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: visible;
+  padding: 20px;
+  min-width: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: 24px;
+  align-items: start;
+}
+
+.list-section,
+.form-section {
+  min-width: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.section-head h3 { font-size: 15px; font-weight: 700; }
+.head-actions { display: flex; align-items: center; gap: 12px; }
+.count { font-size: 12px; color: var(--muted); }
+
+.acc-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acc-item {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.acc-item:hover {
+  border-color: var(--accent);
+  background: var(--row-hover);
+  box-shadow: 0 2px 10px rgba(26, 159, 255, 0.08);
+}
+
+.acc-item.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px rgba(26, 159, 255, 0.2);
+}
+
+.acc-item.selected {
+  border-color: #7ec4f0;
+}
+
+.acc-check { margin-top: 4px; flex-shrink: 0; }
+
+.acc-main { flex: 1; min-width: 0; }
+
+.acc-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.acc-name { font-weight: 600; font-size: 14px; }
+
+.current-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.region-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.acc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.meta-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.cache-time { font-size: 10px; color: var(--muted); }
+
+.tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tag.ok { background: var(--success-soft); color: var(--success); }
+
+.acc-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.icon-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.monitor-box {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.monitor-box h4 { font-size: 13px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.min-pt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110;
+}
+.modal { width: min(420px, 92vw); background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
+.modal-body { padding: 0 18px 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
+.close-btn { font-size: 22px; opacity: .6; }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+.key-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-2));
+  border: 1px solid #b8dcf5;
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.1s, box-shadow 0.15s;
+}
+
+.key-banner:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+
+.key-icon { font-size: 24px; }
+.key-banner strong { font-size: 13px; display: block; }
+.key-banner p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.key-arrow { margin-left: auto; color: var(--accent); font-size: 18px; }
+
+.form { display: flex; flex-direction: column; gap: 12px; }
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form input {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: var(--mono);
+}
+
+.form input.invalid { border-color: var(--danger); }
+
+.field-error {
+  font-size: 11px;
+  color: var(--danger);
+  font-weight: 400;
+}
+
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+
+.error { color: var(--danger); font-size: 12px; }
+
+.hint {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.fx-box {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fx-box h4 { font-size: 13px; }
+.fx-box .hint { margin-top: 0; }
+.fx-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.fx-grid label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.fx-grid input {
+  width: 88px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.fx-actions { display: flex; gap: 8px; }
+.check-row,
+.timeout-row,
+.proxy-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.proxy-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.proxy-modes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.proxy-url {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+.timeout-row input {
+  width: 64px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.backup-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.link {
+  font-size: 12px;
+  color: var(--accent);
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.link.danger { color: var(--danger); }
+
+.btn {
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.btn.sm { padding: 7px 12px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.block { width: 100%; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+}
+</style>

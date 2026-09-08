@@ -1,0 +1,81 @@
+/**
+ * @typedef {import('../types/compare').ComparePageConfig} ComparePageConfig
+ */
+
+const PUBLIC_HINT = '账号资料须公开；私密账号会跳过并提示，不中断批量流程。批量请求间隔 250ms，防止 Steam API 限流。'
+
+/** @type {Record<string, ComparePageConfig>} */
+export const COMPARE_CONFIGS = {
+  library: {
+    minAccount: 2,
+    showAppIdInput: false,
+    showCheckbox: true,
+    checkboxText: '包含0时长免费游戏',
+    actionBtnText: '开始比对',
+    riskTip: '',
+    isReverseApi: false,
+    emptyTitle: '尚未比对游戏库',
+    emptyDescription: '选择至少 2 个公开资料账号，查看共有游戏、各账号独有与全部汇总。',
+    hint: PUBLIC_HINT,
+  },
+  wishlist: {
+    minAccount: 2,
+    showAppIdInput: false,
+    showCheckbox: false,
+    checkboxText: '',
+    actionBtnText: '开始比对',
+    riskTip: '使用 IWishlistService 未文档化接口，愿望单须公开；价格/折扣来自商店 appdetails 批量查询。Steam 更新可能随时失效。',
+    isReverseApi: true,
+    emptyTitle: '尚未比对愿望单',
+    emptyDescription: '选择至少 2 个公开愿望单的账号，查看共同愿望、独有项与折扣标记。',
+    hint: PUBLIC_HINT,
+  },
+  achievement: {
+    minAccount: 2,
+    showAppIdInput: true,
+    showCheckbox: false,
+    checkboxText: '',
+    actionBtnText: '开始比对',
+    riskTip: '',
+    isReverseApi: false,
+    emptyTitle: '尚未比对成就',
+    emptyDescription: '输入游戏 AppID，并选择至少 2 个账号，查看共同解锁与各账号缺失成就。',
+    hint: PUBLIC_HINT,
+  },
+  friends: {
+    minAccount: 2,
+    showAppIdInput: false,
+    showCheckbox: false,
+    checkboxText: '',
+    actionBtnText: '开始比对',
+    riskTip: '好友列表须公开；私密账号会跳过并提示，不中断批量流程。',
+    isReverseApi: false,
+    emptyTitle: '尚未比对好友',
+    emptyDescription: '选择至少 2 个好友列表公开的账号，查看共同好友与各账号独有好友。',
+    hint: PUBLIC_HINT,
+  },
+  playtime: {
+    minAccount: 2,
+    showAppIdInput: false,
+    showCheckbox: true,
+    checkboxText: '包含0时长免费游戏',
+    actionBtnText: '开始统计',
+    riskTip: '',
+    isReverseApi: false,
+    emptyTitle: '尚未统计时长',
+    emptyDescription: '选择至少 2 个公开游戏库账号，汇总总时长、TOP 排行与跨账号对比。',
+    hint: PUBLIC_HINT,
+  },
+  inspect: {
+    minAccount: 1,
+    showAppIdInput: false,
+    showCheckbox: false,
+    checkboxText: '',
+    actionBtnText: '批量查询',
+    riskTip: '',
+    isReverseApi: false,
+    emptyTitle: '尚未检查账号',
+    emptyDescription: '输入至少 1 个 SteamID64，批量查看昵称、等级、游戏数、封禁与注册时间。',
+    hint: PUBLIC_HINT,
+  },
+}
