@@ -1,8 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
-  PeekStoreBrowseFeatured,
-  GetStoreBrowseFeatured,
   PeekStoreBrowseTags,
   GetStoreBrowseTags,
   SearchStoreBrowse,
@@ -12,13 +10,32 @@ import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { currencyForRegion } from '../utils/regions.js'
 import { fxEnabled, toCNY, formatCNY, rateMissing } from '../composables/useFx.js'
+import { useAppConfirm } from '../composables/useAppConfirm.js'
+import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
+import {
+  BROWSE_TYPES,
+  defaultTypeState,
+  category1Of,
+  priceCapOf,
+  priceStepOf,
+  sliderMaxOf,
+  isAnyPrice,
+  formatNativePrice,
+  formatCapCNY,
+  parseDisplayCents,
+  TAB_FILTER,
+} from '../utils/storeBrowseFilter.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
   activeId: { type: String, default: '' },
   region: { type: String, default: 'CN' },
+  mode: { type: String, default: 'store' },
 })
-const emit = defineEmits(['toast'])
+const emit = defineEmits(['toast', 'leave'])
+const confirm = useAppConfirm()
+const adultMode = computed(() => props.mode === 'adultonly')
+const ready = ref(props.mode !== 'adultonly' || !!egg.adultAck)
 
 const TABS = [
   { id: 'topSellers', label: '热销榜' },
@@ -27,11 +44,24 @@ const TABS = [
   { id: 'specials', label: '特惠打折' },
 ]
 const QUICK_IDS = [19, 21, 492, 122, 9, 599, 597, 4182, 3859]
-const CCS = ['CN', 'US', 'EU', 'JP', 'HK', 'RU', 'IN', 'TR', 'AR']
+const CCS = [
+  { code: 'CN', label: '国区' },
+  { code: 'UA', label: '乌区' },
+  { code: 'HK', label: '港区' },
+  { code: 'RU', label: '俄区' },
+  { code: 'IN', label: '印区' },
+  { code: 'TR', label: '土区' },
+  { code: 'AR', label: '阿区' },
+  { code: 'US', label: '美区' },
+  { code: 'JP', label: '日区' },
+]
+const LANGS = [
+  { value: 'schinese', label: '简体中文' },
+  { value: 'english', label: '英语' },
+]
 function initCC(r) {
   const s = String(r || 'CN').toUpperCase()
-  if (s === 'DE') return 'EU'
-  return CCS.includes(s) ? s : 'CN'
+  return CCS.some(c => c.code === s) ? s : 'CN'
 }
 
 const cc = ref(initCC(props.region))
@@ -42,6 +72,12 @@ const tagInput = ref('')
 const tagCSV = ref('')
 const catalog = ref([])
 const featured = ref(null)
+const priceValue = ref(sliderMaxOf(cc.value))
+const onlyDiscount = ref(false)
+const hideFree = ref(false)
+const chineseOnly = ref(false)
+const typeState = ref(defaultTypeState())
+let onlyDiscountWas = false
 const list = ref([])
 const total = ref(0)
 const start = ref(0)
@@ -54,23 +90,56 @@ const detailBusy = ref(false)
 const menu = ref(null)
 const sentinel = ref(null)
 const observer = new IntersectionObserver(onScrollEnd, { rootMargin: '120px' })
+let reqSeq = 0
+let reloadTimer = 0
 
 const steamId = computed(() => props.accounts.find(a => a.id === props.activeId)?.steamId || '')
 const owned = computed(() => new Set(ownedGamesFromCache(steamId.value).map(g => Number(g.appId))))
 const hasSearch = computed(() => !!search.value.trim())
 const listMode = computed(() => !!(hasSearch.value || tagCSV.value))
+const specialsLocked = computed(() => !adultMode.value && tab.value === 'specials' && !listMode.value)
+const onlyDiscountOn = computed(() => specialsLocked.value || onlyDiscount.value)
+const priceCap = computed(() => priceCapOf(cc.value))
+const priceStep = computed(() => priceStepOf(cc.value))
+const sliderMax = computed(() => sliderMaxOf(cc.value))
+const anyPrice = computed(() => isAnyPrice(priceValue.value, cc.value))
+const priceLabel = computed(() => anyPrice.value ? '任意价格' : formatNativePrice(priceValue.value, cc.value))
+const priceCnyHint = computed(() => {
+  void fxEnabled.value
+  return anyPrice.value ? '' : formatCapCNY(priceValue.value, cc.value)
+})
+const category1 = computed(() => category1Of(typeState.value))
 const quickTags = computed(() => {
   const byId = new Map(catalog.value.map(t => [t.id, t]))
   return QUICK_IDS.map(id => byId.get(id)).filter(t => t && t.name)
 })
-const cards = computed(() => {
+const rawCards = computed(() => {
   if (listMode.value) return list.value
-  return featured.value?.[tab.value] || []
+  return featured.value?.[tab.value] || list.value
+})
+const cards = computed(() => {
+  let rows = rawCards.value || []
+  if (hideFree.value) rows = rows.filter(g => !freeOf(g))
+  if (onlyDiscountOn.value) rows = rows.filter(g => g.discountPercent > 0)
+  if (!anyPrice.value) {
+    const cap = Number(priceValue.value) || 0
+    rows = rows.filter(g => {
+      if (freeOf(g)) return !hideFree.value
+      const cents = centsOf(g, false)
+      if (!(cents > 0)) return true
+      const cur = curOf(g)
+      const zero = /^(JPY|KRW|VND|CLP|ISK)$/.test(cur)
+      const amount = zero ? cents : cents / 100
+      return amount <= cap
+    })
+  }
+  return rows
 })
 const emptyText = computed(() => {
   if (error.value) return ''
-  if (tagCSV.value) return '没有匹配标签的游戏'
-  return '没有找到游戏'
+  if (!category1.value) return '没有找到符合条件的游戏'
+  if (tagCSV.value) return '没有找到符合条件的游戏'
+  return '没有找到符合条件的游戏'
 })
 
 function splitTags(s) {
@@ -102,15 +171,6 @@ function freeOf(item) {
   if (item?.isFree) return true
   const p = String(item?.price || '')
   return p === '免费' || /free/i.test(p)
-}
-
-function parseDisplayCents(text, currency) {
-  const m = String(text || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/)
-  if (!m) return 0
-  const n = Number(m[1])
-  if (!n) return 0
-  const zero = /^(JPY|KRW|VND|CLP|ISK)$/.test(String(currency || '').toUpperCase())
-  return zero ? Math.round(n) : Math.round(n * 100)
 }
 
 function centsOf(item, initial) {
@@ -149,24 +209,19 @@ function origCny(item) {
 }
 
 async function loadFeatured() {
-  loading.value = true
-  error.value = ''
-  warning.value = ''
-  try {
-    const peek = await PeekStoreBrowseFeatured(cc.value, lang.value)
-    if ((peek.topSellers || []).length || (peek.specials || []).length) featured.value = peek
-    const data = await GetStoreBrowseFeatured(cc.value, lang.value)
-    featured.value = data
-    warning.value = data.warning || ''
-    if (data.cacheExpired && data.fromCache) warning.value = data.warning || '网络不可用，已显示过期缓存'
-  } catch (e) {
-    if (!featured.value) error.value = e?.message || String(e)
-  } finally {
-    loading.value = false
-  }
+  await runSearch(true)
 }
 
 async function runSearch(reset) {
+  if (adultMode.value && !ready.value) return
+  if (!category1.value) {
+    list.value = []
+    total.value = 0
+    featured.value = null
+    loading.value = false
+    loadingMore.value = false
+    return
+  }
   if (reset) {
     start.value = 0
     list.value = []
@@ -174,16 +229,32 @@ async function runSearch(reset) {
   const busy = reset ? loading : loadingMore
   busy.value = true
   error.value = ''
+  const my = ++reqSeq
   try {
-    const data = await SearchStoreBrowse(search.value.trim(), cc.value, lang.value, start.value, tagCSV.value)
+    const data = await SearchStoreBrowse({
+      term: search.value.trim(),
+      cc: cc.value,
+      lang: lang.value,
+      start: start.value,
+      tagIds: tagCSV.value,
+      maxPrice: anyPrice.value ? '' : String(priceValue.value),
+      specials: onlyDiscountOn.value,
+      category1: category1.value,
+      filter: listMode.value || adultMode.value ? '' : (TAB_FILTER[tab.value] || ''),
+      adultOnly: adultMode.value,
+      chineseOnly: chineseOnly.value,
+    })
+    if (my !== reqSeq) return
     warning.value = data.warning || ''
     list.value = reset ? (data.items || []) : [...list.value, ...(data.items || [])]
     total.value = data.total || list.value.length
     start.value = list.value.length
+    if (!listMode.value) featured.value = null
   } catch (e) {
+    if (my !== reqSeq) return
     if (!list.value.length) error.value = e?.message || String(e)
   } finally {
-    busy.value = false
+    if (my === reqSeq) busy.value = false
   }
 }
 
@@ -221,11 +292,6 @@ function bindTagCSV(tokens) {
 
 function applyFilter() {
   if (!bindTagCSV(splitTags(tagInput.value))) return
-  if (!search.value.trim() && !tagCSV.value) {
-    list.value = []
-    total.value = 0
-    return
-  }
   runSearch(true)
 }
 
@@ -239,14 +305,43 @@ function toggleQuick(t) {
 }
 
 function pickTab(id) {
+  if (tab.value === 'specials' && id !== 'specials') onlyDiscount.value = onlyDiscountWas
+  if (id === 'specials') {
+    onlyDiscountWas = onlyDiscount.value
+    onlyDiscount.value = true
+  }
   tab.value = id
   tagInput.value = ''
   tagCSV.value = ''
+  runSearch(true)
 }
 
 function onRefresh() {
-  if (listMode.value) runSearch(true)
-  else loadFeatured()
+  runSearch(true)
+}
+
+function scheduleReload(ms) {
+  clearTimeout(reloadTimer)
+  reloadTimer = window.setTimeout(() => runSearch(true), ms == null ? 400 : ms)
+}
+
+function onPriceInput() {
+  scheduleReload(500)
+}
+
+function onDiscountChange(e) {
+  if (specialsLocked.value) {
+    e.target.checked = true
+    return
+  }
+  onlyDiscount.value = !!e.target.checked
+  scheduleReload(250)
+}
+
+function syncPriceSlider(prevCC) {
+  const wasAny = isAnyPrice(priceValue.value, prevCC || cc.value)
+  if (wasAny) priceValue.value = sliderMax.value
+  else if (priceValue.value > priceCap.value) priceValue.value = sliderMax.value
 }
 
 async function openDetail(item) {
@@ -271,7 +366,7 @@ async function copyId(id) {
   menu.value = null
   try {
     await ClipboardSetText(String(id))
-    emit('toast', `已复制 AppID ${id}`)
+    emit('toast', `已复制游戏编号 ${id}`)
   } catch {
     emit('toast', '复制失败')
   }
@@ -283,16 +378,20 @@ function onCtx(e, item) {
 }
 
 function onScrollEnd(entries) {
-  if (!listMode.value || loading.value || loadingMore.value) return
+  if (loading.value || loadingMore.value) return
   if (!entries[0]?.isIntersecting) return
   if (total.value && list.value.length >= total.value) return
   runSearch(false)
 }
 
-watch([cc, lang], () => {
+watch(cc, (now, prev) => {
+  syncPriceSlider(prev)
   featured.value = null
-  if (listMode.value) runSearch(true)
-  else loadFeatured()
+  scheduleReload(200)
+})
+watch(lang, () => {
+  featured.value = null
+  scheduleReload(200)
 })
 
 watch(search, (v, prev) => {
@@ -300,12 +399,32 @@ watch(search, (v, prev) => {
   applyFilter()
 })
 
-onMounted(() => {
+function openAdultHub() {
+  BrowserOpenURL('https://store.steampowered.com/adultonly/')
+}
+
+onMounted(async () => {
+  if (adultMode.value && !egg.adultAck) {
+    const ok = await confirm({
+      title: '成人内容确认',
+      message: '该分区对应 Steam 的成人内容商店，仅限年满 18 岁。\n列表来自商店公开检索，不会登录你的 Steam 账号。\n确认后才会加载。',
+    })
+    if (!ok) {
+      setLabNav('adultonly', false)
+      emit('leave')
+      return
+    }
+    setAdultAck(true)
+  }
+  ready.value = true
   loadFeatured()
   loadTags()
   if (sentinel.value) observer.observe(sentinel.value)
 })
-onUnmounted(() => observer.disconnect())
+onUnmounted(() => {
+  clearTimeout(reloadTimer)
+  observer.disconnect()
+})
 watch(sentinel, (el, prev) => {
   if (prev) observer.unobserve(prev)
   if (el) observer.observe(el)
@@ -314,20 +433,57 @@ watch(sentinel, (el, prev) => {
 
 <template>
   <div class="browse" @click="menu = null">
-    <div class="warn">⚠️ 实验性功能，商店接口存在限流、不稳定风险，仅供探索</div>
+    <div class="warn">{{ adultMode ? '该分区对应 Steam 成人内容商店，仅限年满 18 岁。实验性功能，商店接口存在限流、不稳定风险。' : '⚠️ 实验性功能，商店接口存在限流、不稳定风险，仅供探索' }}</div>
     <div class="toolbar">
       <select v-model="cc" class="ctl">
-        <option v-for="c in CCS" :key="c" :value="c">{{ c }}</option>
+        <option v-for="c in CCS" :key="c.code" :value="c.code">{{ c.label }}</option>
       </select>
       <select v-model="lang" class="ctl">
-        <option value="schinese">schinese</option>
-        <option value="english">english</option>
+        <option v-for="l in LANGS" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
       <input v-model="search" class="search" placeholder="搜索游戏名称" @keydown.enter="applyFilter" />
       <button type="button" class="btn" @click="applyFilter">搜索</button>
       <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
+      <button v-if="adultMode" type="button" class="btn" @click="openAdultHub">Steam 官网分区</button>
     </div>
-    <div v-if="!listMode" class="tabs">
+    <div class="filters">
+      <div class="filter-price">
+        <div class="price-readout">
+          <span>{{ priceLabel }}</span>
+          <span v-if="priceCnyHint" class="cny">≈ {{ priceCnyHint }}</span>
+        </div>
+        <input
+          v-model.number="priceValue"
+          class="price-range"
+          type="range"
+          min="0"
+          :max="sliderMax"
+          :step="priceStep"
+          @input="onPriceInput"
+        />
+        <div class="filter-checks">
+          <label class="check" :class="{ dim: specialsLocked }">
+            <input type="checkbox" :checked="onlyDiscountOn" :disabled="specialsLocked" @change="onDiscountChange" />
+            仅显示折扣商品
+          </label>
+          <label class="check">
+            <input v-model="hideFree" type="checkbox" />
+            隐藏免费游戏
+          </label>
+          <label class="check" title="简体或繁体中文均可">
+            <input v-model="chineseOnly" type="checkbox" @change="scheduleReload(250)" />
+            仅显示支持中文
+          </label>
+        </div>
+      </div>
+      <div class="filter-types">
+        <label v-for="t in BROWSE_TYPES" :key="t.id" class="check">
+          <input v-model="typeState[t.id]" type="checkbox" @change="scheduleReload(250)" />
+          {{ t.label }}
+        </label>
+      </div>
+    </div>
+    <div v-if="!listMode && !adultMode" class="tabs">
       <button v-for="t in TABS" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="pickTab(t.id)">{{ t.label }}</button>
     </div>
     <div v-if="!hasSearch" class="tags">
@@ -341,7 +497,7 @@ watch(sentinel, (el, prev) => {
       <input
         v-model="tagInput"
         class="search"
-        placeholder="输入Steam标签筛选（如：开放世界,魂类）"
+        placeholder="输入标签筛选（如：开放世界,魂类）"
         @keydown.enter="applyFilter"
       />
     </div>
@@ -377,7 +533,7 @@ watch(sentinel, (el, prev) => {
     <p v-if="loadingMore" class="hint">加载更多…</p>
 
     <div v-if="menu" class="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop>
-      <button type="button" @click="copyId(menu.item.appId)">复制 AppID</button>
+      <button type="button" @click="copyId(menu.item.appId)">复制游戏编号</button>
       <button type="button" @click="openStore(menu.item.appId); menu = null">外部浏览器打开商店</button>
     </div>
 
@@ -392,7 +548,7 @@ watch(sentinel, (el, prev) => {
             {{ priceNow(detail) }}
             <span v-if="priceCny(detail)"> ≈ {{ priceCny(detail) }}</span>
           </p>
-          <p v-if="detail.dlc?.length" class="hint">DLC {{ detail.dlc.length }} 项</p>
+          <p v-if="detail.dlc?.length" class="hint">追加内容 {{ detail.dlc.length }} 项</p>
           <div v-if="detail.screenshots?.length" class="shots">
             <img v-for="s in detail.screenshots" :key="s" :src="s" alt="" />
           </div>
@@ -410,6 +566,20 @@ watch(sentinel, (el, prev) => {
   background: #e8eaed; border-radius: 8px;
 }
 .toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filters {
+  display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: stretch;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface);
+}
+.filter-price { flex: 1 1 240px; min-width: 220px; display: flex; flex-direction: column; gap: 8px; }
+.filter-types {
+  flex: 1.3 1 320px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+}
+.price-readout { font-size: 12px; font-weight: 600; color: var(--text); display: flex; gap: 8px; align-items: baseline; }
+.price-range { width: 100%; accent-color: var(--accent); }
+.filter-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
+.check.dim { color: var(--muted); cursor: default; }
 .tags .search { flex: 1; min-width: 220px; }
 .ctl, .search, .btn {
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;

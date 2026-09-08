@@ -3,11 +3,17 @@ package steam
 import (
 	"encoding/json"
 	"html"
+	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"SteamTools/internal/models"
 )
+
+var browseZeroDec = map[string]struct{}{
+	"JPY": {}, "KRW": {}, "VND": {}, "CLP": {}, "ISK": {},
+}
 
 func parseBrowseCategory(raw json.RawMessage) []models.StoreBrowseItem {
 	if len(raw) == 0 {
@@ -15,16 +21,16 @@ func parseBrowseCategory(raw json.RawMessage) []models.StoreBrowseItem {
 	}
 	var cat struct {
 		Items []struct {
-			ID               json.RawMessage `json:"id"`
-			Name             string          `json:"name"`
-			Discounted       bool            `json:"discounted"`
-			DiscountPercent  int             `json:"discount_percent"`
-			OriginalPrice    int             `json:"original_price"`
-			FinalPrice       int             `json:"final_price"`
-			Currency         string          `json:"currency"`
-			LargeCapsule     string          `json:"large_capsule_image"`
-			SmallCapsule     string          `json:"small_capsule_image"`
-			HeaderImage      string          `json:"header_image"`
+			ID              json.RawMessage `json:"id"`
+			Name            string          `json:"name"`
+			Discounted      bool            `json:"discounted"`
+			DiscountPercent int             `json:"discount_percent"`
+			OriginalPrice   int             `json:"original_price"`
+			FinalPrice      int             `json:"final_price"`
+			Currency        string          `json:"currency"`
+			LargeCapsule    string          `json:"large_capsule_image"`
+			SmallCapsule    string          `json:"small_capsule_image"`
+			HeaderImage     string          `json:"header_image"`
 		} `json:"items"`
 	}
 	if json.Unmarshal(raw, &cat) != nil {
@@ -104,7 +110,7 @@ func trimMoney(n float64) string {
 	return strings.TrimRight(s, ".")
 }
 
-func parseBrowseSearchHTML(raw string) []models.StoreBrowseItem {
+func parseBrowseSearchHTML(raw, currency string) []models.StoreBrowseItem {
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
@@ -125,13 +131,15 @@ func parseBrowseSearchHTML(raw string) []models.StoreBrowseItem {
 		if i+1 < len(parts) {
 			chunk = parts[i+1]
 		}
-		out = append(out, fillSearchChunk(id, chunk))
+		out = append(out, fillSearchChunk(id, chunk, currency))
 	}
 	return out
 }
 
-func fillSearchChunk(id int, chunk string) models.StoreBrowseItem {
-	item := models.StoreBrowseItem{AppID: id, Name: "AppID " + strconv.Itoa(id), Capsule: browseCapsuleURL(id)}
+func fillSearchChunk(id int, chunk, currency string) models.StoreBrowseItem {
+	item := models.StoreBrowseItem{
+		AppID: id, Name: "AppID " + strconv.Itoa(id), Capsule: browseCapsuleURL(id), Currency: currency,
+	}
 	if tm := browseTitleRe.FindStringSubmatch(chunk); len(tm) > 1 {
 		item.Name = strings.TrimSpace(html.UnescapeString(tm[1]))
 	}
@@ -150,13 +158,75 @@ func fillSearchChunk(id int, chunk string) models.StoreBrowseItem {
 	if om := browseOrigRe.FindStringSubmatch(chunk); len(om) > 1 {
 		item.InitialPrice = strings.TrimSpace(html.UnescapeString(om[1]))
 	}
-	if item.Price == "" || strings.Contains(strings.ToLower(item.Price), "free") {
-		if strings.Contains(strings.ToLower(item.Price), "free") {
+	low := strings.ToLower(item.Price)
+	if item.Price == "" || strings.Contains(low, "free") || item.Price == "免费" {
+		if strings.Contains(low, "free") || item.Price == "免费" {
 			item.IsFree = true
 			item.Price = "免费"
 		}
 	}
+	if !item.IsFree {
+		item.PriceCents = parseSteamDisplayCents(item.Price, currency)
+		item.InitialCents = parseSteamDisplayCents(item.InitialPrice, currency)
+	}
 	return item
+}
+
+// parseSteamDisplayCents 解析商店列表价：乌区/俄区等用 1 959,00₴，美区用 $19.99。
+func parseSteamDisplayCents(text, currency string) int {
+	s := strings.TrimSpace(html.UnescapeString(text))
+	if s == "" {
+		return 0
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '.' || r == ',' || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+		case unicode.IsSpace(r):
+			// 千分位空格 / NBSP
+		}
+	}
+	s = b.String()
+	if s == "" {
+		return 0
+	}
+	lastComma := strings.LastIndexByte(s, ',')
+	lastDot := strings.LastIndexByte(s, '.')
+	switch {
+	case lastComma >= 0 && lastDot >= 0:
+		if lastComma > lastDot {
+			intPart := strings.ReplaceAll(s[:lastComma], ".", "")
+			intPart = strings.ReplaceAll(intPart, ",", "")
+			s = intPart + "." + s[lastComma+1:]
+		} else {
+			s = strings.ReplaceAll(s, ",", "")
+		}
+	case lastComma >= 0:
+		after := s[lastComma+1:]
+		if len(after) <= 2 {
+			s = strings.ReplaceAll(s[:lastComma], ",", "") + "." + after
+		} else {
+			s = strings.ReplaceAll(s, ",", "")
+		}
+	case lastDot >= 0:
+		first := strings.IndexByte(s, '.')
+		if first != lastDot {
+			s = strings.ReplaceAll(s[:lastDot], ".", "") + "." + s[lastDot+1:]
+		} else if len(s[lastDot+1:]) == 3 {
+			if _, zero := browseZeroDec[strings.ToUpper(strings.TrimSpace(currency))]; !zero {
+				s = strings.ReplaceAll(s, ".", "")
+			}
+		}
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	if _, ok := browseZeroDec[strings.ToUpper(strings.TrimSpace(currency))]; ok {
+		return int(math.Round(n))
+	}
+	return int(math.Round(n * 100))
 }
 
 func parseBrowseDetailBody(body []byte, appID int) (models.StoreBrowseDetailResult, bool) {

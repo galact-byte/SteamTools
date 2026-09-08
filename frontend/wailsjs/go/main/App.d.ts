@@ -34,7 +34,7 @@ export function ExportAccountInspectCSV(arg1:models.AccountInspectResult):Promis
 
 export function ExportAccountInspectJSON(arg1:models.AccountInspectResult):Promise<string>;
 
-export function ExportAccountsBackup():Promise<models.AccountsExportDTO>;
+export function ExportAccountsBackup(arg1:string):Promise<models.AccountsExportDTO>;
 
 export function ExportAchievementCompareJSON(arg1:models.AchievementCompareResult):Promise<string>;
 
@@ -124,9 +124,9 @@ export function GetWishlist():Promise<models.WishlistResult>;
 
 export function GetWishlistByAccountID(arg1:string):Promise<models.WishlistResult>;
 
-export function ImportAccountsBackup(arg1:string,arg2:boolean):Promise<models.AccountsImportResult>;
+export function ImportAccountsBackup(arg1:string,arg2:boolean,arg3:string):Promise<models.AccountsImportResult>;
 
-export function ImportAccountsBackupFile(arg1:boolean):Promise<models.AccountsImportResult>;
+export function ImportAccountsBackupFile(arg1:boolean,arg2:string):Promise<models.AccountsImportResult>;
 
 export function InspectAccounts(arg1:string):Promise<models.AccountInspectResult>;
 
@@ -158,7 +158,7 @@ export function RefreshOwnedStore(arg1:number,arg2:string):Promise<models.AppDet
 
 export function ResolveVanityURL(arg1:string,arg2:string):Promise<models.ResolveVanityResult>;
 
-export function SaveAccountsBackupFile():Promise<string>;
+export function SaveAccountsBackupFile(arg1:string):Promise<string>;
 
 export function SaveEggSettings(arg1: models.EggSettings):Promise<void>;
 
@@ -168,7 +168,7 @@ export function SaveNetworkSettings(arg1:models.NetworkSettingsDTO):Promise<mode
 
 export function SavePlainTextFile(arg1:string,arg2:string,arg3:string):Promise<string>;
 
-export function SearchStoreBrowse(arg1:string,arg2:string,arg3:string,arg4:number,arg5:string):Promise<models.StoreBrowseSearchResult>;
+export function SearchStoreBrowse(arg1:models.StoreBrowseQuery):Promise<models.StoreBrowseSearchResult>;
 
 export function SeedOwnedQueryCache(arg1:string,arg2:string,arg3:string):Promise<void>;
 

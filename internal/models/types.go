@@ -1,29 +1,38 @@
 package models
 
 type AccountDTO struct {
-	ID             string `json:"id"`
-	Label          string `json:"label"`
-	SteamID        string `json:"steamId"`
-	Region         string `json:"region"`
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	SteamID   string `json:"steamId"`
+	Region    string `json:"region"`
 	HasWebKey bool   `json:"hasWebKey"`
 	IsActive  bool   `json:"isActive"`
-	Level          int    `json:"level"`
-	GameCount      int    `json:"gameCount"`
-	CachedAt       string `json:"cachedAt"`
-	SteamName      string `json:"steamName"`
+	Level     int    `json:"level"`
+	GameCount int    `json:"gameCount"`
+	CachedAt  string `json:"cachedAt"`
+	SteamName string `json:"steamName"`
 }
 
 type AccountExportItem struct {
-	Label   string `json:"label"`
-	SteamID string `json:"steamId"`
-	Region  string `json:"region"`
-	WebKey  string `json:"webKey,omitempty"`
+	Label     string `json:"label"`
+	SteamID   string `json:"steamId"`
+	Region    string `json:"region"`
+	WebKey    string `json:"webKey,omitempty"`
+	WebKeyEnc string `json:"webKeyEnc,omitempty"`
+}
+
+type AccountsBackupCrypto struct {
+	Alg  string `json:"alg"`
+	KDF  string `json:"kdf"`
+	Iter int    `json:"iter"`
+	Salt string `json:"salt"`
 }
 
 type AccountsExportDTO struct {
-	Version  int                 `json:"version"`
-	Exported string              `json:"exported"`
-	Accounts []AccountExportItem `json:"accounts"`
+	Version  int                   `json:"version"`
+	Exported string                `json:"exported"`
+	Crypto   *AccountsBackupCrypto `json:"crypto,omitempty"`
+	Accounts []AccountExportItem   `json:"accounts"`
 }
 
 type AccountsImportResult struct {
@@ -595,10 +604,12 @@ type CacheKindStats struct {
 }
 
 type EggSettings struct {
-	ShowLabNav bool            `json:"showLabNav"`
-	LabNav     map[string]bool `json:"labNav"`
-	DebugMode  bool            `json:"debugMode"`
-	Found      bool            `json:"found"`
+	ShowLabNav  bool            `json:"showLabNav"`
+	LabNav      map[string]bool `json:"labNav"`
+	DebugMode   bool            `json:"debugMode"`
+	AdultAck    bool            `json:"adultAck"`
+	AdultUnlock bool            `json:"adultUnlock"`
+	Found       bool            `json:"found"`
 }
 
 type StoreBrowseItem struct {
@@ -623,6 +634,20 @@ type StoreBrowseFeaturedResult struct {
 	FromCache    bool              `json:"fromCache"`
 	CacheExpired bool              `json:"cacheExpired"`
 	Warning      string            `json:"warning"`
+}
+
+type StoreBrowseQuery struct {
+	Term        string `json:"term"`
+	CC          string `json:"cc"`
+	Lang        string `json:"lang"`
+	Start       int    `json:"start"`
+	TagIDs      string `json:"tagIds"`
+	MaxPrice    string `json:"maxPrice"`
+	Specials    bool   `json:"specials"`
+	Category1   string `json:"category1"`
+	Filter      string `json:"filter"`
+	AdultOnly   bool   `json:"adultOnly"`
+	ChineseOnly bool   `json:"chineseOnly"`
 }
 
 type StoreBrowseSearchResult struct {

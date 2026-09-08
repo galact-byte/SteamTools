@@ -15,6 +15,7 @@ export const PAGE_LABELS = {
   wishlist: '愿望单', achievements: '游戏成就',
   news: 'Steam新闻', players: 'Steam榜单', store: '游戏信息', reviews: '游戏评测',
   storebrowse: '实验‑商店浏览',
+  adultonly: '实验‑成人商店',
   accounts: '账号管理', logs: '运行日志', fx: '汇率',
 }
 

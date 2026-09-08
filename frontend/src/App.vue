@@ -109,21 +109,19 @@ const navGroups = [
 const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
 const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
 const visibleNavGroups = computed(() => {
-  const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id])
+  const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
   if (!extra.length) return navGroups
   return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...extra] })
 })
 const allNavItems = computed(() => {
   const items = [accountsNav, logsNav]
   visibleNavGroups.value.forEach(g => items.push(...g.items))
-  if (page.value === 'storebrowse' && !items.some(i => i.id === 'storebrowse')) {
-    const lab = LAB_NAV_ITEMS.find(i => i.id === 'storebrowse')
-    if (lab) items.push(lab)
-  }
+  const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
+  if (lab && !items.some(i => i.id === lab.id)) items.push(lab)
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse']
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse', 'adultonly']
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned' }
 const multiAccountPages = ['compare', 'inspect']
@@ -198,6 +196,14 @@ function toggleTheme() {
 }
 
 watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
+
+watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, (now, prev) => {
+  const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
+  if (lab && (!egg.labNav[lab.id] || (lab.secret && !egg.adultUnlock))) leaveLabPage()
+  if (now !== prev && LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))) {
+    collapsedGroups.value = { ...collapsedGroups.value, tools: false }
+  }
+})
 
 watch(page, (p, prev) => {
   const hubKind = COMPARE_PAGE_KIND[p]
@@ -677,6 +683,9 @@ function openGameInfo(appId) {
 }
 
 function goManage() { page.value = 'accounts' }
+function leaveLabPage() {
+  page.value = accounts.value.length ? 'owned' : 'accounts'
+}
 function openOwnedFromStats(filter) {
   ownedFocus.value = { ...(filter || {}), t: Date.now() }
   page.value = 'owned'
@@ -888,7 +897,7 @@ onUnmounted(() => {
               v-for="item in group.items"
               :key="item.id"
               class="nav-item nested"
-              :class="{ active: page === item.id, lab: item.id === 'storebrowse' }"
+              :class="{ active: page === item.id, lab: LAB_NAV_ITEMS.some(i => i.id === item.id) }"
               @click="page = item.id"
             >
               <span class="nav-icon">{{ item.icon }}</span>
@@ -915,6 +924,8 @@ onUnmounted(() => {
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
               <template v-else-if="page === 'players'">无需账号与WebKey，获取Steam官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。</template>
+              <template v-else-if="page === 'storebrowse'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
+              <template v-else-if="page === 'adultonly'">无需账号与密钥。对应 Steam 成人内容分区，仅限年满 18 岁。</template>
               <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
               <template v-else>选择账号后点击「查询」</template>
             </p>
@@ -1111,11 +1122,14 @@ onUnmounted(() => {
             @toast="showToast"
           />
           <StoreBrowseView
-            v-else-if="page === 'storebrowse'"
+            v-else-if="page === 'storebrowse' || page === 'adultonly'"
+            :key="page"
+            :mode="page === 'adultonly' ? 'adultonly' : 'store'"
             :accounts="accounts"
             :active-id="activeAccountId"
             :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
             @toast="showToast"
+            @leave="leaveLabPage"
           />
         </section>
       </main>

@@ -35,6 +35,7 @@ export namespace models {
 	    steamId: string;
 	    region: string;
 	    webKey?: string;
+	    webKeyEnc?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AccountExportItem(source);
@@ -46,6 +47,7 @@ export namespace models {
 	        this.steamId = source["steamId"];
 	        this.region = source["region"];
 	        this.webKey = source["webKey"];
+	        this.webKeyEnc = source["webKeyEnc"];
 	    }
 	}
 	export class AccountInspectRow {
@@ -115,9 +117,29 @@ export namespace models {
 		}
 	}
 	
+	export class AccountsBackupCrypto {
+	    alg: string;
+	    kdf: string;
+	    iter: number;
+	    salt: string;
+
+	    static createFrom(source: any = {}) {
+	        return new AccountsBackupCrypto(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alg = source["alg"];
+	        this.kdf = source["kdf"];
+	        this.iter = source["iter"];
+	        this.salt = source["salt"];
+	    }
+	}
+
 	export class AccountsExportDTO {
 	    version: number;
 	    exported: string;
+	    crypto?: AccountsBackupCrypto;
 	    accounts: AccountExportItem[];
 	
 	    static createFrom(source: any = {}) {
@@ -128,6 +150,7 @@ export namespace models {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
 	        this.exported = source["exported"];
+	        this.crypto = this.convertValues(source["crypto"], AccountsBackupCrypto);
 	        this.accounts = this.convertValues(source["accounts"], AccountExportItem);
 	    }
 	
@@ -971,6 +994,8 @@ export namespace models {
 	    showLabNav: boolean;
 	    labNav: Record<string, boolean>;
 	    debugMode: boolean;
+	    adultAck: boolean;
+	    adultUnlock: boolean;
 	    found: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -982,6 +1007,8 @@ export namespace models {
 	        this.showLabNav = source["showLabNav"];
 	        this.labNav = source["labNav"];
 	        this.debugMode = source["debugMode"];
+	        this.adultAck = source["adultAck"];
+	        this.adultUnlock = source["adultUnlock"];
 	        this.found = source["found"];
 	    }
 	}
@@ -1895,6 +1922,38 @@ export namespace models {
 		}
 	}
 	
+	export class StoreBrowseQuery {
+	    term: string;
+	    cc: string;
+	    lang: string;
+	    start: number;
+	    tagIds: string;
+	    maxPrice: string;
+	    specials: boolean;
+	    category1: string;
+	    filter: string;
+	    adultOnly: boolean;
+	    chineseOnly: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreBrowseQuery(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.term = source["term"];
+	        this.cc = source["cc"];
+	        this.lang = source["lang"];
+	        this.start = source["start"];
+	        this.tagIds = source["tagIds"];
+	        this.maxPrice = source["maxPrice"];
+	        this.specials = source["specials"];
+	        this.category1 = source["category1"];
+	        this.filter = source["filter"];
+	        this.adultOnly = source["adultOnly"];
+	        this.chineseOnly = source["chineseOnly"];
+	    }
+	}
 	export class StoreBrowseSearchResult {
 	    items: StoreBrowseItem[];
 	    total: number;

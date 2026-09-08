@@ -66,8 +66,8 @@ export function ExportAccountInspectJSON(arg1) {
   return window['go']['main']['App']['ExportAccountInspectJSON'](arg1);
 }
 
-export function ExportAccountsBackup() {
-  return window['go']['main']['App']['ExportAccountsBackup']();
+export function ExportAccountsBackup(arg1) {
+  return window['go']['main']['App']['ExportAccountsBackup'](arg1);
 }
 
 export function ExportAchievementCompareJSON(arg1) {
@@ -246,12 +246,12 @@ export function GetWishlistByAccountID(arg1) {
   return window['go']['main']['App']['GetWishlistByAccountID'](arg1);
 }
 
-export function ImportAccountsBackup(arg1, arg2) {
-  return window['go']['main']['App']['ImportAccountsBackup'](arg1, arg2);
+export function ImportAccountsBackup(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ImportAccountsBackup'](arg1, arg2, arg3);
 }
 
-export function ImportAccountsBackupFile(arg1) {
-  return window['go']['main']['App']['ImportAccountsBackupFile'](arg1);
+export function ImportAccountsBackupFile(arg1, arg2) {
+  return window['go']['main']['App']['ImportAccountsBackupFile'](arg1, arg2);
 }
 
 export function InspectAccounts(arg1) {
@@ -314,8 +314,8 @@ export function ResolveVanityURL(arg1, arg2) {
   return window['go']['main']['App']['ResolveVanityURL'](arg1, arg2);
 }
 
-export function SaveAccountsBackupFile() {
-  return window['go']['main']['App']['SaveAccountsBackupFile']();
+export function SaveAccountsBackupFile(arg1) {
+  return window['go']['main']['App']['SaveAccountsBackupFile'](arg1);
 }
 
 export function SaveEggSettings(arg1) {
@@ -334,8 +334,8 @@ export function SavePlainTextFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['SavePlainTextFile'](arg1, arg2, arg3);
 }
 
-export function SearchStoreBrowse(arg1, arg2, arg3, arg4, arg5) {
-  return window['go']['main']['App']['SearchStoreBrowse'](arg1, arg2, arg3, arg4, arg5);
+export function SearchStoreBrowse(arg1) {
+  return window['go']['main']['App']['SearchStoreBrowse'](arg1);
 }
 
 export function SeedOwnedQueryCache(arg1, arg2, arg3) {

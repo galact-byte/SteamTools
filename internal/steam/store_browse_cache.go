@@ -130,6 +130,63 @@ func saveSearchCache(key string, result models.StoreBrowseSearchResult) {
 	saveBrowseFile(d)
 }
 
+type adultCacheFile struct {
+	Version int                          `json:"version"`
+	Search  map[string]browseSearchCache `json:"search"`
+}
+
+func adultCachePath() string {
+	return filepath.Join(settings.ConfigDir(), "store_adult.json")
+}
+
+func loadAdultFile() adultCacheFile {
+	d := adultCacheFile{Version: 1, Search: map[string]browseSearchCache{}}
+	raw, err := os.ReadFile(adultCachePath())
+	if err != nil {
+		return d
+	}
+	_ = json.Unmarshal(raw, &d)
+	if d.Search == nil {
+		d.Search = map[string]browseSearchCache{}
+	}
+	return d
+}
+
+func saveAdultFile(d adultCacheFile) {
+	d.Version = 1
+	dir := settings.ConfigDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(adultCachePath(), raw, 0o600)
+}
+
+func loadAdultSearchCache(key string) (models.StoreBrowseSearchResult, time.Time, bool) {
+	browseFileMu.Lock()
+	defer browseFileMu.Unlock()
+	rec, ok := loadAdultFile().Search[key]
+	if !ok || rec.At == "" {
+		return models.StoreBrowseSearchResult{}, time.Time{}, false
+	}
+	at, ok := browseAge(rec.At)
+	if !ok {
+		return models.StoreBrowseSearchResult{}, time.Time{}, false
+	}
+	return rec.Result, at, true
+}
+
+func saveAdultSearchCache(key string, result models.StoreBrowseSearchResult) {
+	browseFileMu.Lock()
+	defer browseFileMu.Unlock()
+	d := loadAdultFile()
+	d.Search[key] = browseSearchCache{At: result.CachedAt, Result: result}
+	saveAdultFile(d)
+}
+
 func loadDetailCache(key string) (models.StoreBrowseDetailResult, time.Time, bool) {
 	browseFileMu.Lock()
 	defer browseFileMu.Unlock()
