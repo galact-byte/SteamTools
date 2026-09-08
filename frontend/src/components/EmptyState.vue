@@ -1,6 +1,7 @@
 <script setup>
+import Icon from './Icon.vue'
 defineProps({
-  icon: { type: String, default: '📭' },
+  icon: { type: String, default: 'inbox' },
   title: { type: String, default: '暂无数据' },
   description: { type: String, default: '' },
   hint: { type: String, default: '' },
@@ -10,7 +11,7 @@ defineProps({
 
 <template>
   <div class="empty-state" :class="{ private: private }">
-    <span class="empty-icon">{{ private ? '🔒' : icon }}</span>
+    <span class="empty-icon"><Icon :name="private ? 'lock' : icon" :size="36" :stroke="1.5" /></span>
     <strong>{{ private ? '账号资料私有，无法获取数据' : title }}</strong>
     <p v-if="description">{{ description }}</p>
     <p v-if="hint" class="empty-hint">{{ hint }}</p>
@@ -38,9 +39,12 @@ defineProps({
 }
 
 .empty-icon {
-  font-size: 32px;
+  display: inline-flex;
   margin-bottom: 4px;
+  color: var(--muted);
+  opacity: 0.7;
 }
+.empty-state.private .empty-icon { color: var(--warn); opacity: 0.85; }
 
 .empty-state strong {
   color: var(--text);

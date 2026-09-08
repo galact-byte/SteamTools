@@ -167,6 +167,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
   top: 0;
   z-index: 1;
   user-select: none;
+  border-bottom: 2px solid rgba(102, 192, 244, 0.35);
 }
 
 .data-table th.sortable {

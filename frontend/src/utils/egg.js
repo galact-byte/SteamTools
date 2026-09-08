@@ -11,7 +11,7 @@ export const APP_VERSION = '0.1.0'
 export const APP_BUILD_TIME = '2026-09-08'
 
 export const LAB_NAV_ITEMS = [
-  { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },
+  { id: 'storebrowse', label: '实验‑商店浏览', icon: 'flask' },
 ]
 
 const FLAVORS = [

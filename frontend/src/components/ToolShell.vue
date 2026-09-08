@@ -2,6 +2,7 @@
 import { useSlots } from 'vue'
 import EmptyState from './EmptyState.vue'
 import ErrorSummary from './ErrorSummary.vue'
+import Icon from './Icon.vue'
 
 const slots = useSlots()
 
@@ -14,7 +15,7 @@ defineProps({
   warn: { type: String, default: '' },
   emptyTitle: { type: String, default: '尚未查询' },
   emptyDescription: { type: String, default: '' },
-  emptyIcon: { type: String, default: '🔎' },
+  emptyIcon: { type: String, default: 'search' },
   skeleton: { type: String, default: 'rows' },
   skeletonCount: { type: Number, default: 6 },
 })
@@ -26,7 +27,7 @@ defineProps({
       <slot name="toolbar" />
     </div>
 
-    <div v-if="warn" class="warn-banner sticky-warn">⚠️ {{ warn }}</div>
+    <div v-if="warn" class="warn-banner sticky-warn"><Icon name="alert" :size="15" class="warn-ico" /><span>{{ warn }}</span></div>
     <div v-if="hint" class="hint-bar">{{ hint }}</div>
 
     <div v-if="loading && hasResult" class="refresh-hint">正在刷新最新数据…</div>

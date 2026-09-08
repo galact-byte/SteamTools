@@ -71,7 +71,7 @@ async function copySummary() {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="🏆"
+    empty-icon="trophy"
     empty-title="输入游戏 AppID 查询成就"
     empty-description="选择上方账号后输入单个 AppID。将合并成就定义与玩家解锁状态；游戏未开放成就 API 时会失败。"
     hint="合并 Schema 定义与玩家解锁状态，展示已解锁 / 未解锁成就。游戏不开放成就 API 会返回失败。"

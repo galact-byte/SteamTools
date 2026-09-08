@@ -4,6 +4,7 @@ import { ExportTableSheetsXLSX } from '../../wailsjs/go/main/App'
 import { useQueryHotkey } from '../composables/useAppConfirm.js'
 import { readQueryCache } from '../utils/queryCache.js'
 import { missingGenreIdsFromMap } from '../utils/genreCache.js'
+import Icon from './Icon.vue'
 import {
   ownedGenreJob,
   ensureGenreHooks,
@@ -469,7 +470,7 @@ function submitSingle() {
 
     <details class="fold" :open="singleOpen" @toggle="singleOpen = $event.target.open">
       <summary>单游戏详细统计查询（原功能）</summary>
-      <div class="warn-banner">⚠️ 大量游戏不开放游戏统计 API，返回失败属于正常现象。</div>
+      <div class="warn-banner"><Icon name="alert" :size="15" class="warn-ico" /><span>大量游戏不开放游戏统计 API，返回失败属于正常现象。</span></div>
       <div class="appid-bar">
         <label>游戏 AppID</label>
         <input v-model="appId" type="text" inputmode="numeric" placeholder="例如 730" />

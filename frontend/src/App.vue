@@ -51,6 +51,8 @@ import LogsView from './components/LogsView.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
+import Icon from './components/Icon.vue'
+import { loadWallpaper } from './composables/useWallpaper.js'
 import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
 import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
@@ -66,48 +68,48 @@ const navGroups = [
     id: 'profile-info',
     label: '账号基础信息',
     items: [
-      { id: 'dashboard', label: '账号总览', icon: '📈' },
-      { id: 'profile', label: '用户资料', icon: '👤' },
-      { id: 'badges', label: '等级徽章', icon: '🏅' },
-      { id: 'bans', label: 'VAC 封禁', icon: '🛡️' },
-      { id: 'friends', label: '好友列表', icon: '👥' },
+      { id: 'dashboard', label: '账号总览', icon: 'dashboard' },
+      { id: 'profile', label: '用户资料', icon: 'user' },
+      { id: 'badges', label: '等级徽章', icon: 'award' },
+      { id: 'bans', label: 'VAC 封禁', icon: 'shield' },
+      { id: 'friends', label: '好友列表', icon: 'users' },
     ],
   },
   {
     id: 'library',
     label: '游戏库相关',
     items: [
-      { id: 'owned', label: '拥有游戏', icon: '🎮' },
-      { id: 'recent', label: '最近游玩', icon: '🕹️' },
-      { id: 'gamestats', label: '游戏统计', icon: '📊' },
+      { id: 'owned', label: '拥有游戏', icon: 'gamepad' },
+      { id: 'recent', label: '最近游玩', icon: 'history' },
+      { id: 'gamestats', label: '游戏统计', icon: 'bar-chart' },
     ],
   },
   {
     id: 'compare',
     label: '多账号比对',
     items: [
-      { id: 'compare', label: '多账号比对中心', icon: '🔀' },
-      { id: 'inspect', label: '账号检查', icon: '🔍' },
+      { id: 'compare', label: '多账号比对中心', icon: 'compare' },
+      { id: 'inspect', label: '账号检查', icon: 'search' },
     ],
   },
   {
     id: 'wishlist',
     label: '愿望单',
-    items: [{ id: 'wishlist', label: '愿望单', icon: '💙' }],
+    items: [{ id: 'wishlist', label: '愿望单', icon: 'heart' }],
   },
   {
     id: 'tools',
     label: '全局游戏工具',
     items: [
-      { id: 'achievements', label: '游戏成就', icon: '🏆' },
-      { id: 'news', label: 'Steam新闻', icon: '📰' },
-      { id: 'players', label: 'Steam榜单', icon: '📊' },
+      { id: 'achievements', label: '游戏成就', icon: 'trophy' },
+      { id: 'news', label: 'Steam新闻', icon: 'newspaper' },
+      { id: 'players', label: 'Steam榜单', icon: 'trending-up' },
     ],
   },
 ]
 
-const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
-const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
+const accountsNav = { id: 'accounts', label: '账号管理', icon: 'settings' }
+const logsNav = { id: 'logs', label: '运行日志', icon: 'clipboard' }
 const visibleNavGroups = computed(() => {
   const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id])
   if (!extra.length) return navGroups
@@ -163,6 +165,7 @@ const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = crea
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
 
 const pageTitle = computed(() => allNavItems.value.find(n => n.id === page.value)?.label || '')
+const pageIcon = computed(() => allNavItems.value.find(n => n.id === page.value)?.icon || '')
 const pageBusy = computed(() => !!loading.value[page.value])
 const needsAccount = computed(() => !noAccountPages.includes(page.value))
 const showQueryBar = computed(() => {
@@ -817,6 +820,7 @@ async function pollWishlistAccount(settings, accId, lastPrices) {
 
 onMounted(async () => {
   applyTheme()
+  loadWallpaper()
   startEggClock()
   await hydrateEggSettings()
   bindTaskToast(showToast)
@@ -849,6 +853,7 @@ onUnmounted(() => {
 
 <template>
   <div class="shell">
+    <div class="app-bg" aria-hidden="true"></div>
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -866,7 +871,7 @@ onUnmounted(() => {
           :class="{ active: page === accountsNav.id }"
           @click="page = accountsNav.id"
         >
-          <span class="nav-icon">{{ accountsNav.icon }}</span>
+          <span class="nav-icon"><Icon :name="accountsNav.icon" :size="17" /></span>
           <span>{{ accountsNav.label }}</span>
         </button>
         <button
@@ -874,7 +879,7 @@ onUnmounted(() => {
           :class="{ active: page === logsNav.id }"
           @click="page = logsNav.id"
         >
-          <span class="nav-icon">{{ logsNav.icon }}</span>
+          <span class="nav-icon"><Icon :name="logsNav.icon" :size="17" /></span>
           <span>{{ logsNav.label }}</span>
         </button>
 
@@ -891,7 +896,7 @@ onUnmounted(() => {
               :class="{ active: page === item.id, lab: item.id === 'storebrowse' }"
               @click="page = item.id"
             >
-              <span class="nav-icon">{{ item.icon }}</span>
+              <span class="nav-icon"><Icon :name="item.icon" :size="17" /></span>
               <span>{{ item.label }}</span>
             </button>
           </div>
@@ -907,7 +912,7 @@ onUnmounted(() => {
       <main class="main">
         <header class="topbar">
           <div>
-            <h1>{{ pageTitle }}</h1>
+            <h1><Icon v-if="pageIcon" :name="pageIcon" :size="22" class="page-ico" /><span>{{ pageTitle }}</span></h1>
             <p class="top-sub">
               <template v-if="page === 'accounts'">统一管理 SteamID 与 Web API Key</template>
               <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
@@ -925,8 +930,8 @@ onUnmounted(() => {
               汇率换算
             </label>
             <TaskCenter :accounts="accounts" />
-            <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" @click="toggleTheme">
-              {{ theme === 'dark' ? '☀️' : '🌙' }}
+            <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+              <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" />
             </button>
           </div>
         </header>
@@ -1152,6 +1157,38 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+/* 自设壁纸层：固定铺满窗口，位于内容之下 */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--wp-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: scale(1.06);
+  filter: blur(var(--wp-blur, 0px));
+}
+.app-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 18, var(--wp-dim, 0.45));
+}
+html:not(.has-wallpaper) .app-bg { display: none; }
+.sidebar, .main-col { position: relative; z-index: 1; }
+html.has-wallpaper .main {
+  background: radial-gradient(1200px 400px at 10% -10%, rgba(102,192,244,0.10), transparent 55%);
+}
+html.has-wallpaper .sidebar {
+  background: linear-gradient(180deg, rgba(15,20,26,0.64) 0%, rgba(20,30,44,0.56) 55%, rgba(15,20,26,0.66) 100%);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  border-right-color: rgba(255,255,255,0.10);
+}
+html.has-wallpaper .topbar { position: relative; z-index: 1; }
+
 .main-col {
   display: flex;
   flex-direction: column;
@@ -1214,13 +1251,15 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 6px 10px;
+  margin-top: 6px;
+  padding: 8px 10px 6px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: rgba(199, 213, 224, 0.45);
+  letter-spacing: 0.06em;
+  color: rgba(199, 213, 224, 0.42);
   text-align: left;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .nav-group-head:hover { color: rgba(199, 213, 224, 0.75); }
@@ -1284,7 +1323,16 @@ onUnmounted(() => {
   box-shadow: 0 0 8px rgba(102, 192, 244, 0.6);
 }
 
-.nav-icon { font-size: 14px; width: 20px; text-align: center; }
+.nav-icon {
+  width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  opacity: 0.9;
+}
+.nav-item.active .nav-icon { opacity: 1; color: #66c0f4; }
+.nav-item:hover .nav-icon { color: #66c0f4; }
 
 .sidebar-credit {
   display: flex;
@@ -1318,7 +1366,17 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.topbar h1 { font-size: 22px; font-weight: 700; }
+.topbar h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.topbar h1 .page-ico {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
 
 .top-sub {
   margin-top: 4px;
@@ -1345,13 +1403,18 @@ onUnmounted(() => {
 .fx-disclaimer.warn { color: var(--warn); }
 
 .theme-toggle {
-  font-size: 18px;
-  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
   border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
+  color: var(--muted);
   line-height: 1;
+  transition: background 0.15s, color 0.15s;
 }
+.theme-toggle:hover { color: var(--text); }
 
 .theme-toggle:hover { background: var(--surface-2); }
 

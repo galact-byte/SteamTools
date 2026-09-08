@@ -9,6 +9,7 @@ import {
   GetStoreBrowseDetails,
 } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
+import Icon from './Icon.vue'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { currencyForRegion } from '../utils/regions.js'
 import { fxEnabled, toCNY, formatCNY, rateMissing } from '../composables/useFx.js'
@@ -314,7 +315,7 @@ watch(sentinel, (el, prev) => {
 
 <template>
   <div class="browse" @click="menu = null">
-    <div class="warn">⚠️ 实验性功能，商店接口存在限流、不稳定风险，仅供探索</div>
+    <div class="warn"><Icon name="alert" :size="14" class="warn-ico" /><span>实验性功能，商店接口存在限流、不稳定风险，仅供探索</span></div>
     <div class="toolbar">
       <select v-model="cc" class="ctl">
         <option v-for="c in CCS" :key="c" :value="c">{{ c }}</option>
@@ -406,9 +407,11 @@ watch(sentinel, (el, prev) => {
 <style scoped>
 .browse { display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 0 4px 16px; }
 .warn {
+  display: flex; align-items: center; gap: 7px;
   margin: 0; padding: 8px 12px; font-size: 12px; color: #5b6b7c;
   background: #e8eaed; border-radius: 8px;
 }
+.warn .warn-ico { flex: 0 0 auto; color: var(--warn); }
 .toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .tags .search { flex: 1; min-width: 220px; }
 .ctl, .search, .btn {

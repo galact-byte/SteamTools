@@ -246,7 +246,7 @@ function submit(force) {
 
     <EmptyState
       v-else
-      icon="🔀"
+      icon="compare"
       :title="config.emptyTitle"
       :description="config.emptyDescription"
       hint="勾选上方已保存账号即可开始，无需手动输入 SteamID。"

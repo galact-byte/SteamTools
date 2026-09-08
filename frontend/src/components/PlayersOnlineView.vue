@@ -67,7 +67,7 @@ function openStore(appId) {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="📊"
+    empty-icon="trending-up"
     empty-title="Steam 官方公开榜单"
     empty-description="无需账号与WebKey，获取Steam官方公开榜单数据，支持刷新。"
     hint="无需账号与WebKey，获取Steam官方公开榜单数据，支持刷新。"

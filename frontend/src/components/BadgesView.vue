@@ -14,6 +14,7 @@ import {
 } from '../utils/badgeMeta.js'
 import EmptyState from './EmptyState.vue'
 import DataTable from './DataTable.vue'
+import Icon from './Icon.vue'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -163,7 +164,7 @@ function formatXPCell(n) {
                 loading="lazy"
                 @error="onImgError"
               />
-              <span class="badge-ph" :class="{ shown: !row.icon, foil: Number(row.borderColor) === 1 }">🏅</span>
+              <span class="badge-ph" :class="{ shown: !row.icon, foil: Number(row.borderColor) === 1 }"><Icon name="award" :size="22" :stroke="1.6" /></span>
               <div class="badge-text">
                 <button type="button" class="badge-name" :title="'打开 ' + row.name" @click="openBadge(row)">
                   {{ row.name }}
@@ -347,13 +348,14 @@ function formatXPCell(n) {
   background: var(--accent-soft);
   border: 1px solid var(--border);
   flex-shrink: 0;
-  font-size: 18px;
+  color: var(--accent);
 }
 
 .badge-ph.shown { display: flex; }
 
 .badge-ph.foil {
   background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .badge-text { min-width: 0; }

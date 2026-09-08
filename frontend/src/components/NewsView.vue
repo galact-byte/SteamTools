@@ -37,7 +37,7 @@ function openUrl(url) {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="📰"
+    empty-icon="newspaper"
     empty-title="Steam 官方公开新闻"
     empty-description="无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。"
     hint="无需账号与WebKey，获取Steam官方公开平台新闻，支持刷新。"

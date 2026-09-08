@@ -24,9 +24,11 @@ import { loadMonitorSettings, saveMonitorSettings } from '../utils/wishlistMonit
 import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
 import EmptyState from './EmptyState.vue'
 import RegionSelect from './RegionSelect.vue'
+import Icon from './Icon.vue'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
 import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
+import { wallpaper, setWallpaperFromFile, setDim, setBlur, clearWallpaper } from '../composables/useWallpaper.js'
 
 const ratesMeta = fxMeta
 
@@ -331,6 +333,15 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
+const wpInput = ref(null)
+function pickWallpaper() { wpInput.value?.click() }
+async function onWallpaperChange(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  const r = await setWallpaperFromFile(file)
+  emit('toast', r.ok ? '壁纸已应用' : r.message)
+}
 const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0 })
 const cachePick = ref({
   store: true,
@@ -608,17 +619,17 @@ async function onClearCache() {
               <div class="acc-meta">
                 <span class="meta-chip">Lv.{{ a.cachedAt ? (a.level || 0) : '—' }}</span>
                 <span class="meta-chip">{{ a.cachedAt ? (a.gameCount || 0) : '—' }} 款游戏</span>
-                <span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? 'Key ✓' : '缺 Key' }}</span>
+                <span class="tag" :class="{ ok: a.hasWebKey }"><template v-if="a.hasWebKey">Key <Icon name="check" :size="12" :stroke="2.5" class="tag-ico" /></template><template v-else>缺 Key</template></span>
                 <span v-if="a.cachedAt" class="cache-time">缓存 {{ formatCachedAt(a.cachedAt) }}</span>
                 <span v-else class="cache-time">未缓存</span>
               </div>
             </div>
             <div class="acc-actions" @click.stop>
-              <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" :disabled="loading" @click="setActive(a.id)">★</button>
-              <button type="button" class="icon-btn" title="刷新缓存" :disabled="loading" @click="refreshCache(a.id)">↻</button>
-              <button type="button" class="icon-btn" title="编辑" :disabled="loading" @click="startEdit(a)">✎</button>
-              <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" :disabled="loading" @click="toggleMonitorAccount(a.id)">％</button>
-              <button type="button" class="icon-btn danger" title="删除" :disabled="loading" @click="remove(a.id)">✕</button>
+              <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" aria-label="设为当前账号" :disabled="loading" @click="setActive(a.id)"><Icon name="star" :size="15" /></button>
+              <button type="button" class="icon-btn" title="刷新缓存" aria-label="刷新缓存" :disabled="loading" @click="refreshCache(a.id)"><Icon name="refresh" :size="15" /></button>
+              <button type="button" class="icon-btn" title="编辑" aria-label="编辑账号" :disabled="loading" @click="startEdit(a)"><Icon name="edit" :size="15" /></button>
+              <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" aria-label="切换愿望单折扣监控" :disabled="loading" @click="toggleMonitorAccount(a.id)"><Icon name="percent" :size="15" /></button>
+              <button type="button" class="icon-btn danger" title="删除" aria-label="删除账号" :disabled="loading" @click="remove(a.id)"><Icon name="trash" :size="15" /></button>
             </div>
           </li>
         </ul>
@@ -630,14 +641,6 @@ async function onClearCache() {
           <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">进入比对中心</button>
           <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">批量巡检</button>
         </div>
-
-        <div class="monitor-box">
-          <h4>愿望单折扣监控</h4>
-          <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对点过 ％ 的账号轮询）</label>
-          <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
-          <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
-          <p class="hint">关闭总开关后不会轮询。降价达阈值时发送 Windows 桌面通知，点击通知可打开商店页。</p>
-        </div>
       </section>
 
       <section class="form-section">
@@ -647,12 +650,12 @@ async function onClearCache() {
         </div>
 
         <a class="key-banner" href="#" @click.prevent="openKeyPage">
-          <span class="key-icon">🔑</span>
+          <span class="key-icon"><Icon name="key" :size="22" /></span>
           <div>
             <strong>申请 Steam Web API Key</strong>
             <p>点击前往 Steam 开发者页面申请 Key（需登录 Steam）</p>
           </div>
-          <span class="key-arrow">→</span>
+          <span class="key-arrow"><Icon name="arrow-right" :size="18" /></span>
         </a>
 
         <form class="form" @submit.prevent="submit">
@@ -693,6 +696,35 @@ async function onClearCache() {
           </button>
         </form>
         <p class="hint">SteamID 与 Web Key 加密保存在本机。等级与游戏数来自本地缓存，仅点击列表中的刷新按钮才会向 Steam 请求更新。</p>
+      </section>
+    </div>
+
+    <div class="settings-grid">
+        <div class="monitor-box appearance-box">
+          <h4>外观 · 自设壁纸</h4>
+          <p class="hint">为你的个人面板换上喜欢的背景图。图片仅保存在本机，不上传、不联网。</p>
+          <div class="wp-actions">
+            <button type="button" class="btn sm" @click="pickWallpaper"><Icon name="image" :size="14" /> 选择壁纸</button>
+            <button type="button" class="btn sm" :disabled="!wallpaper.image" @click="clearWallpaper"><Icon name="trash" :size="14" /> 清除壁纸</button>
+            <input ref="wpInput" type="file" accept="image/*" class="wp-file" @change="onWallpaperChange" />
+          </div>
+          <label class="wp-slider">暗度 {{ wallpaper.dim }}%
+            <input type="range" min="0" max="80" step="5" :value="wallpaper.dim" :disabled="!wallpaper.image" @input="setDim($event.target.value)" />
+          </label>
+          <label class="wp-slider">模糊 {{ wallpaper.blur }}px
+            <input type="range" min="0" max="24" step="2" :value="wallpaper.blur" :disabled="!wallpaper.image" @input="setBlur($event.target.value)" />
+          </label>
+          <p v-if="wallpaper.image" class="hint">提高暗度可让列表、表格文字更清晰。</p>
+        </div>
+
+        <div class="monitor-box">
+          <h4>愿望单折扣监控</h4>
+          <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对开启了折扣监控的账号轮询）</label>
+          <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
+          <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
+          <p class="hint">关闭总开关后不会轮询。降价达阈值时发送 Windows 桌面通知，点击通知可打开商店页。</p>
+        </div>
+
         <div class="fx-box">
           <h4>手动覆盖汇率</h4>
           <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
@@ -759,7 +791,6 @@ async function onClearCache() {
             </button>
           </div>
         </div>
-      </section>
     </div>
 
     <Teleport to="body">
@@ -796,6 +827,19 @@ async function onClearCache() {
   grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
   gap: 24px;
   align-items: start;
+}
+
+.settings-grid {
+  margin-top: 24px;
+  column-width: 340px;
+  column-gap: 16px;
+}
+.settings-grid > .monitor-box,
+.settings-grid > .fx-box {
+  margin-top: 0;
+  margin-bottom: 16px;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
 }
 
 .list-section,
@@ -907,12 +951,16 @@ code {
 .cache-time { font-size: 10px; color: var(--muted); }
 
 .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--danger-soft);
   color: var(--danger);
 }
+.tag .tag-ico { margin-top: -1px; }
 
 .tag.ok { background: var(--success-soft); color: var(--success); }
 
@@ -925,14 +973,17 @@ code {
 }
 
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 13px;
   line-height: 1;
   color: var(--muted);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -960,6 +1011,12 @@ code {
   gap: 8px;
 }
 .monitor-box h4 { font-size: 13px; }
+.wp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wp-actions .btn.sm { display: inline-flex; align-items: center; gap: 5px; }
+.wp-file { display: none; }
+.wp-slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.wp-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
+.wp-slider input[type="range"]:disabled { opacity: 0.5; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .min-pt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
@@ -993,10 +1050,10 @@ code {
   box-shadow: var(--shadow);
 }
 
-.key-icon { font-size: 24px; }
+.key-icon { display: inline-flex; color: var(--accent); }
 .key-banner strong { font-size: 13px; display: block; }
 .key-banner p { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.key-arrow { margin-left: auto; color: var(--accent); font-size: 18px; }
+.key-arrow { margin-left: auto; display: inline-flex; color: var(--accent); }
 
 .form { display: flex; flex-direction: column; gap: 12px; }
 

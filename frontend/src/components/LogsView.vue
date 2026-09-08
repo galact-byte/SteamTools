@@ -89,7 +89,7 @@ async function onExport() {
 
     <EmptyState
       v-if="!rows.length"
-      icon="📋"
+      icon="clipboard"
       :title="hasAny ? '无匹配日志' : '暂无运行日志'"
       :description="hasAny ? '试试其他级别或搜索词' : '查询、缓存、导出、账号变更与监控操作会记录在这里，仅保存在本机，不会上传。'"
       :hint="hasAny ? '' : '点过查询后可在此查看开始 / 成功 / 失败过程'"
