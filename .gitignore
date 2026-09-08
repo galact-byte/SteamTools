@@ -14,3 +14,11 @@ frontend/package.json.md5
 build/bin/
 *.exe
 *.exe~
+
+# 本地 AI 助手配置（不纳入版本控制）
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.pi/
+.omc/
