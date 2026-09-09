@@ -592,8 +592,8 @@ watch(sentinel, (el, prev) => {
 <style scoped>
 .browse { display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 0 4px 16px; }
 .warn {
-  margin: 0; padding: 8px 12px; font-size: 12px; color: #5b6b7c;
-  background: #e8eaed; border-radius: 8px;
+  margin: 0; padding: 8px 12px; font-size: 12px; color: var(--warn);
+  background: var(--surface-2); border-radius: 8px;
 }
 .toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .filters {

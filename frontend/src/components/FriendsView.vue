@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { isPrivateError } from '../utils/errorMapper.js'
+import { openSteamProfile } from '../utils/compareFormat.js'
 import EmptyState from './EmptyState.vue'
 import ExportPicker from './ExportPicker.vue'
 
@@ -56,7 +57,9 @@ const noFriends = computed(() => !props.result?.friends?.length)
                 <img v-if="f.avatarFull" class="avatar" :src="f.avatarFull" alt="" loading="lazy" />
               </td>
               <td><code>{{ f.steamId }}</code></td>
-              <td>{{ f.personaName }}</td>
+              <td>
+                <a href="#" class="gname" @click.prevent="openSteamProfile(f.steamId)">{{ f.personaName || f.steamId }}</a>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -100,6 +103,8 @@ const noFriends = computed(() => !props.result?.friends?.length)
 
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; }
+.gname { color: var(--accent); text-decoration: none; cursor: pointer; }
+.gname:hover { text-decoration: underline; }
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 code { font-family: var(--mono); font-size: 12px; }

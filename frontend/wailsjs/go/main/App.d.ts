@@ -110,6 +110,8 @@ export function GetRecentlyPlayedGames():Promise<models.RecentGamesResult>;
 
 export function GetSteamCharts():Promise<models.SteamChartsResult>;
 
+export function GetSteamLevel(arg1:string):Promise<models.SteamLevelResult>;
+
 export function GetSteamNews():Promise<models.NewsResult>;
 
 export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;

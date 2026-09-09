@@ -218,6 +218,10 @@ export function GetSteamCharts() {
   return window['go']['main']['App']['GetSteamCharts']();
 }
 
+export function GetSteamLevel(arg1) {
+  return window['go']['main']['App']['GetSteamLevel'](arg1);
+}
+
 export function GetSteamNews() {
   return window['go']['main']['App']['GetSteamNews']();
 }

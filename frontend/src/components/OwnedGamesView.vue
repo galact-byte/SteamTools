@@ -17,7 +17,7 @@ import {
   recOf,
 } from '../utils/genreEnrich.js'
 import { readSnapshots, diffSnapshots } from '../utils/librarySnapshots.js'
-import { LAST_PLAYED_BUCKETS, matchLastPlayed } from '../utils/libraryStats.js'
+import { LAST_PLAYED_BUCKETS, PLAYTIME_BUCKETS, matchLastPlayed } from '../utils/libraryStats.js'
 import {
   readShowStorePref,
   writeShowStorePref,
@@ -82,6 +82,8 @@ const snapB = ref(1)
 const snapshots = ref([])
 const libTab = ref('owned')
 const ctxMenu = ref(null)
+const visibleLimit = ref(200)
+const PAGE_SIZE = 200
 let largeStoreHinted = false
 let largeReviewHinted = false
 let largeGenreHinted = false
@@ -152,6 +154,8 @@ const filteredGames = computed(() => {
   })
 })
 
+const visibleGames = computed(() => filteredGames.value.slice(0, visibleLimit.value))
+
 function sortValue(g, key) {
   if (key === 'reviewRate') return Number.isFinite(g.reviewRate) ? g.reviewRate : -1
   if (key === 'totalReviews') return g.totalReviews || 0
@@ -207,6 +211,14 @@ const exportFields = computed(() => {
     )
   }
   return fields
+})
+
+watch(() => [
+  search.value, sortKey.value, sortDir.value, hideDLC.value, onlyDLC.value, hideZeroFree.value,
+  minPlaytime.value, maxPlaytime.value, recentlyPlayedDays.value, lastPlayedBucket.value,
+  genreFilter.value, onlyDiscounted.value, onlyHighReviews.value, libTab.value,
+], () => {
+  visibleLimit.value = PAGE_SIZE
 })
 
 function maybeLargeHint(count, kind) {
@@ -331,7 +343,7 @@ function applyFocus(f) {
   hideDLC.value = false
   onlyDLC.value = !!f.dlcOnly
   hideZeroFree.value = false
-  onlyDiscounted.value = false
+  onlyDiscounted.value = !!f.discountOnly
   onlyHighReviews.value = false
   minPlaytime.value = f.minPlaytime || 0
   maxPlaytime.value = f.maxPlaytime == null ? null : f.maxPlaytime
@@ -340,15 +352,101 @@ function applyFocus(f) {
   genreFilter.value = f.genre || ''
   search.value = f.search || (f.appId ? String(f.appId) : '')
   highlightAppId.value = f.appId || 0
-  if (f.showStore) showStore.value = true
+  if (f.showStore || f.discountOnly) showStore.value = true
   if (f.showReviews) showReviews.value = true
   nextTick(() => {
+    if (f.appId) {
+      const idx = filteredGames.value.findIndex(g => g.appId === f.appId)
+      if (idx >= 0) visibleLimit.value = Math.max(visibleLimit.value, idx + 1)
+    }
     const el = document.querySelector(`[data-appid="${f.appId}"]`)
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   })
 }
 
 watch(() => props.focus, (f) => applyFocus(f), { deep: true, immediate: true })
+
+watch(recentlyPlayedDays, (days) => {
+  if (days > 0) lastPlayedBucket.value = ''
+})
+
+function playtimeBucketHit() {
+  const min = minPlaytime.value || 0
+  const max = maxPlaytime.value
+  return PLAYTIME_BUCKETS.find(b => {
+    const maxMatch = b.max === Infinity ? !(max > 0) : max === b.max
+    return b.min === min && maxMatch
+  }) || null
+}
+
+const filterChips = computed(() => {
+  const chips = []
+  if (onlyDLC.value) chips.push({ id: 'dlcOnly', label: '仅追加内容' })
+  else if (hideDLC.value) chips.push({ id: 'hideDLC', label: '过滤追加内容' })
+  if (hideZeroFree.value) chips.push({ id: 'hideZeroFree', label: '过滤未玩过的免费游戏' })
+  const bucket = playtimeBucketHit()
+  if (bucket) {
+    chips.push({ id: 'playtimeBucket', label: `时长 ${bucket.label}` })
+  } else if (!(minPlaytime.value > 0) && maxPlaytime.value === 1) {
+    chips.push({ id: 'maxPlaytime', label: '未玩过' })
+  } else {
+    if (minPlaytime.value > 0) chips.push({ id: 'minPlaytime', label: `最低时长 ${minPlaytime.value} 分钟` })
+    if (maxPlaytime.value != null && maxPlaytime.value > 0) {
+      chips.push({ id: 'maxPlaytime', label: `最长不足 ${formatPlaytime(maxPlaytime.value)}` })
+    }
+  }
+  if (lastPlayedBucket.value) {
+    const lp = LAST_PLAYED_BUCKETS.find(b => b.id === lastPlayedBucket.value)
+    chips.push({ id: 'lastPlayedBucket', label: `上次游玩：${lp?.label || lastPlayedBucket.value}` })
+  } else if (recentlyPlayedDays.value > 0) {
+    chips.push({ id: 'recentlyPlayedDays', label: `最近 ${recentlyPlayedDays.value} 天游玩` })
+  }
+  if (genreFilter.value) chips.push({ id: 'genre', label: `标签：${genreFilter.value}` })
+  if (onlyDiscounted.value) chips.push({ id: 'discount', label: '仅折扣' })
+  if (onlyHighReviews.value) chips.push({ id: 'highReviews', label: '好评率≥80%' })
+  const q = search.value.trim()
+  if (q) chips.push({ id: 'search', label: `搜索：${q}` })
+  return chips
+})
+
+function clearChip(id) {
+  if (id === 'dlcOnly') onlyDLC.value = false
+  else if (id === 'hideDLC') hideDLC.value = false
+  else if (id === 'hideZeroFree') hideZeroFree.value = false
+  else if (id === 'playtimeBucket') {
+    minPlaytime.value = 0
+    maxPlaytime.value = null
+  } else if (id === 'minPlaytime') minPlaytime.value = 0
+  else if (id === 'maxPlaytime') maxPlaytime.value = null
+  else if (id === 'lastPlayedBucket') lastPlayedBucket.value = ''
+  else if (id === 'recentlyPlayedDays') recentlyPlayedDays.value = 0
+  else if (id === 'genre') genreFilter.value = ''
+  else if (id === 'discount') onlyDiscounted.value = false
+  else if (id === 'highReviews') onlyHighReviews.value = false
+  else if (id === 'search') {
+    search.value = ''
+    highlightAppId.value = 0
+  }
+}
+
+function clearFilters() {
+  hideDLC.value = false
+  onlyDLC.value = false
+  hideZeroFree.value = false
+  onlyDiscounted.value = false
+  onlyHighReviews.value = false
+  minPlaytime.value = 0
+  maxPlaytime.value = null
+  recentlyPlayedDays.value = 0
+  lastPlayedBucket.value = ''
+  genreFilter.value = ''
+  search.value = ''
+  highlightAppId.value = 0
+}
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
 
 function toggleSort(key) {
   if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -526,7 +624,7 @@ async function exportCSV() {
         <label v-else class="check"><input v-model="hideDLC" type="checkbox" /> 过滤追加内容</label>
         <label class="check" title="勾选后隐藏从未玩过的免费游戏"><input v-model="hideZeroFree" type="checkbox" /> 过滤未玩过的免费游戏</label>
         <label class="min-pt">最低时长(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
-        <label class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
+        <label v-if="!lastPlayedBucket" class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
         <label class="min-pt">
           标签
           <select v-model="genreFilter" class="genre-filter">
@@ -534,6 +632,17 @@ async function exportCSV() {
             <option v-for="g in allGenres" :key="g" :value="g">{{ g }}</option>
           </select>
         </label>
+      </div>
+      <div v-if="filterChips.length" class="toolbar chips">
+        <button
+          v-for="c in filterChips"
+          :key="c.id"
+          type="button"
+          class="filter-chip"
+          :title="'移除：' + c.label"
+          @click="clearChip(c.id)"
+        >{{ c.label }} ×</button>
+        <button type="button" class="btn" @click="clearFilters">清除筛选</button>
       </div>
       <div class="toolbar sub">
         <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
@@ -591,7 +700,7 @@ async function exportCSV() {
           </thead>
           <tbody>
             <tr
-              v-for="g in filteredGames"
+              v-for="g in visibleGames"
               :key="g.appId"
               :data-appid="g.appId"
               :class="{ hl: highlightAppId === g.appId }"
@@ -665,6 +774,11 @@ async function exportCSV() {
             </tr>
           </tbody>
         </table>
+        <div v-if="filteredGames.length > visibleLimit" class="load-more">
+          <button type="button" class="btn" @click="loadMore">
+            加载更多（还有 {{ filteredGames.length - visibleLimit }} 款）
+          </button>
+        </div>
       </div>
     </template>
 
@@ -746,6 +860,17 @@ async function exportCSV() {
 .panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .toolbar.sub { padding-top: 8px; }
+.toolbar.chips { padding-top: 8px; gap: 8px; }
+.filter-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.filter-chip:hover { border-color: var(--accent); }
 .search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .min-pt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -763,6 +888,7 @@ async function exportCSV() {
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; }
 .data-table { min-width: 100%; }
 .data-table th,
 .data-table td { vertical-align: middle; }

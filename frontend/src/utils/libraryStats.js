@@ -1,4 +1,4 @@
-import { steamAmount, toCNY, formatCNY } from '../composables/useFx.js'
+import { steamAmount, toCNY, formatCNY, ZERO_DEC } from '../composables/useFx.js'
 
 export const PLAYTIME_BUCKETS = [
   { id: 'pt-0-1', label: '0-1小时', min: 0, max: 60 },
@@ -39,9 +39,10 @@ export function formatPlaytime(minutes) {
 export function formatMoney(cents, currency) {
   const cur = String(currency || '').toUpperCase()
   const amount = steamAmount(cents, cur)
-  if (cur === 'CNY' || cur === 'RMB') return `¥${amount.toFixed(2)}`
-  if (!cur) return amount.toFixed(2)
-  return `${amount.toFixed(2)} ${cur}`
+  const text = ZERO_DEC.has(cur) ? String(Math.round(amount)) : amount.toFixed(2)
+  if (cur === 'CNY' || cur === 'RMB') return `¥${text}`
+  if (!cur) return text
+  return `${text} ${cur}`
 }
 
 export function pct(part, total) {
@@ -272,7 +273,7 @@ export function buildStatsSheets(stats, extra = {}) {
         ['总游玩时长', ov.totalPlaytimeText || '', `${ov.totalMinutes || 0} 分钟`],
         ['平均单款时长', ov.avgPlaytimeText || '', ''],
         ['追加内容总数', String(ov.dlcCount || 0), ''],
-        ['0时长游戏数', String(ov.zeroCount || 0), ov.zeroPct || ''],
+        ['未玩过', String(ov.zeroCount || 0), ov.zeroPct || ''],
         ['近7天游玩数', String(ov.recent7 || 0), ''],
         ['区服', extra.region || '', extra.exportedAt || ''],
       ],
@@ -325,10 +326,10 @@ export function buildStatsSheets(stats, extra = {}) {
       name: '喜加一',
       headers: ['指标', '数值'],
       rows: [
-        ['0时长免费', String(stats.gifts?.zeroFree || 0)],
-        ['0时长付费', String(stats.gifts?.zeroPaid || 0)],
-        ['0时长合计', String(stats.gifts?.zeroCount || 0)],
-        ['0时长占比', stats.gifts?.zeroPct || ''],
+        ['未玩过的免费游戏', String(stats.gifts?.zeroFree || 0)],
+        ['未玩过的付费游戏', String(stats.gifts?.zeroPaid || 0)],
+        ['未玩过合计', String(stats.gifts?.zeroCount || 0)],
+        ['未玩过占比', stats.gifts?.zeroPct || ''],
       ],
     },
     {

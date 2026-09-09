@@ -32,7 +32,6 @@ export const egg = reactive({
   open: false,
   flavor: '',
   labNav: { storebrowse: false, adultonly: false },
-  debugMode: false,
   adultAck: false,
   adultUnlock: false,
   celebrate: false,
@@ -149,7 +148,6 @@ function eggPayload() {
   return {
     showLabNav: !!egg.labNav.storebrowse,
     labNav: { ...egg.labNav },
-    debugMode: !!egg.debugMode,
     adultAck: !!egg.adultAck,
     adultUnlock: !!egg.adultUnlock,
   }
@@ -174,7 +172,6 @@ function applyEggDTO(s) {
       egg.labNav[it.id] = !!nav[it.id]
     }
   }
-  egg.debugMode = !!s?.debugMode
   egg.adultAck = !!s?.adultAck
   egg.adultUnlock = !!s?.adultUnlock
   if (!egg.adultUnlock) egg.labNav.adultonly = false
@@ -185,11 +182,6 @@ export function setLabNav(id, on) {
   if (!id) return
   if (id === 'adultonly' && !egg.adultUnlock) return
   egg.labNav[id] = !!on
-  persistEgg()
-}
-
-export function setDebug(on) {
-  egg.debugMode = !!on
   persistEgg()
 }
 
@@ -293,10 +285,6 @@ function startKonami() {
 function stopKonami() {
   resetKonamiAttempt()
   window.removeEventListener('keydown', onKonamiKey, true)
-}
-
-export function setPin(on) {
-  setLabNav('storebrowse', on)
 }
 
 export async function hydrateEggSettings() {

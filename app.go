@@ -567,6 +567,30 @@ func (a *App) GetWishlist() (models.WishlistResult, error) {
 	return a.steam.GetWishlist(sid, a.activeRegion())
 }
 
+func (a *App) firstWebKey() (string, error) {
+	if acc, err := a.activeAccount(); err == nil {
+		key, err := settings.GetWebKey(acc)
+		if err == nil && key != "" {
+			return key, nil
+		}
+	}
+	for _, acc := range a.config.Accounts {
+		key, err := settings.GetWebKey(acc)
+		if err == nil && key != "" {
+			return key, nil
+		}
+	}
+	return "", steam.ErrWebKeyRequired
+}
+
+func (a *App) GetSteamLevel(steamID string) (models.SteamLevelResult, error) {
+	key, err := a.firstWebKey()
+	if err != nil {
+		return models.SteamLevelResult{}, err
+	}
+	return a.steam.GetSteamLevel(strings.TrimSpace(steamID), key)
+}
+
 func (a *App) GetBadges() (models.BadgesResult, error) {
 	sid, key, err := a.activeCredentials()
 	if err != nil {

@@ -39,7 +39,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
       />
       <div v-if="exportName" class="export-btns">
         <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportCSV(exportName)">导出 CSV</button>
-        <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportJSON(exportName)">JSON</button>
+        <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportJSON(exportName)">导出 JSON</button>
         <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
       </div>
     </div>

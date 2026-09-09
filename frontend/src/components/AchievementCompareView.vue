@@ -29,7 +29,7 @@ const okAccounts = computed(() => accountResults.value.filter(a => a.status === 
 const lockedRows = computed(() => allLockedRows(okAccounts.value))
 
 const tabs = computed(() => {
-  const list = [{ id: 'common', label: '共同解锁', count: commonUnlocked.value.length }]
+  const list = [{ id: 'common', label: '共同解锁', title: '所有成功账号都已解锁', count: commonUnlocked.value.length }]
   for (const acc of okAccounts.value) {
     list.push({
       id: `only-${acc.steamId}`,

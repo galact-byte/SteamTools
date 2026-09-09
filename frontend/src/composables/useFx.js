@@ -4,7 +4,7 @@ import { logApp } from '../utils/errorLog.js'
 
 const FX_KEY = 'steamtools-fx-enabled'
 const UNIFY_KEY = 'steamtools-fx-unify'
-const ZERO_DEC = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK'])
+export const ZERO_DEC = new Set(['JPY', 'KRW', 'VND', 'CLP', 'ISK'])
 
 export const fxEnabled = ref(localStorage.getItem(FX_KEY) === '1')
 export const fxUnify = ref(localStorage.getItem(UNIFY_KEY) === '1')

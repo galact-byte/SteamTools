@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import ToolShell from './ToolShell.vue'
 import DataTable from './DataTable.vue'
+import AppIdLink from './AppIdLink.vue'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
 
 const props = defineProps({
@@ -11,7 +11,7 @@ const props = defineProps({
   error: { type: String, default: '' },
 })
 
-const emit = defineEmits(['refresh', 'toast', 'open-game'])
+const emit = defineEmits(['refresh', 'toast'])
 const tab = ref('')
 
 const boards = computed(() => props.result?.boards || [])
@@ -25,7 +25,6 @@ const hasItems = computed(() => boards.value.some(b => (b.items || []).length > 
 
 const columns = [
   { key: 'rank', label: '排名', width: '72px' },
-  { key: 'appId', label: 'AppID', width: '100px' },
   { key: 'name', label: '游戏名称' },
   { key: 'currentPlayers', label: '当前在线人数', width: '140px', accessor: r => formatCount(r.hasCurrent, r.currentPlayers) },
   { key: 'peakPlayers', label: '峰值在线', width: '120px', accessor: r => formatCount(r.hasPeak, r.peakPlayers) },
@@ -45,20 +44,9 @@ function selectTab(id) {
   tab.value = id
 }
 
-function openGame(appId) {
-  if (!appId) return
-  emit('open-game', appId)
-}
-
 function validAppId(appId) {
   const id = Number(appId)
   return Number.isInteger(id) && id > 0 ? id : 0
-}
-
-function openStore(appId) {
-  const id = validAppId(appId)
-  if (!id) return
-  BrowserOpenURL(`https://store.steampowered.com/app/${id}/`)
 }
 </script>
 
@@ -106,19 +94,13 @@ function openStore(appId) {
             empty-title="当前分类暂无榜单数据"
             @toast="emit('toast', $event)"
           >
-            <template #cell-appId="{ row }">
-              <button type="button" class="appid-link" :title="'在拥有游戏中查看 AppID ' + row.appId" @click="openGame(row.appId)">
-                {{ row.appId }}
-              </button>
-            </template>
             <template #cell-name="{ row }">
-              <a
+              <AppIdLink
                 v-if="validAppId(row.appId)"
-                class="name-link"
-                href="#"
-                title="打开 Steam 商店页面"
-                @click.prevent="openStore(row.appId)"
-              >{{ row.name }}</a>
+                plain
+                :id="row.appId"
+                @copied="emit('toast', `已复制游戏编号 ${$event}`)"
+              >{{ row.name }}</AppIdLink>
               <span v-else>{{ row.name }}</span>
             </template>
           </DataTable>
@@ -180,21 +162,4 @@ function openStore(appId) {
   color: var(--muted);
   font-size: 13px;
 }
-.appid-link {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--accent);
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  text-decoration: none;
-}
-.appid-link:hover { text-decoration: underline; }
-.name-link {
-  color: var(--accent);
-  text-decoration: none;
-  cursor: pointer;
-}
-.name-link:hover { text-decoration: underline; }
 </style>

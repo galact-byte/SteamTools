@@ -3,7 +3,6 @@ import { computed } from 'vue'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
-  headline: { type: String, default: '' },
   venn: { type: Object, default: null },
   breakdown: { type: Array, default: () => [] },
   breakdownTitle: { type: String, default: '' },
@@ -27,8 +26,7 @@ function cardTitle(it) {
 </script>
 
 <template>
-  <div v-if="headline || items.length || showVenn || breakdown.length" class="sum-wrap">
-    <p v-if="headline" class="headline">{{ headline }}</p>
+  <div v-if="items.length || showVenn || breakdown.length" class="sum-wrap">
     <div v-if="showVenn" class="venn">
       <div class="blob a" :style="{ background: venn.aColor || '#3b82f6' }" :title="venn.aTitle || venn.aLabel">
         <strong>{{ venn.aOnly }}</strong>
@@ -72,14 +70,6 @@ function cardTitle(it) {
 
 <style scoped>
 .sum-wrap { border-bottom: 1px solid var(--border); }
-.headline {
-  margin: 0;
-  padding: 12px 16px 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text);
-  font-weight: 600;
-}
 .venn {
   display: flex;
   align-items: stretch;

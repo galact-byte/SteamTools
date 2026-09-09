@@ -23,7 +23,7 @@ const original = computed(() => {
   if (props.unqueried) return '未查询'
   if (props.isFree) return '免费'
   if (props.failed) return '该区服价格获取失败'
-  return props.price || '-'
+  return props.price || '—'
 })
 </script>
 

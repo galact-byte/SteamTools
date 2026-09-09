@@ -13,12 +13,13 @@ const ERROR_MAP = [
   [/AppID/i, 'AppID 无效，请输入正确的游戏 ID'],
   [/请先添加账号|NoAccounts/i, '请先在「账号管理」中添加账号'],
   [/账号不存在/i, '所选账号不存在，请刷新账号列表'],
-  [/代理地址/i, '代理地址格式无效，示例 http://127.0.0.1:7890'],
+  [/代理地址格式无效/i, '代理地址格式无效，示例 http://127.0.0.1:7890'],
 ]
 
 export function mapSteamError(err) {
   if (!err) return '未知错误'
   const msg = typeof err === 'string' ? err : (err.message || String(err))
+  if (/成功|已保存|已更新|已启用|已停用|已启动|已停止|已删除|已复制/.test(msg)) return msg
   for (const [pattern, friendly] of ERROR_MAP) {
     if (pattern.test(msg)) return friendly
   }

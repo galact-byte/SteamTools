@@ -122,12 +122,16 @@ onMounted(() => {
   ensureGenreHooks()
 })
 
-function refresh() {
-  if (rawGames.value.length) {
-    peekAll()
-    emit('toast', '已按本地缓存重新计算统计')
+function recomputeFromCache() {
+  if (!rawGames.value.length) {
+    emit('refresh-owned')
     return
   }
+  peekAll()
+  emit('toast', '已按本地缓存重新计算统计')
+}
+
+function refreshFromSteam() {
   emit('refresh-owned')
 }
 
@@ -221,8 +225,11 @@ function submitSingle() {
         />
       </div>
       <div class="actions">
-        <button type="button" class="btn" :disabled="ownedLoading || !activeId" @click="refresh">
-          {{ ownedLoading ? '刷新中…' : '刷新数据' }}
+        <button type="button" class="btn" :disabled="ownedLoading || !rawGames.length" @click="recomputeFromCache">
+          按缓存重算
+        </button>
+        <button type="button" class="btn" :disabled="ownedLoading || !activeId" @click="refreshFromSteam">
+          {{ ownedLoading ? '刷新中…' : '从 Steam 刷新游戏库' }}
         </button>
         <button type="button" class="btn primary" :disabled="!rawGames.length" @click="exportReport">
           导出统计报告
@@ -246,7 +253,7 @@ function submitSingle() {
     <EmptyState
       v-else-if="!rawGames.length"
       title="暂无游戏库数据"
-      description="点击「刷新数据」从当前账号加载游戏库（优先使用本地缓存）"
+      description="点击「从 Steam 刷新游戏库」从当前账号加载游戏库"
     />
 
     <template v-else>
@@ -277,12 +284,12 @@ function submitSingle() {
               <div class="lab">追加内容</div>
               <div class="hint">库中标记为追加内容的条目</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openOwned({ maxPlaytime: 1 })">
               <div class="num">{{ stats.overview.zeroCount }}</div>
-              <div class="lab">0时长游戏数</div>
+              <div class="lab">未玩过</div>
               <div class="hint">占比 {{ stats.overview.zeroPct }}</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openLastPlayed({ id: 'lp-7d' })">
               <div class="num">{{ stats.overview.recent7 }}</div>
               <div class="lab">近7天游玩数</div>
               <div class="hint">最近 7 天启动过</div>
@@ -370,7 +377,7 @@ function submitSingle() {
                 <div class="lab">平均单款价格</div>
                 <div class="hint">按已补全条目计算</div>
               </div>
-              <div class="tile">
+              <div class="tile clickable" role="button" @click="openOwned({ discountOnly: true, showStore: true })">
                 <div class="num">{{ stats.value.discountCount }}</div>
                 <div class="lab">折扣游戏数量</div>
                 <div class="hint">占比 {{ stats.value.discountPct }}</div>
@@ -412,17 +419,17 @@ function submitSingle() {
           <div class="cards three">
             <div class="tile">
               <div class="num">{{ stats.gifts.zeroFree }}</div>
-              <div class="lab">0时长免费游戏</div>
+              <div class="lab">未玩过的免费游戏</div>
               <div class="hint">喜加一（需商店信息识别免费）</div>
             </div>
             <div class="tile">
               <div class="num">{{ stats.gifts.zeroPaid }}</div>
-              <div class="lab">0时长付费游戏</div>
+              <div class="lab">未玩过的付费游戏</div>
               <div class="hint">买了还没玩</div>
             </div>
             <div class="tile">
               <div class="num">{{ stats.gifts.zeroPct }}</div>
-              <div class="lab">0时长占比</div>
+              <div class="lab">未玩过占比</div>
               <div class="hint">共 {{ stats.gifts.zeroCount }} 款</div>
             </div>
           </div>

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { COMPARE_CONFIGS, COMPARE_HUB_KINDS } from '../compareConfigs.js'
-import { compareState, replaceCompare, cancelCompare, comparePayloadOf } from '../utils/compareJobs.js'
+import { compareState, replaceCompare, cancelCompare, comparePayloadOf, hydrateCompareKind } from '../utils/compareJobs.js'
 import { failuresFromResult } from '../utils/steamIdList.js'
 import CompareShell from './CompareShell.vue'
 import LibraryCompareView from './LibraryCompareView.vue'
@@ -27,9 +27,10 @@ const runSeq = ref(0)
 
 watch(() => props.initialKind, (v) => { kind.value = hubKind(v) })
 watch(kind, (k) => {
+  hydrateCompareKind(k)
   revealed.value = !!(compareState[k]?.result)
   emit('update:kind', k)
-})
+}, { immediate: true })
 
 const config = computed(() => COMPARE_CONFIGS[kind.value])
 const job = computed(() => compareState[kind.value] || {})
@@ -43,7 +44,7 @@ async function onSubmit(payload) {
   const k = kind.value
   const mode = await replaceCompare(k, payload)
   if (kind.value !== k) return
-  runSeq.value += 1
+  if (mode !== 'cache') runSeq.value += 1
   revealed.value = true
   if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
 }
@@ -64,7 +65,6 @@ async function onSubmit(payload) {
     :progress-kind="kind"
     :kinds="COMPARE_HUB_KINDS"
     :kind="kind"
-    :auto-hydrate="false"
     @update:kind="kind = $event"
     @submit="onSubmit"
     @cancel="cancelCompare(kind)"

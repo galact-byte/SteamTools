@@ -13,9 +13,8 @@ import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
-import { fxEnabled, fxUnify, setFxUnify, toCNY, formatCNY } from '../composables/useFx.js'
-
-const unifyOn = fxUnify
+import OwnersCountCell from './OwnersCountCell.vue'
+import { fxEnabled, fxUnify, toCNY, formatCNY } from '../composables/useFx.js'
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
 })
@@ -45,7 +44,10 @@ const exportFields = computed(() => [
 ])
 
 const tabs = computed(() => {
-  const list = [{ id: 'intersection', label: '共同愿望', title: '至少 2 个账号都有', count: intersection.value.length }]
+  const list = [
+    { id: 'intersection', label: '共同愿望', title: '至少 2 个账号都有', count: intersection.value.length },
+    { id: 'union', label: '全部对比', count: union.value.length },
+  ]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -60,6 +62,7 @@ const tabs = computed(() => {
 const tabSid = computed(() => tab.value.startsWith('exclusive-') ? tab.value.slice(10) : '')
 const currentRows = computed(() => {
   if (tab.value === 'intersection') return intersection.value
+  if (tab.value === 'union') return union.value
   if (tabSid.value) return exclusive.value.find(b => b.steamId === tabSid.value)?.items || []
   return []
 })
@@ -212,10 +215,6 @@ async function exportCSV() {
       </div>
       <div class="export-actions">
         <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
-        <label v-if="fxEnabled" class="check" title="把总价和表格价格都换成人民币">
-          <input type="checkbox" :checked="unifyOn" @change="setFxUnify($event.target.checked)" />
-          统一为人民币
-        </label>
         <button class="btn" :disabled="!tabSid || !filteredRows.length" @click="copyExclusiveIds">复制游戏编号</button>
         <button class="btn" :disabled="!validIds.length" @click="exportCSV">导出 CSV</button>
         <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
@@ -227,7 +226,7 @@ async function exportCSV() {
         <thead>
           <tr>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
+            <th style="width:88px" class="sortable" title="悬停数字可查看具体账号" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
             <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
             <th style="width:120px">原价</th>
@@ -237,7 +236,7 @@ async function exportCSV() {
         <tbody>
           <tr v-for="row in filteredRows" :key="row.appId">
             <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
-            <td>{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
+            <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
               <PriceText
                 :price="row.price"
@@ -245,12 +244,30 @@ async function exportCSV() {
                 :currency="row.currency"
                 :is-free="row.isFree"
                 :failed="row.priceFailed"
-                :unify="unifyOn"
               />
             </td>
             <td>{{ row.discountPercent ? `-${row.discountPercent}%` : '—' }}</td>
-            <td>{{ formatCents(initialCentsOf(row), row.currency) }}</td>
-            <td>{{ formatCents(saveCentsOf(row), row.currency) }}</td>
+            <td>
+              <PriceText
+                v-if="initialCentsOf(row)"
+                :price="formatCents(initialCentsOf(row), row.currency)"
+                :price-cents="initialCentsOf(row)"
+                :currency="row.currency"
+                :is-free="row.isFree"
+                :failed="row.priceFailed"
+              />
+              <template v-else>—</template>
+            </td>
+            <td>
+              <PriceText
+                v-if="saveCentsOf(row)"
+                :price="formatCents(saveCentsOf(row), row.currency)"
+                :price-cents="saveCentsOf(row)"
+                :currency="row.currency"
+                :failed="row.priceFailed"
+              />
+              <template v-else>—</template>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -280,6 +297,5 @@ async function exportCSV() {
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
-.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .hot :deep(.now), .hot :deep(.price-text) { color: var(--danger); font-weight: 700; }
 </style>

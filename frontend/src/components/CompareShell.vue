@@ -11,7 +11,7 @@ import { parseSteamIdTokens, tokensToText } from '../utils/steamIdList.js'
 import { useBatchProgress } from '../composables/useBatchProgress.js'
 import { useQueryHotkey } from '../composables/useAppConfirm.js'
 import { ensureTaskSystem } from '../utils/enrichTasks.js'
-import { hydrateCompareKind } from '../utils/compareJobs.js'
+import { hydrateCompareKind, comparePayloadOf } from '../utils/compareJobs.js'
 import { readRecent, recentLabel } from '../utils/compareRecent.js'
 import { cacheAgeText } from '../utils/compareResultCache.js'
 
@@ -39,6 +39,7 @@ const manualText = ref('')
 const manualOpen = ref(false)
 const appId = ref('')
 const checkboxOn = ref(!!props.config.checkboxDefaultOn)
+const checkboxByKind = {}
 const triedRecent = ref(false)
 const batchProgress = useBatchProgress(() => props.progressKind)
 const accountHeading = computed(() => {
@@ -114,8 +115,29 @@ watch(() => props.restoreAppId, (v) => {
   if (v) appId.value = String(v)
 }, { immediate: true })
 
-watch(() => props.kind, () => {
+watch(() => props.kind, (k) => {
+  if (!props.config.showCheckbox) {
+    checkboxOn.value = !!props.config.checkboxDefaultOn
+    return
+  }
+  const payload = k ? comparePayloadOf(k) : null
+  if (payload) {
+    checkboxOn.value = !!payload.includeZero
+    return
+  }
+  if (k && Object.prototype.hasOwnProperty.call(checkboxByKind, k)) {
+    checkboxOn.value = checkboxByKind[k]
+    return
+  }
   checkboxOn.value = !!props.config.checkboxDefaultOn
+}, { immediate: true })
+
+watch(checkboxOn, (v) => {
+  if (props.kind) checkboxByKind[props.kind] = v
+})
+
+watch(() => props.progressKind, (k) => {
+  if (props.autoHydrate && k) hydrateCompareKind(k)
 })
 
 watch(queryTick, () => { submit(false) })

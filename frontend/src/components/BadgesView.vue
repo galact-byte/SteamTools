@@ -54,7 +54,7 @@ const tableRows = computed(() => {
 const columns = [
   { key: 'name', label: '徽章', sortable: false },
   { key: 'level', label: '等级', width: '88px' },
-  { key: 'xp', label: 'XP', width: '108px', accessor: r => Number(r.xp) || 0 },
+  { key: 'xp', label: '经验', width: '108px', accessor: r => Number(r.xp) || 0 },
   { key: 'completionTime', label: '获得时间', width: '140px' },
 ]
 

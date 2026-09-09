@@ -4,11 +4,12 @@ import { ExportFriendsCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { openSteamProfile, ownerCountOf } from '../utils/compareFormat.js'
+import { openSteamProfile } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import { overlapPct } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
 import ExportPicker from './ExportPicker.vue'
+import OwnersCountCell from './OwnersCountCell.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -44,7 +45,10 @@ const exportFields = computed(() => {
 })
 
 const tabs = computed(() => {
-  const list = [{ id: 'common', label: '共同好友', title: '至少 2 个账号都有', count: common.value.length }]
+  const list = [
+    { id: 'common', label: '共同好友', title: '至少 2 个账号都有', count: common.value.length },
+    { id: 'union', label: '全部对比', count: union.value.length },
+  ]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -59,6 +63,7 @@ const tabs = computed(() => {
 const tabSid = computed(() => tab.value.startsWith('exclusive-') ? tab.value.slice(10) : '')
 const currentRows = computed(() => {
   if (tab.value === 'common') return common.value
+  if (tab.value === 'union') return union.value
   if (tabSid.value) return exclusive.value.find(b => b.steamId === tabSid.value)?.friends || []
   return []
 })
@@ -148,7 +153,7 @@ async function exportJSON() {
           <tr>
             <th style="width:48px"></th>
             <th>昵称</th>
-            <th style="width:88px">账号数</th>
+            <th style="width:88px" title="悬停数字可查看具体账号">账号数</th>
           </tr>
         </thead>
         <tbody>
@@ -159,7 +164,7 @@ async function exportJSON() {
             <td>
               <a href="#" class="gname" @click.prevent="openSteamProfile(row.steamId)">{{ row.personaName || row.steamId }}</a>
             </td>
-            <td>{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
+            <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
           </tr>
         </tbody>
       </table>

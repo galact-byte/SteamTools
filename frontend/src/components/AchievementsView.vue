@@ -1,28 +1,60 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import ToolShell from './ToolShell.vue'
 import AppIdInput from './AppIdInput.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
+import { ownedGamesOf } from '../utils/profileBoard.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
   initialAppId: { type: String, default: '' },
+  steamId: { type: String, default: '' },
+  ownedResult: { type: Object, default: null },
 })
 
 const emit = defineEmits(['query-app', 'toast'])
 const tab = ref('all')
 const search = ref('')
 const exportOpen = ref(false)
+const libQ = ref('')
+const pickedId = ref('')
+const fillId = ref('')
 const exportFields = [
   { key: 'displayName', label: '成就名称', accessor: r => r.displayName || r.apiName },
   { key: 'description', label: '描述' },
   { key: 'achieved', label: '状态', accessor: r => r.achieved ? '已解锁' : '未解锁' },
   { key: 'unlockTime', label: '解锁时间' },
 ]
+
+const games = computed(() => {
+  const list = [...(ownedGamesOf(props.steamId, props.ownedResult) || [])]
+  return list.sort((a, b) => {
+    const pt = (Number(b.playtimeForever) || 0) - (Number(a.playtimeForever) || 0)
+    if (pt) return pt
+    return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
+  })
+})
+
+const filteredGames = computed(() => {
+  const q = libQ.value.trim().toLowerCase()
+  let list = games.value
+  if (q) {
+    list = list.filter(g => {
+      const name = String(g.name || '').toLowerCase()
+      return name.includes(q) || String(g.appId).includes(q)
+    })
+  }
+  return list.slice(0, 400)
+})
+
+watch(() => props.steamId, () => {
+  pickedId.value = ''
+  libQ.value = ''
+})
 
 const list = computed(() => props.result?.achievements || [])
 const total = computed(() => props.result?.totalCount || list.value.length)
@@ -43,6 +75,7 @@ const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   return list.value.filter(a => {
     if (tab.value === 'locked' && a.achieved) return false
+    if (tab.value === 'unlocked' && !a.achieved) return false
     if (!q) return true
     const name = String(a.displayName || a.apiName || '').toLowerCase()
     const desc = String(a.description || '').toLowerCase()
@@ -51,7 +84,16 @@ const shown = computed(() => {
 })
 
 function onSubmit(ids) {
-  emit('query-app', ids[0])
+  const id = ids[0]
+  const hit = games.value.find(g => Number(g.appId) === Number(id))
+  pickedId.value = hit ? String(hit.appId) : ''
+  emit('query-app', id)
+}
+
+function onPickGame() {
+  if (!pickedId.value) return
+  fillId.value = pickedId.value
+  emit('query-app', Number(pickedId.value))
 }
 
 async function copySummary() {
@@ -72,17 +114,30 @@ async function copySummary() {
     :error="error"
     :has-result="!!result"
     empty-icon="🏆"
-    empty-title="输入游戏 AppID 查询成就"
-    empty-description="选择上方账号后输入单个 AppID。将合并成就定义与玩家解锁状态；游戏未开放成就 API 时会失败。"
-    hint="合并 Schema 定义与玩家解锁状态，展示已解锁 / 未解锁成就。游戏不开放成就 API 会返回失败。"
+    empty-title="从游戏库选择或输入 AppID"
+    empty-description="优先使用当前账号已缓存的拥有游戏。没有缓存时可手动输入 AppID；游戏未开放成就 API 时会失败。"
+    hint="优先读取本账号「拥有游戏」本地缓存。合并 Schema 与玩家解锁状态；游戏不开放成就 API 会返回失败。"
   >
     <template #toolbar>
+      <div class="lib-pick">
+        <label>
+          当前账号游戏库
+          <input v-if="games.length > 80" v-model="libQ" type="search" placeholder="筛选游戏名 / 游戏编号" />
+          <select v-model="pickedId" :disabled="!games.length || loading" @change="onPickGame">
+            <option value="">{{ games.length ? `已缓存 ${games.length} 款，按时长排序` : '暂无本账号游戏库缓存' }}</option>
+            <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ g.name || ('AppID ' + g.appId) }} ({{ g.appId }})</option>
+          </select>
+        </label>
+        <p v-if="!games.length" class="lib-hint">请先在「拥有游戏」查询以缓存游戏库，或在下方手动输入 AppID。</p>
+        <p v-else-if="libQ && !filteredGames.length" class="lib-hint">没有匹配的缓存游戏。</p>
+      </div>
       <AppIdInput
         :loading="loading"
         badge=""
         :initial-text="initialAppId"
+        :external-text="fillId"
         button-text="查询成就"
-        placeholder="输入单个 AppID，例如 730"
+        placeholder="也可手动输入 AppID，例如 730"
         @submit="onSubmit"
         @toast="(msg, ms) => emit('toast', msg, ms)"
       />
@@ -117,6 +172,7 @@ async function copySummary() {
       <div class="tools">
         <div class="tabs">
           <button type="button" :class="{ active: tab === 'all' }" @click="tab = 'all'">全部成就</button>
+          <button type="button" :class="{ active: tab === 'unlocked' }" @click="tab = 'unlocked'">已解锁</button>
           <button type="button" :class="{ active: tab === 'locked' }" @click="tab = 'locked'">未解锁成就</button>
         </div>
         <input v-model="search" type="search" class="search-input" placeholder="按名称 / 描述搜索" />
@@ -170,6 +226,31 @@ async function copySummary() {
 </template>
 
 <style scoped>
+.lib-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.lib-pick label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lib-pick select,
+.lib-pick input[type='search'] {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+}
+.lib-pick select:disabled { opacity: 0.55; background: var(--surface-2); }
+.lib-hint { margin: 0; font-size: 12px; color: var(--muted); }
 .inner { margin: 12px 16px 0; }
 .stats {
   display: flex;

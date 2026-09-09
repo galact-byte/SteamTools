@@ -48,17 +48,20 @@ import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
 import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
+import MiniToolsHost from './components/MiniToolsHost.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
-import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
+import { loadFxRates, fxEnabled, setFxEnabled, fxUnify, setFxUnify, fxMeta } from './composables/useFx.js'
 import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
 import { COMPARE_PAGE_KIND } from './compareConfigs.js'
+import { MINI_TOOLS, isMiniToolPage, miniNavItems } from './utils/minitools.js'
 
 const fxOn = fxEnabled
+const fxUnifyOn = fxUnify
 const fxInfo = fxMeta
 
 const navGroups = [
@@ -101,8 +104,13 @@ const navGroups = [
     items: [
       { id: 'achievements', label: '游戏成就', icon: '🏆' },
       { id: 'news', label: 'Steam 新闻', icon: '📰' },
-      { id: 'players', label: 'Steam榜单', icon: '📊' },
+      { id: 'players', label: 'Steam 榜单', icon: '📊' },
     ],
+  },
+  {
+    id: 'utilities',
+    label: '小工具',
+    items: miniNavItems(),
   },
 ]
 
@@ -121,9 +129,9 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse', 'adultonly']
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse', 'adultonly', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
-const removedPages = { store: 'owned', reviews: 'owned' }
+const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
 const cacheablePages = ['dashboard', 'profile', 'owned', 'recent', 'wishlist', 'badges', 'friends', 'bans']
 const appCachePages = ['achievements']
@@ -138,7 +146,6 @@ const page = ref('profile')
 const ownedFocus = ref(null)
 const accounts = ref([])
 const activeAccountId = ref('')
-const selectedCompareIds = ref([])
 const toasts = ref([])
 const theme = ref(localStorage.getItem('steamtools-theme') || 'light')
 const collapsedGroups = ref({})
@@ -173,6 +180,7 @@ const statusText = computed(() => {
   if (batchProgress.value?.total) {
     return `${batchProgress.value.message || '处理中'} (${batchProgress.value.current}/${batchProgress.value.total})`
   }
+  if (!needsAccount.value) return '无需登录 · 数据仅本地查询'
   return '无需登录 · 资料需公开 · 数据仅本地查询'
 })
 
@@ -225,7 +233,7 @@ watch(page, (p, prev) => {
     bumpPage(p)
   }
   hydrateFromCache(p)
-  if (p === 'gamestats') hydrateFromCache('owned')
+  if (p === 'gamestats' || p === 'achievements') hydrateFromCache('owned')
   if (inflightQueries.has(p)) setLoading(p, true)
   if (p === 'players') {
     enterChartsPage()
@@ -375,16 +383,10 @@ async function handleAccountChange(id) {
     activeAccountId.value = id
     await loadAccounts()
     hydrateFromCache(page.value)
-    if (page.value === 'gamestats') hydrateFromCache('owned')
+    if (page.value === 'gamestats' || page.value === 'achievements') hydrateFromCache('owned')
   } catch (e) {
     showToast(e?.message || String(e))
   }
-}
-
-function handleCompareSelect(ids) {
-  selectedCompareIds.value = ids
-  const steamIds = ids.map(id => accounts.value.find(a => a.id === id)?.steamId).filter(Boolean)
-  comparePrefill.value = steamIds.join('\n')
 }
 
 function applySteamNameFromQuery(id, data) {
@@ -676,12 +678,6 @@ async function handleChartsQuery(silent) {
     }
   }
 }
-function openGameInfo(appId) {
-  const id = String(appId || '').trim()
-  if (!id) return
-  openOwnedFromStats({ appId: id })
-}
-
 function goManage() { page.value = 'accounts' }
 function leaveLabPage() {
   page.value = accounts.value.length ? 'owned' : 'accounts'
@@ -692,8 +688,6 @@ function openOwnedFromStats(filter) {
 }
 function navigateToCompare(targetPage, steamIds) {
   comparePrefill.value = steamIds
-  const idSet = new Set(String(steamIds || '').split(/[\s,;]+/).filter(Boolean))
-  selectedCompareIds.value = accounts.value.filter(a => idSet.has(a.steamId)).map(a => a.id)
   if (targetPage === 'inspect') {
     page.value = 'inspect'
     return
@@ -718,7 +712,7 @@ function onCachesCleared(kinds) {
     for (const id of appCachePages) clearPageState(id)
   }
   hydrateFromCache(page.value)
-  if (page.value === 'gamestats') hydrateFromCache('owned')
+  if (page.value === 'gamestats' || page.value === 'achievements') hydrateFromCache('owned')
 }
 
 function onBatchProgress(data) {
@@ -754,7 +748,6 @@ function onKeydown(e) {
   if (e.key === 'Escape') {
     if (confirmState.value.open) { settleConfirm(false); return }
     escapeTick.value += 1
-    selectedCompareIds.value = []
     return
   }
   if (!(e.ctrlKey || e.metaKey)) return
@@ -917,8 +910,9 @@ onUnmounted(() => {
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
               <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
-              <template v-else-if="page === 'storebrowse'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
-              <template v-else-if="page === 'adultonly'">无需账号与密钥。对应 Steam 成人内容分区，仅限年满 18 岁。</template>
+              <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
+              <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
+              <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入 AppID</template>
               <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
               <template v-else>选择账号后点击「查询」</template>
             </p>
@@ -927,6 +921,14 @@ onUnmounted(() => {
             <label class="fx-toggle">
               <input type="checkbox" :checked="fxOn" @change="setFxEnabled($event.target.checked)" />
               汇率换算
+            </label>
+            <label
+              v-if="fxOn"
+              class="fx-toggle"
+              title="开启后各页价格以人民币为主显示，原币种附在旁边"
+            >
+              <input type="checkbox" :checked="fxUnifyOn" @change="setFxUnify($event.target.checked)" />
+              统一为人民币
             </label>
             <TaskCenter :accounts="accounts" />
             <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" @click="toggleTheme">
@@ -943,15 +945,11 @@ onUnmounted(() => {
           :accounts="accounts"
           :active-id="activeAccountId"
           :busy="pageBusy"
-          :multi-mode="multiAccountPages.includes(page)"
-          :selected-compare-ids="selectedCompareIds"
-          :show-query="!multiAccountPages.includes(page) && page !== 'achievements'"
+          :show-query="page !== 'achievements'"
           :need-account-badge="page === 'achievements'"
-          :min-select="page === 'inspect' ? 1 : 2"
           @change="handleAccountChange"
           @query="() => handleQuery(false)"
           @manage="goManage"
-          @compare-select="handleCompareSelect"
           @toast="showToast"
         />
 
@@ -1061,6 +1059,8 @@ onUnmounted(() => {
             :loading="loading.achievements"
             :error="errors.achievements"
             :initial-app-id="lastAppIdMap.achievements || ''"
+            :steam-id="currentSteamId()"
+            :owned-result="results.owned"
             @query-app="handleAchievementsQuery"
             @toast="showToast"
           />
@@ -1111,8 +1111,14 @@ onUnmounted(() => {
             :loading="loading.players"
             :error="errors.players"
             @refresh="handleChartsQuery(false)"
-            @open-game="openGameInfo"
             @toast="showToast"
+          />
+          <MiniToolsHost
+            v-else-if="isMiniToolPage(page)"
+            :tool="page"
+            :accounts="accounts"
+            :active-id="activeAccountId"
+            @navigate="page = $event"
           />
           <StoreBrowseView
             v-else-if="page === 'storebrowse' || page === 'adultonly'"

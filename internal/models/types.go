@@ -87,15 +87,22 @@ type BadgesResult struct {
 	Warning                    string      `json:"warning"`
 }
 
+type SteamLevelResult struct {
+	SteamID     string `json:"steamId"`
+	PlayerLevel int    `json:"playerLevel"`
+}
+
 type AchievementItem struct {
-	APIName     string `json:"apiName"`
-	DisplayName string `json:"displayName"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
-	IconGray    string `json:"iconGray"`
-	Hidden      bool   `json:"hidden"`
-	Achieved    bool   `json:"achieved"`
-	UnlockTime  string `json:"unlockTime"`
+	APIName     string  `json:"apiName"`
+	DisplayName string  `json:"displayName"`
+	Description string  `json:"description"`
+	Icon        string  `json:"icon"`
+	IconGray    string  `json:"iconGray"`
+	Hidden      bool    `json:"hidden"`
+	Achieved    bool    `json:"achieved"`
+	UnlockTime  string  `json:"unlockTime"`
+	Percent     float64 `json:"percent"`
+	Rare        bool    `json:"rare"`
 }
 
 type AchievementsResult struct {

@@ -5,7 +5,7 @@ import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures } from '../utils/storePrices.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { formatPlaytime, playtimeOf, lastPlayedOf, ownerCountOf } from '../utils/compareFormat.js'
+import { formatPlaytime, playtimeOf, lastPlayedOf, latestLastPlayed, ownerCountOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import {
   overlapPct, playtimeDeltaMin, formatDelta, tagsOfApp, uniqueTagsOf,
@@ -13,6 +13,7 @@ import {
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
+import OwnersCountCell from './OwnersCountCell.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -107,6 +108,10 @@ const filteredRows = computed(() => {
     if (sortKey.value === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN') * dir
     if (sortKey.value === 'owners') return (ownerCountOf(a) - ownerCountOf(b)) * dir
     if (sortKey.value === 'delta') return (playtimeDeltaMin(a, validIds.value) - playtimeDeltaMin(b, validIds.value)) * dir
+    if (String(sortKey.value).startsWith('playtime:')) {
+      const sid = sortKey.value.slice('playtime:'.length)
+      return (playtimeOf(a, sid) - playtimeOf(b, sid)) * dir
+    }
     return (rowPlaytime(a) - rowPlaytime(b)) * dir
   })
   return list
@@ -203,7 +208,7 @@ async function exportCSV() {
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
-        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / AppID" />
+        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
         <select v-if="tagOptions.length" v-model="genreFilter" class="search">
           <option value="">全部类型</option>
           <option v-for="t in tagOptions" :key="t" :value="t">{{ t }}</option>
@@ -229,15 +234,15 @@ async function exportCSV() {
           <tr>
             <th style="width:56px">排名</th>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
+            <th style="width:88px" class="sortable" title="悬停数字可查看具体账号" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th
               v-for="id in validIds"
               :key="id"
               class="sortable"
               :style="{ color: colorOf(id) }"
               :title="formatAccountCaption(id, accounts)"
-              @click="toggleSort('playtime')"
-            >{{ shortAccountLabel(id, accounts) }}{{ sortMark('playtime') }}</th>
+              @click="toggleSort('playtime:' + id)"
+            >{{ shortAccountLabel(id, accounts) }}{{ sortMark('playtime:' + id) }}</th>
             <th class="sortable" @click="toggleSort('delta')">时长差{{ sortMark('delta') }}</th>
             <th style="width:140px">上次游玩</th>
           </tr>
@@ -246,10 +251,10 @@ async function exportCSV() {
           <tr v-for="(row, i) in filteredRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
             <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
-            <td class="nowrap">{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
+            <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
             <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
             <td>{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
-            <td>{{ lastPlayedOf(row, tabSid) || lastPlayedOf(row, validIds[0]) || '—' }}</td>
+            <td>{{ tabSid ? (lastPlayedOf(row, tabSid) || '—') : (latestLastPlayed(row) || '—') }}</td>
           </tr>
         </tbody>
       </table>

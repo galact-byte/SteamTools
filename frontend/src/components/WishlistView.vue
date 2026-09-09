@@ -74,7 +74,7 @@ const currentTokens = computed(() => {
 })
 
 function formatDate(ts) {
-  if (!ts) return '-'
+  if (!ts) return '—'
   const d = new Date(ts * 1000)
   return d.toLocaleDateString('zh-CN')
 }
@@ -197,7 +197,6 @@ async function exportCSV() {
         <table class="data-table">
           <thead>
             <tr>
-              <th style="width:100px">AppID</th>
               <th>名称</th>
               <th style="width:80px">优先级</th>
               <th style="width:160px">价格</th>
@@ -206,10 +205,11 @@ async function exportCSV() {
           </thead>
           <tbody>
             <tr v-for="item in items" :key="item.appId">
-              <td>
-                <AppIdLink :id="item.appId" @copied="emit('toast', `已复制 AppID ${$event}`)" />
+              <td class="name-cell" :title="displayAppName(item)">
+                <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
+                  {{ displayAppName(item) }}
+                </AppIdLink>
               </td>
-              <td class="name-cell" :title="displayAppName(item)">{{ displayAppName(item) }}</td>
               <td>{{ item.priority }}</td>
               <td>
                 <span v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.cc === accountCC && !wishlistStoreJob.map[item.appId]" class="muted">补全中</span>

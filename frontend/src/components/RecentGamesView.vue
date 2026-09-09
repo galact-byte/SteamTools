@@ -42,7 +42,6 @@ function iconURL(appId, hash) {
           <thead>
             <tr>
               <th style="width:48px"></th>
-              <th style="width:90px">AppID</th>
               <th>名称</th>
               <th style="width:120px">近2周时长</th>
               <th style="width:120px">总时长</th>
@@ -51,8 +50,11 @@ function iconURL(appId, hash) {
           <tbody>
             <tr v-for="g in games" :key="g.appId">
               <td><img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" alt="" /></td>
-              <td><AppIdLink :id="g.appId" /></td>
-              <td>{{ g.name }}</td>
+              <td>
+                <AppIdLink plain :id="g.appId">
+                  {{ g.name || `游戏编号 ${g.appId}` }}
+                </AppIdLink>
+              </td>
               <td>{{ formatPlaytime(g.playtime2Weeks) }}</td>
               <td>{{ formatPlaytime(g.playtimeForever) }}</td>
             </tr>
