@@ -13,6 +13,30 @@ type AccountDTO struct {
 	SteamName string `json:"steamName"`
 }
 
+// LocalSteamAccountDTO 是从本机 Steam 登录记录中发现的可导入账号。
+type LocalSteamAccountDTO struct {
+	SteamID      string `json:"steamId"`
+	AccountName  string `json:"accountName"`
+	PersonaName  string `json:"personaName"`
+	LastLogin    string `json:"lastLogin"`
+	AlreadyAdded bool   `json:"alreadyAdded"`
+}
+
+// LocalSteamAccountsResult 包裹导入探测结果。探测失败不是错误，
+// 而是 Available=false + Message，前端据此静默降级到手动输入。
+type LocalSteamAccountsResult struct {
+	Available bool                   `json:"available"`
+	Message   string                 `json:"message"`
+	Accounts  []LocalSteamAccountDTO `json:"accounts"`
+}
+
+// ImportLocalAccountsResult 报告批量导入的结果。
+type ImportLocalAccountsResult struct {
+	Imported int      `json:"imported"`
+	Skipped  int      `json:"skipped"`
+	Failed   []string `json:"failed,omitempty"`
+}
+
 type AccountExportItem struct {
 	Label     string `json:"label"`
 	SteamID   string `json:"steamId"`

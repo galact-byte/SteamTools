@@ -1721,6 +1721,22 @@ export namespace models {
 		}
 	}
 	
+	export class ImportLocalAccountsResult {
+	    imported: number;
+	    skipped: number;
+	    failed?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportLocalAccountsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
+	    }
+	}
 	export class LibraryCompareResult {
 	    accounts: CompareAccountStatus[];
 	    validIds: string[];
@@ -1741,6 +1757,60 @@ export namespace models {
 	        this.exclusive = this.convertValues(source["exclusive"], CompareExclusiveBlock);
 	        this.union = this.convertValues(source["union"], CompareGameRow);
 	        this.messages = source["messages"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LocalSteamAccountDTO {
+	    steamId: string;
+	    accountName: string;
+	    personaName: string;
+	    lastLogin: string;
+	    alreadyAdded: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalSteamAccountDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.accountName = source["accountName"];
+	        this.personaName = source["personaName"];
+	        this.lastLogin = source["lastLogin"];
+	        this.alreadyAdded = source["alreadyAdded"];
+	    }
+	}
+	export class LocalSteamAccountsResult {
+	    available: boolean;
+	    message: string;
+	    accounts: LocalSteamAccountDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalSteamAccountsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.available = source["available"];
+	        this.message = source["message"];
+	        this.accounts = this.convertValues(source["accounts"], LocalSteamAccountDTO);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

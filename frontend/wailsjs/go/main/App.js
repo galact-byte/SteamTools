@@ -306,6 +306,10 @@ export function GetWishlistByAccountID(arg1) {
   return window['go']['main']['App']['GetWishlistByAccountID'](arg1);
 }
 
+export function HasGlobalWebKey() {
+  return window['go']['main']['App']['HasGlobalWebKey']();
+}
+
 export function ImportAccountsBackup(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportAccountsBackup'](arg1, arg2, arg3);
 }
@@ -314,12 +318,20 @@ export function ImportAccountsBackupFile(arg1, arg2) {
   return window['go']['main']['App']['ImportAccountsBackupFile'](arg1, arg2);
 }
 
+export function ImportLocalSteamAccounts(arg1) {
+  return window['go']['main']['App']['ImportLocalSteamAccounts'](arg1);
+}
+
 export function InspectAccounts(arg1) {
   return window['go']['main']['App']['InspectAccounts'](arg1);
 }
 
 export function ListAccounts() {
   return window['go']['main']['App']['ListAccounts']();
+}
+
+export function ListLocalSteamAccounts() {
+  return window['go']['main']['App']['ListLocalSteamAccounts']();
 }
 
 export function MatchSteamPyByApp(arg1, arg2) {
@@ -444,6 +456,10 @@ export function SeedOwnedQueryCache(arg1, arg2, arg3) {
 
 export function SetActiveAccount(arg1) {
   return window['go']['main']['App']['SetActiveAccount'](arg1);
+}
+
+export function SetGlobalWebKey(arg1) {
+  return window['go']['main']['App']['SetGlobalWebKey'](arg1);
 }
 
 export function ShowDesktopNotification(arg1, arg2, arg3) {

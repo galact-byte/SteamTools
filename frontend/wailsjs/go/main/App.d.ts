@@ -154,13 +154,19 @@ export function GetWishlist():Promise<models.WishlistResult>;
 
 export function GetWishlistByAccountID(arg1:string):Promise<models.WishlistResult>;
 
+export function HasGlobalWebKey():Promise<boolean>;
+
 export function ImportAccountsBackup(arg1:string,arg2:boolean,arg3:string):Promise<models.AccountsImportResult>;
 
 export function ImportAccountsBackupFile(arg1:boolean,arg2:string):Promise<models.AccountsImportResult>;
 
+export function ImportLocalSteamAccounts(arg1:Array<string>):Promise<models.ImportLocalAccountsResult>;
+
 export function InspectAccounts(arg1:string):Promise<models.AccountInspectResult>;
 
 export function ListAccounts():Promise<models.AccountsStateDTO>;
+
+export function ListLocalSteamAccounts():Promise<models.LocalSteamAccountsResult>;
 
 export function MatchSteamPyByApp(arg1:number,arg2:string):Promise<models.SteamPyMatchResult>;
 
@@ -223,6 +229,8 @@ export function SearchStoreBrowse(arg1:models.StoreBrowseQuery):Promise<models.S
 export function SeedOwnedQueryCache(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetActiveAccount(arg1:string):Promise<void>;
+
+export function SetGlobalWebKey(arg1:string):Promise<void>;
 
 export function ShowDesktopNotification(arg1:string,arg2:string,arg3:string):Promise<void>;
 
