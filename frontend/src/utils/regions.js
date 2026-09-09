@@ -1,5 +1,9 @@
 export const REGION_PRESETS = [
   { code: 'CN', label: '国区(CN/¥)', short: '国区' },
+  { code: 'HK', label: '港区(HK/HK$)', short: '港区' },
+  { code: 'TW', label: '台区(TW/NT$)', short: '台区' },
+  { code: 'US', label: '美区(US/$)', short: '美区' },
+  { code: 'JP', label: '日区(JP/¥)', short: '日区' },
   { code: 'IN', label: '印度区(IN/₹)', short: '印区' },
   { code: 'RU', label: '俄区(RU/RUB)', short: '俄区' },
   { code: 'UA', label: '乌克兰区(UA/UAH)', short: '乌区' },

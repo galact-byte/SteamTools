@@ -1721,6 +1721,20 @@ export namespace models {
 		}
 	}
 	
+	export class ImportLocalAccountRequest {
+	    steamId: string;
+	    region: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportLocalAccountRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.region = source["region"];
+	    }
+	}
 	export class ImportLocalAccountsResult {
 	    imported: number;
 	    skipped: number;
@@ -3428,6 +3442,35 @@ export namespace models {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace settings {
+	
+	export class WallpaperSettings {
+	    enabled: boolean;
+	    file?: string;
+	    stamp?: number;
+	    mask: number;
+	    blur: number;
+	    panel: number;
+	    fillMode: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WallpaperSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.file = source["file"];
+	        this.stamp = source["stamp"];
+	        this.mask = source["mask"];
+	        this.blur = source["blur"];
+	        this.panel = source["panel"];
+	        this.fillMode = source["fillMode"];
+	    }
 	}
 
 }

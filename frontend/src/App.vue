@@ -1357,29 +1357,21 @@ onUnmounted(() => {
   z-index: 0;
   pointer-events: none;
   background-image: var(--wp-image, none);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  transform: scale(1.06);
+  background-size: var(--wp-size, cover);
+  background-position: var(--wp-position, center);
+  background-repeat: var(--wp-repeat, no-repeat);
+  /* 模糊会把边缘虚化漏出底色，按模糊半径略放大补偿；不模糊时不放大，避免无谓裁切 */
+  transform: scale(var(--wp-scale, 1));
   filter: blur(var(--wp-blur, 0px));
 }
 .app-bg::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(8, 12, 18, var(--wp-dim, 0.45));
+  background: color-mix(in srgb, var(--bg-solid) calc(var(--wp-mask, 0.82) * 100%), transparent);
 }
 html:not(.has-wallpaper) .app-bg { display: none; }
 .sidebar, .main-col { position: relative; z-index: 1; }
-html.has-wallpaper .main {
-  background: radial-gradient(1200px 400px at 10% -10%, rgba(102,192,244,0.10), transparent 55%);
-}
-html.has-wallpaper .sidebar {
-  background: linear-gradient(180deg, rgba(15,20,26,0.64) 0%, rgba(20,30,44,0.56) 55%, rgba(15,20,26,0.66) 100%);
-  backdrop-filter: blur(16px) saturate(1.1);
-  -webkit-backdrop-filter: blur(16px) saturate(1.1);
-  border-right-color: rgba(255,255,255,0.10);
-}
 html.has-wallpaper .topbar { position: relative; z-index: 1; }
 
 .main-col {

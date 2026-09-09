@@ -30,6 +30,14 @@ type LocalSteamAccountsResult struct {
 	Accounts  []LocalSteamAccountDTO `json:"accounts"`
 }
 
+// ImportLocalAccountRequest 是一条待导入记录。地区在本机 Steam 文件里查不到
+// （loginusers.vdf 与 localconfig.vdf 的 country 均为空），因此由用户在导入
+// 界面逐个指定，Region 为空时回落默认区。
+type ImportLocalAccountRequest struct {
+	SteamID string `json:"steamId"`
+	Region  string `json:"region"`
+}
+
 // ImportLocalAccountsResult 报告批量导入的结果。
 type ImportLocalAccountsResult struct {
 	Imported int      `json:"imported"`

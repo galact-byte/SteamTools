@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -186,6 +187,77 @@ func (a *App) AddAccount(label, steamIDInput, webKey, region string) (models.Acc
 // 只读磁盘上的静态文件，不与 Steam 进程通信、不会拉起 Steam。
 // 探测失败一律返回 Available=false + 说明文案，让前端静默降级到手动输入，
 // 而不是抛错打断添加账号的流程。
+// GetWallpaper 返回当前工作区背景设置，读不到时回落默认值。
+func (a *App) GetWallpaper() settings.WallpaperSettings {
+	return settings.LoadWallpaper()
+}
+
+// SaveWallpaperSettings 只写参数（遮罩/模糊/面板透明度/填充方式/开关），不动图片。
+func (a *App) SaveWallpaperSettings(s settings.WallpaperSettings) (settings.WallpaperSettings, error) {
+	cur := settings.LoadWallpaper()
+	// 图片归属由后端掌握，前端传什么都不能改写。
+	s.File = cur.File
+	s.Stamp = cur.Stamp
+	if err := settings.SaveWallpaper(s); err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.LoadWallpaper(), nil
+}
+
+// ChooseWallpaperImage 弹文件选择框并落盘。取消选择时原样返回当前设置。
+func (a *App) ChooseWallpaperImage() (settings.WallpaperSettings, error) {
+	if a.ctx == nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("应用未就绪")
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "选择背景图片",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "图片 (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		},
+	})
+	if err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	if path == "" {
+		return settings.LoadWallpaper(), nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("读取图片失败: %w", err)
+	}
+	// 先看体积再读，避免把一个巨文件整个吹进内存。
+	if info.Size() > settings.MaxWallpaperBytes {
+		return settings.WallpaperSettings{}, settings.ErrWallpaperTooLarge
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("读取图片失败: %w", err)
+	}
+	return settings.SaveWallpaperImage(data)
+}
+
+// ImportWallpaperDataURL 用于把旧版存在 localStorage 里的 base64 壁纸迁到磁盘，
+// 迁移失败不应阻断启动，前端静默处理错误即可。
+func (a *App) ImportWallpaperDataURL(dataURL string) (settings.WallpaperSettings, error) {
+	idx := strings.Index(dataURL, ",")
+	if idx < 0 || !strings.HasPrefix(dataURL, "data:image/") {
+		return settings.WallpaperSettings{}, fmt.Errorf("不是合法的图片数据")
+	}
+	data, err := base64.StdEncoding.DecodeString(dataURL[idx+1:])
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("图片数据损坏: %w", err)
+	}
+	return settings.SaveWallpaperImage(data)
+}
+
+// ClearWallpaperImage 删图但保留用户调好的参数。
+func (a *App) ClearWallpaperImage() (settings.WallpaperSettings, error) {
+	if err := settings.ClearWallpaper(); err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.LoadWallpaper(), nil
+}
+
 func (a *App) ListLocalSteamAccounts() models.LocalSteamAccountsResult {
 	accounts, err := steamlocal.ListAccounts()
 	if err != nil {
@@ -218,9 +290,9 @@ func (a *App) ListLocalSteamAccounts() models.LocalSteamAccountsResult {
 
 // ImportLocalSteamAccounts 按 SteamID 批量导入本机 Steam 账号。
 // 导入的账号不带账号级 key，统一走全局 key。
-func (a *App) ImportLocalSteamAccounts(steamIDs []string) (models.ImportLocalAccountsResult, error) {
+func (a *App) ImportLocalSteamAccounts(items []models.ImportLocalAccountRequest) (models.ImportLocalAccountsResult, error) {
 	result := models.ImportLocalAccountsResult{}
-	if len(steamIDs) == 0 {
+	if len(items) == 0 {
 		return result, nil
 	}
 
@@ -238,8 +310,8 @@ func (a *App) ImportLocalSteamAccounts(steamIDs []string) (models.ImportLocalAcc
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	for _, id := range steamIDs {
-		id = strings.TrimSpace(id)
+	for _, item := range items {
+		id := strings.TrimSpace(item.SteamID)
 		if id == "" {
 			continue
 		}
@@ -267,7 +339,7 @@ func (a *App) ImportLocalSteamAccounts(steamIDs []string) (models.ImportLocalAcc
 			ID:        uuid.NewString(),
 			Label:     label,
 			SteamID:   id,
-			Region:    settings.NormalizeRegion(""),
+			Region:    settings.NormalizeRegion(item.Region),
 			UpdatedAt: now,
 		}
 		a.config.Accounts = append(a.config.Accounts, acc)

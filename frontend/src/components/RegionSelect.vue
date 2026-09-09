@@ -40,7 +40,7 @@ function onCustom(e) {
     <div class="row">
       <select :value="selectValue" @change="onSelect">
         <option v-for="r in REGION_PRESETS" :key="r.code" :value="r.code">{{ r.label }}</option>
-        <option value="OTHER">其他国家代码</option>
+        <option value="OTHER">其他地区代码</option>
       </select>
       <input
         v-if="otherMode"

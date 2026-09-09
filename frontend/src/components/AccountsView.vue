@@ -38,7 +38,7 @@ import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
 import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
-import { wallpaper, setWallpaperFromFile, setDim, setBlur, clearWallpaper } from '../composables/useWallpaper.js'
+import { wallpaper, pickWallpaperImage, clearWallpaper, setMask, setBlur, setPanel, setFillMode, setEnabled } from '../composables/useWallpaper.js'
 
 const ratesMeta = fxMeta
 
@@ -61,6 +61,7 @@ const accountTab = ref('import')
 const localAvailable = ref(false)
 const localMessage = ref('')
 const localAccounts = ref([])
+const localRegions = ref({})
 const localPicked = ref([])
 const localBusy = ref(false)
 
@@ -142,6 +143,7 @@ function closeAccountModal() {
   accountModalOpen.value = false
   resetForm()
   localPicked.value = []
+  localRegions.value = {}
 }
 
 async function loadLocalAccounts() {
@@ -152,6 +154,8 @@ async function loadLocalAccounts() {
     localMessage.value = r?.message || ''
     localAccounts.value = r?.accounts || []
     localPicked.value = localAccounts.value.filter(a => !a.alreadyAdded).map(a => a.steamId)
+    // 本机 Steam 不记录商店地区，统一以默认区打底，由用户在列表里逐个改
+    localRegions.value = Object.fromEntries(localAccounts.value.map(a => [a.steamId, 'CN']))
   } catch (e) {
     // 探测失败不弹错：导入只是加速路径，手动输入始终可用
     localAvailable.value = false
@@ -168,11 +172,17 @@ function toggleLocalPick(steamId) {
   else localPicked.value.push(steamId)
 }
 
+function setLocalRegion(steamId, region) {
+  localRegions.value = { ...localRegions.value, [steamId]: region }
+}
+
 async function confirmImportLocal() {
   if (!localPicked.value.length) return
   loading.value = true
   try {
-    const r = await ImportLocalSteamAccounts([...localPicked.value])
+    const r = await ImportLocalSteamAccounts(
+      localPicked.value.map(id => ({ steamId: id, region: localRegions.value[id] || 'CN' })),
+    )
     const n = r?.imported || 0
     logApp('info', 'accounts', '导入本机账号', `导入=${n} 跳过=${r?.skipped || 0}`)
     await reload()
@@ -532,14 +542,21 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
-const wpInput = ref(null)
-function pickWallpaper() { wpInput.value?.click() }
-async function onWallpaperChange(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  if (!file) return
-  const r = await setWallpaperFromFile(file)
-  emit('toast', r.ok ? '壁纸已应用' : r.message)
+const wpError = ref('')
+async function pickWallpaper() {
+  wpError.value = ''
+  const r = await pickWallpaperImage()
+  if (r.ok) {
+    if (wallpaper.file) emit('toast', '壁纸已应用')
+  } else {
+    wpError.value = r.message
+  }
+}
+async function removeWallpaper() {
+  wpError.value = ''
+  const r = await clearWallpaper()
+  if (r.ok) emit('toast', '壁纸已清除')
+  else wpError.value = r.message
 }
 const pyToken = ref('')
 const pyHas = ref(false)
@@ -1016,19 +1033,36 @@ async function onClearCache() {
             <p class="hint">Key 是查询公开数据的调用凭证，不是登录凭证，填一次即对所有账号生效，加密保存在本机。个别账号需要单独的 Key 时，可在编辑账号里填写覆盖。</p>
           </div>
           <div v-else-if="settingsTab === 'appearance'" class="stack">
-            <p class="hint">为你的个人面板换上喜欢的背景图。图片仅保存在本机，不上传、不联网。</p>
+            <p class="hint">为你的个人面板换上喜欢的背景图。图片保存在本机配置目录，不上传、不联网。支持 PNG / JPEG / 静态 WebP，单张不超过 16 MB。</p>
             <div class="wp-actions">
               <button type="button" class="btn sm" @click="pickWallpaper"><Icon name="image" :size="14" /> 选择壁纸</button>
-              <button type="button" class="btn sm" :disabled="!wallpaper.image" @click="clearWallpaper"><Icon name="trash" :size="14" /> 清除壁纸</button>
-              <input ref="wpInput" type="file" accept="image/*" class="wp-file" @change="onWallpaperChange" />
+              <button type="button" class="btn sm" :disabled="!wallpaper.file" @click="removeWallpaper"><Icon name="trash" :size="14" /> 清除壁纸</button>
             </div>
-            <label class="wp-slider">暗度 {{ wallpaper.dim }}%
-              <input type="range" min="0" max="80" step="5" :value="wallpaper.dim" :disabled="!wallpaper.image" @input="setDim($event.target.value)" />
-            </label>
-            <label class="wp-slider">模糊 {{ wallpaper.blur }}px
-              <input type="range" min="0" max="24" step="2" :value="wallpaper.blur" :disabled="!wallpaper.image" @input="setBlur($event.target.value)" />
-            </label>
-            <p v-if="wallpaper.image" class="hint">提高暗度可让列表、表格文字更清晰。</p>
+            <p v-if="wpError" class="cache-time">{{ wpError }}</p>
+            <template v-if="wallpaper.file">
+              <label class="check-row">
+                <input type="checkbox" :checked="wallpaper.enabled" @change="setEnabled($event.target.checked)" />
+                显示背景图
+              </label>
+              <label class="wp-field">填充方式
+                <select :value="wallpaper.fillMode" :disabled="!wallpaper.enabled" @change="setFillMode($event.target.value)">
+                  <option value="cover">铺满（裁切边缘）</option>
+                  <option value="contain">适应（完整显示）</option>
+                  <option value="center">原尺寸居中</option>
+                  <option value="tile">平铺</option>
+                </select>
+              </label>
+              <label class="wp-slider">遮罩浓度 {{ Math.round(wallpaper.mask * 100) }}%
+                <input type="range" min="0" max="100" step="2" :value="Math.round(wallpaper.mask * 100)" :disabled="!wallpaper.enabled" @input="setMask($event.target.value / 100)" />
+              </label>
+              <label class="wp-slider">面板不透明度 {{ Math.round(wallpaper.panel * 100) }}%
+                <input type="range" min="5" max="100" step="5" :value="Math.round(wallpaper.panel * 100)" :disabled="!wallpaper.enabled" @input="setPanel($event.target.value / 100)" />
+              </label>
+              <label class="wp-slider">背景模糊 {{ wallpaper.blur }}px
+                <input type="range" min="0" max="20" step="1" :value="wallpaper.blur" :disabled="!wallpaper.enabled" @input="setBlur($event.target.value)" />
+              </label>
+              <p class="hint">文字看不清时提高遮罩浓度或面板不透明度；两者都跟随当前主题色，深色主题下变暗、浅色主题下变亮。</p>
+            </template>
           </div>
           <div v-else-if="settingsTab === 'monitor'" class="stack">
             <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对开启了折扣监控的账号轮询）</label>
@@ -1158,8 +1192,8 @@ async function onClearCache() {
 
           <div v-if="!isEditing && accountTab === 'import'" class="modal-body">
             <ul v-if="localAccounts.length" class="local-list">
-              <li v-for="a in localAccounts" :key="a.steamId">
-                <label class="local-item" :class="{ off: a.alreadyAdded }">
+              <li v-for="a in localAccounts" :key="a.steamId" class="local-row" :class="{ off: a.alreadyAdded }">
+                <label class="local-item">
                   <input
                     type="checkbox"
                     :disabled="a.alreadyAdded"
@@ -1170,12 +1204,18 @@ async function onClearCache() {
                     <span class="local-name">{{ a.personaName || a.accountName }}</span>
                     <span class="local-sub">{{ a.accountName }} · {{ a.steamId }}</span>
                   </span>
-                  <span v-if="a.alreadyAdded" class="chip">已添加</span>
                 </label>
+                <span v-if="a.alreadyAdded" class="chip">已添加</span>
+                <RegionSelect
+                  v-else
+                  compact
+                  :model-value="localRegions[a.steamId] || 'CN'"
+                  @update:modelValue="setLocalRegion(a.steamId, $event)"
+                />
               </li>
             </ul>
             <p v-else-if="localBusy" class="field-hint">正在读取本机 Steam 登录记录…</p>
-            <p class="field-hint">只读取本机 Steam 的登录记录文件，不会启动 Steam，也不涉及密码。</p>
+            <p class="field-hint">只读取本机 Steam 的登录记录文件，不会启动 Steam，也不涉及密码。Steam 不在本机保存账号商店地区，请自行选择。</p>
             <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
           </div>
 
@@ -1497,7 +1537,8 @@ async function onClearCache() {
 }
 
 .wp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wp-file { display: none; }
+.wp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.wp-field select { max-width: 220px; }
 .wp-slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .wp-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
 .wp-slider input[type="range"]:disabled { opacity: 0.5; }
@@ -1522,18 +1563,29 @@ async function onClearCache() {
   max-height: 260px;
   overflow: auto;
 }
-.local-item {
+.local-row {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+.local-row:hover { border-color: var(--accent); }
+.local-row.off { opacity: 0.6; }
+.local-row.off:hover { border-color: var(--border); }
+/* 地区下拉不能被 label 包住，否则点它会连带切换勾选 */
+.local-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
   cursor: pointer;
 }
-.local-item:hover { border-color: var(--accent); }
-.local-item.off { cursor: default; opacity: 0.6; }
-.local-item.off:hover { border-color: var(--border); }
+.local-row.off .local-item { cursor: default; }
+.local-row :deep(.region-select.compact) { min-width: 0; }
+.local-row :deep(.region-select select) { min-width: 116px; }
 .local-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .local-name { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
 .local-sub { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }

@@ -1,108 +1,174 @@
 import { reactive } from 'vue'
 
-// 自设壁纸：让工具从"办公后台"变成"玩家个人面板"。
-// 图片只存本地（localStorage，base64），不上传、不联网。为避免超出
-// localStorage 配额，导入时用 canvas 降采样并转 JPEG。
+// 工作区背景：让工具从"办公后台"变成"玩家个人面板"。
+// 图片存在本地配置目录（后端 %AppData%/SteamTools/），前端只拿 HTTP 地址，
+// 不上传、不联网、不压缩原图。
+
+const FILL_MODES = {
+  cover: { size: 'cover', repeat: 'no-repeat', position: 'center' },
+  contain: { size: 'contain', repeat: 'no-repeat', position: 'center' },
+  center: { size: 'auto', repeat: 'no-repeat', position: 'center' },
+  tile: { size: 'auto', repeat: 'repeat', position: 'top left' },
+}
+
+export const wallpaper = reactive({
+  enabled: false,
+  file: '',
+  stamp: 0,
+  mask: 0.82,     // 遮罩浓度 0-1，越大越接近纯主题色（文字越清晰）
+  blur: 0,        // 背景模糊 0-20 px
+  panel: 0.3,     // 面板不透明度 0.05-1
+  fillMode: 'cover',
+  loaded: false,
+  available: false, // 后端绑定是否可用（浏览器 dev 环境下为 false）
+})
+
+// 旧版把 base64 图片和参数塞在 localStorage 里，这里只用于一次性迁移。
 const LS_IMAGE = 'steamtools-wallpaper'
 const LS_DIM = 'steamtools-wp-dim'
 const LS_BLUR = 'steamtools-wp-blur'
 
-export const wallpaper = reactive({
-  image: '',      // base64 dataURL，空表示无壁纸
-  dim: 45,        // 遮罩暗度 0-80（数值越大背景越暗、文字越清晰）
-  blur: 0,        // 背景模糊 0-24 px
-  loaded: false,
-})
+function bindings() {
+  return window?.go?.main?.App || null
+}
+
+function assign(s) {
+  if (!s) return
+  wallpaper.enabled = !!s.enabled
+  wallpaper.file = s.file || ''
+  wallpaper.stamp = s.stamp || 0
+  if (Number.isFinite(s.mask)) wallpaper.mask = s.mask
+  if (Number.isFinite(s.blur)) wallpaper.blur = s.blur
+  if (Number.isFinite(s.panel)) wallpaper.panel = s.panel
+  if (s.fillMode) wallpaper.fillMode = s.fillMode
+  apply()
+}
 
 function apply() {
   const root = document.documentElement
-  if (wallpaper.image) {
-    root.style.setProperty('--wp-image', `url("${wallpaper.image}")`)
+  const on = wallpaper.enabled && !!wallpaper.file
+  if (on) {
+    // stamp 做缓存 key：换图后文件名可能不变，不带它 WebView 会一直显示旧图。
+    root.style.setProperty('--wp-image', `url("/__wallpaper?v=${wallpaper.stamp}")`)
     root.classList.add('has-wallpaper')
   } else {
     root.style.removeProperty('--wp-image')
     root.classList.remove('has-wallpaper')
   }
-  root.style.setProperty('--wp-dim', (Math.min(80, Math.max(0, wallpaper.dim)) / 100).toFixed(2))
-  root.style.setProperty('--wp-blur', `${Math.min(24, Math.max(0, wallpaper.blur))}px`)
+  const fill = FILL_MODES[wallpaper.fillMode] || FILL_MODES.cover
+  root.style.setProperty('--wp-size', fill.size)
+  root.style.setProperty('--wp-repeat', fill.repeat)
+  root.style.setProperty('--wp-position', fill.position)
+  root.style.setProperty('--wp-mask', wallpaper.mask.toFixed(2))
+  root.style.setProperty('--wp-panel', wallpaper.panel.toFixed(2))
+  root.style.setProperty('--wp-blur', `${wallpaper.blur}px`)
+  // 模糊把边缘晕开会漏出底色，只有铺满模式才补偿放大，其余模式放大会破坏构图。
+  const scale = wallpaper.blur > 0 && wallpaper.fillMode === 'cover'
+    ? (1 + wallpaper.blur * 0.006).toFixed(3)
+    : '1'
+  root.style.setProperty('--wp-scale', scale)
 }
 
-export function loadWallpaper() {
-  wallpaper.image = localStorage.getItem(LS_IMAGE) || ''
+// migrateLegacy 把旧版 localStorage 里的壁纸搬到后端，成功与否都清掉旧键，
+// 避免每次启动都重试一个坏数据。
+async function migrateLegacy(api) {
   const dim = Number(localStorage.getItem(LS_DIM))
   const blur = Number(localStorage.getItem(LS_BLUR))
-  if (Number.isFinite(dim)) wallpaper.dim = dim
-  if (Number.isFinite(blur)) wallpaper.blur = blur
+  const image = localStorage.getItem(LS_IMAGE) || ''
+  if (!image && !Number.isFinite(dim) && !Number.isFinite(blur)) return null
+
+  let next = null
+  if (image && api.ImportWallpaperDataURL) {
+    try {
+      next = await api.ImportWallpaperDataURL(image)
+    } catch {
+      next = null
+    }
+  }
+  // 旧的 dim 是 0-80 的"暗度"，与新的 0-1 遮罩浓度同向，量纲换算即可。
+  const patch = { ...(next || wallpaper) }
+  if (Number.isFinite(dim)) patch.mask = Math.min(1, Math.max(0, dim / 100))
+  if (Number.isFinite(blur)) patch.blur = Math.min(20, Math.max(0, blur))
+  localStorage.removeItem(LS_IMAGE)
+  localStorage.removeItem(LS_DIM)
+  localStorage.removeItem(LS_BLUR)
+  try {
+    return await api.SaveWallpaperSettings(toDTO(patch))
+  } catch {
+    return next
+  }
+}
+
+function toDTO(s) {
+  return {
+    enabled: !!s.enabled,
+    file: s.file || '',
+    stamp: s.stamp || 0,
+    mask: Number(s.mask) || 0,
+    blur: Math.round(Number(s.blur) || 0),
+    panel: Number(s.panel) || 0.3,
+    fillMode: s.fillMode || 'cover',
+  }
+}
+
+export async function loadWallpaper() {
+  const api = bindings()
+  wallpaper.available = !!(api && api.GetWallpaper)
+  if (!wallpaper.available) {
+    wallpaper.loaded = true
+    apply()
+    return
+  }
+  try {
+    const migrated = await migrateLegacy(api)
+    assign(migrated || (await api.GetWallpaper()))
+  } catch {
+    // 壁纸只是外观增强，读失败就当没设置，不打断启动。
+  }
   wallpaper.loaded = true
   apply()
 }
 
-export function setDim(v) {
-  wallpaper.dim = Number(v) || 0
-  localStorage.setItem(LS_DIM, String(wallpaper.dim))
+async function patch(fields) {
+  Object.assign(wallpaper, fields)
   apply()
-}
-
-export function setBlur(v) {
-  wallpaper.blur = Number(v) || 0
-  localStorage.setItem(LS_BLUR, String(wallpaper.blur))
-  apply()
-}
-
-export function clearWallpaper() {
-  wallpaper.image = ''
-  localStorage.removeItem(LS_IMAGE)
-  apply()
-}
-
-// 读取文件 → 按最长边降采样 → JPEG dataURL
-function downscale(file, maxEdge, quality) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('读取文件失败'))
-    reader.onload = () => {
-      const img = new Image()
-      img.onerror = () => reject(new Error('图片格式无法解析'))
-      img.onload = () => {
-        const scale = Math.min(1, maxEdge / Math.max(img.width, img.height))
-        const w = Math.max(1, Math.round(img.width * scale))
-        const h = Math.max(1, Math.round(img.height * scale))
-        const canvas = document.createElement('canvas')
-        canvas.width = w
-        canvas.height = h
-        const ctx = canvas.getContext('2d')
-        ctx.drawImage(img, 0, 0, w, h)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.src = reader.result
-    }
-    reader.readAsDataURL(file)
-  })
-}
-
-// 尝试写入 localStorage，配额不足时逐级压缩重试
-export async function setWallpaperFromFile(file) {
-  if (!file) return { ok: false, message: '未选择文件' }
-  if (!/^image\//.test(file.type)) return { ok: false, message: '请选择图片文件' }
-  const attempts = [
-    { maxEdge: 2560, quality: 0.82 },
-    { maxEdge: 1920, quality: 0.75 },
-    { maxEdge: 1366, quality: 0.68 },
-  ]
-  let lastErr = ''
-  for (const a of attempts) {
-    try {
-      const dataUrl = await downscale(file, a.maxEdge, a.quality)
-      localStorage.setItem(LS_IMAGE, dataUrl)
-      wallpaper.image = dataUrl
-      apply()
-      return { ok: true }
-    } catch (e) {
-      lastErr = e?.message || String(e)
-      // 配额类错误则继续用更小尺寸重试，其它错误直接失败
-      const quota = /quota|exceeded/i.test(lastErr) || e?.name === 'QuotaExceededError'
-      if (!quota) return { ok: false, message: lastErr }
-    }
+  const api = bindings()
+  if (!api?.SaveWallpaperSettings) return { ok: true }
+  try {
+    assign(await api.SaveWallpaperSettings(toDTO(wallpaper)))
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e?.message || String(e) }
   }
-  return { ok: false, message: '图片过大，已尝试压缩仍超出本地存储限制，请换一张更小的图片' }
+}
+
+export const setMask = (v) => patch({ mask: Math.min(1, Math.max(0, Number(v) || 0)) })
+export const setBlur = (v) => patch({ blur: Math.min(20, Math.max(0, Math.round(Number(v) || 0))) })
+export const setPanel = (v) => patch({ panel: Math.min(1, Math.max(0.05, Number(v) || 0.3)) })
+export const setFillMode = (v) => patch({ fillMode: FILL_MODES[v] ? v : 'cover' })
+export const setEnabled = (v) => patch({ enabled: !!v })
+
+export async function pickWallpaperImage() {
+  const api = bindings()
+  if (!api?.ChooseWallpaperImage) return { ok: false, message: '当前环境不支持选择图片' }
+  try {
+    assign(await api.ChooseWallpaperImage())
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e?.message || String(e) }
+  }
+}
+
+export async function clearWallpaper() {
+  const api = bindings()
+  if (!api?.ClearWallpaperImage) {
+    assign({ ...wallpaper, file: '', stamp: 0, enabled: false })
+    return { ok: true }
+  }
+  try {
+    assign(await api.ClearWallpaperImage())
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e?.message || String(e) }
+  }
 }

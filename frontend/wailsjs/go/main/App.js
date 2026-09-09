@@ -14,12 +14,20 @@ export function CancelOwnedEnrich(arg1) {
   return window['go']['main']['App']['CancelOwnedEnrich'](arg1);
 }
 
+export function ChooseWallpaperImage() {
+  return window['go']['main']['App']['ChooseWallpaperImage']();
+}
+
 export function ClearLocalCaches(arg1) {
   return window['go']['main']['App']['ClearLocalCaches'](arg1);
 }
 
 export function ClearSteamPyToken() {
   return window['go']['main']['App']['ClearSteamPyToken']();
+}
+
+export function ClearWallpaperImage() {
+  return window['go']['main']['App']['ClearWallpaperImage']();
 }
 
 export function CompareAchievements(arg1, arg2) {
@@ -298,6 +306,10 @@ export function GetUserStatsForGame(arg1) {
   return window['go']['main']['App']['GetUserStatsForGame'](arg1);
 }
 
+export function GetWallpaper() {
+  return window['go']['main']['App']['GetWallpaper']();
+}
+
 export function GetWishlist() {
   return window['go']['main']['App']['GetWishlist']();
 }
@@ -320,6 +332,10 @@ export function ImportAccountsBackupFile(arg1, arg2) {
 
 export function ImportLocalSteamAccounts(arg1) {
   return window['go']['main']['App']['ImportLocalSteamAccounts'](arg1);
+}
+
+export function ImportWallpaperDataURL(arg1) {
+  return window['go']['main']['App']['ImportWallpaperDataURL'](arg1);
 }
 
 export function InspectAccounts(arg1) {
@@ -444,6 +460,10 @@ export function SavePlainTextFile(arg1, arg2, arg3) {
 
 export function SaveSteamPyToken(arg1) {
   return window['go']['main']['App']['SaveSteamPyToken'](arg1);
+}
+
+export function SaveWallpaperSettings(arg1) {
+  return window['go']['main']['App']['SaveWallpaperSettings'](arg1);
 }
 
 export function SearchStoreBrowse(arg1) {
