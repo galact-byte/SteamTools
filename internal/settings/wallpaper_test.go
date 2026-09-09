@@ -181,7 +181,7 @@ func TestWallpaperSettingsRoundTripWithDefaults(t *testing.T) {
 	withTempWallpaperDir(t)
 
 	def := LoadWallpaper()
-	if def.Mask != 0.82 || def.Panel != 0.30 || def.FillMode != "cover" {
+	if def.Mask != 0.70 || def.Panel != 0.62 || def.FillMode != "cover" {
 		t.Fatalf("默认值不符：%+v", def)
 	}
 	if def.Enabled || def.File != "" {
@@ -219,8 +219,8 @@ func TestSaveWallpaperClampsOutOfRangeValues(t *testing.T) {
 	if got.Blur != MaxWallpaperBlur {
 		t.Fatalf("Blur 应夹到 %d，得到 %d", MaxWallpaperBlur, got.Blur)
 	}
-	if got.Panel != 0.05 {
-		t.Fatalf("Panel 应夹到下限 0.05，得到 %v", got.Panel)
+	if got.Panel != minPanelAlpha {
+		t.Fatalf("Panel 应夹到下限 %v，得到 %v", minPanelAlpha, got.Panel)
 	}
 	if got.FillMode != "cover" {
 		t.Fatalf("非法填充方式应回落 cover，得到 %s", got.FillMode)

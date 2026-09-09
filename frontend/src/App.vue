@@ -1387,10 +1387,10 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: linear-gradient(180deg, #171a21 0%, #1b2838 55%, #171a21 100%);
-  color: #c7d5e0;
+  background: var(--surface-2);
+  color: var(--text);
   padding: 20px 14px;
-  border-right: 1px solid rgba(255,255,255,0.06);
+  border-right: 1px solid var(--border);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -1409,7 +1409,7 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   border-radius: 10px;
   overflow: hidden;
   flex-shrink: 0;
-  background: #171a21;
+  background: var(--sidebar-mark-bg);
 }
 
 .brand-icon {
@@ -1442,12 +1442,12 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: rgba(199, 213, 224, 0.42);
+  color: var(--muted);
   text-align: left;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  border-top: 1px solid var(--border);
 }
 
-.nav-group-head:hover { color: rgba(199, 213, 224, 0.75); }
+.nav-group-head:hover { color: var(--text); }
 
 .group-chevron {
   display: inline-block;
@@ -1470,7 +1470,7 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
-  color: rgba(199, 213, 224, 0.75);
+  color: var(--muted);
   font-size: 13px;
   transition: background 0.15s, color 0.15s;
   position: relative;
@@ -1481,19 +1481,19 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
 .nav-item.pinned {
   margin-bottom: 6px;
   font-weight: 600;
-  color: rgba(199, 213, 224, 0.9);
+  color: var(--text);
 }
 
 .nav-item:hover {
-  background: rgba(255,255,255,0.08);
-  color: #fff;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(102, 192, 244, 0.28), rgba(102, 192, 244, 0.12));
-  color: #fff;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(102, 192, 244, 0.25);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .nav-item.active::before {
@@ -1504,8 +1504,8 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   bottom: 6px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: #66c0f4;
-  box-shadow: 0 0 8px rgba(102, 192, 244, 0.6);
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .nav-icon {
@@ -1516,8 +1516,8 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   color: inherit;
   opacity: 0.9;
 }
-.nav-item.active .nav-icon { opacity: 1; color: #66c0f4; }
-.nav-item:hover .nav-icon { color: #66c0f4; }
+.nav-item.active .nav-icon { opacity: 1; color: var(--accent); }
+.nav-item:hover .nav-icon { color: var(--accent); }
 
 .sidebar-credit {
   display: flex;
@@ -1526,7 +1526,7 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   padding: 10px 8px 2px;
   font-size: 10px;
   line-height: 1.45;
-  color: rgba(199, 213, 224, 0.38);
+  color: var(--muted);
   flex-shrink: 0;
 }
 .credit-name { cursor: inherit; }

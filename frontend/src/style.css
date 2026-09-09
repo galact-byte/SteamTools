@@ -28,6 +28,8 @@
   --row-hover: #f7fbff;
   --thead-bg: #f8fafc;
   --sidebar-w: 220px;
+  /* 侧栏 logo 底座：图标本身是深色 Steam 图，底座跟主题走 */
+  --sidebar-mark-bg: #e2e8f0;
   --statusbar-h: 28px;
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Cascadia Code", "Menlo", "Consolas", "Courier New", monospace;
@@ -96,13 +98,15 @@ html.has-wallpaper .main .panel,
 html.has-wallpaper .topbar,
 html.has-wallpaper .statusbar {
   background: color-mix(in srgb, var(--surface) calc(var(--wp-panel) * 100%), transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
+/* 侧栏恒为深色品牌区（文字是浅色），壁纸下必须继续从深色基调派生——
+   跟随 --surface 会在浅色主题下变成浅底浅字，直接看不见。 */
 html.has-wallpaper .sidebar {
-  background: color-mix(in srgb, var(--surface) calc((var(--wp-panel) + 0.12) * 100%), transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--surface-2) calc((var(--wp-panel) + 0.18) * 100%), transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
 }
 html.has-wallpaper .main thead th {
   background: color-mix(in srgb, var(--thead-bg) calc((var(--wp-panel) + 0.25) * 100%), transparent);

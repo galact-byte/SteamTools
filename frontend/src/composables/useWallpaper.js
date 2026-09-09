@@ -15,9 +15,9 @@ export const wallpaper = reactive({
   enabled: false,
   file: '',
   stamp: 0,
-  mask: 0.82,     // 遮罩浓度 0-1，越大越接近纯主题色（文字越清晰）
+  mask: 0.70,     // 遮罩浓度 0-1，越大越接近纯主题色（文字越清晰）
   blur: 0,        // 背景模糊 0-20 px
-  panel: 0.3,     // 面板不透明度 0.05-1
+  panel: 0.62,    // 面板不透明度 0.15-1
   fillMode: 'cover',
   loaded: false,
   available: false, // 后端绑定是否可用（浏览器 dev 环境下为 false）
@@ -106,7 +106,7 @@ function toDTO(s) {
     stamp: s.stamp || 0,
     mask: Number(s.mask) || 0,
     blur: Math.round(Number(s.blur) || 0),
-    panel: Number(s.panel) || 0.3,
+    panel: Number(s.panel) || 0.62,
     fillMode: s.fillMode || 'cover',
   }
 }
@@ -144,7 +144,7 @@ async function patch(fields) {
 
 export const setMask = (v) => patch({ mask: Math.min(1, Math.max(0, Number(v) || 0)) })
 export const setBlur = (v) => patch({ blur: Math.min(20, Math.max(0, Math.round(Number(v) || 0))) })
-export const setPanel = (v) => patch({ panel: Math.min(1, Math.max(0.05, Number(v) || 0.3)) })
+export const setPanel = (v) => patch({ panel: Math.min(1, Math.max(0.15, Number(v) || 0.62)) })
 export const setFillMode = (v) => patch({ fillMode: FILL_MODES[v] ? v : 'cover' })
 export const setEnabled = (v) => patch({ enabled: !!v })
 

@@ -14,7 +14,7 @@ import (
 const (
 	MaxWallpaperBytes = 16 << 20 // 16 MiB
 	MaxWallpaperBlur  = 20       // px
-	minPanelAlpha     = 0.05
+	minPanelAlpha     = 0.15
 )
 
 var (
@@ -38,9 +38,9 @@ type WallpaperSettings struct {
 // DefaultWallpaperSettings 与 Codeg 的观感基线保持一致。
 func DefaultWallpaperSettings() WallpaperSettings {
 	return WallpaperSettings{
-		Mask:     0.82,
+		Mask:     0.70,
 		Blur:     0,
-		Panel:    0.30,
+		Panel:    0.62,
 		FillMode: "cover",
 	}
 }

@@ -1056,7 +1056,7 @@ async function onClearCache() {
                 <input type="range" min="0" max="100" step="2" :value="Math.round(wallpaper.mask * 100)" :disabled="!wallpaper.enabled" @input="setMask($event.target.value / 100)" />
               </label>
               <label class="wp-slider">面板不透明度 {{ Math.round(wallpaper.panel * 100) }}%
-                <input type="range" min="5" max="100" step="5" :value="Math.round(wallpaper.panel * 100)" :disabled="!wallpaper.enabled" @input="setPanel($event.target.value / 100)" />
+                <input type="range" min="15" max="100" step="5" :value="Math.round(wallpaper.panel * 100)" :disabled="!wallpaper.enabled" @input="setPanel($event.target.value / 100)" />
               </label>
               <label class="wp-slider">背景模糊 {{ wallpaper.blur }}px
                 <input type="range" min="0" max="20" step="1" :value="wallpaper.blur" :disabled="!wallpaper.enabled" @input="setBlur($event.target.value)" />
