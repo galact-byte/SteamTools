@@ -17,6 +17,10 @@ import {
   TestProxyConnection,
   GetCacheStats,
   ClearLocalCaches,
+  GetSteamPyStatus,
+  SaveSteamPyToken,
+  ClearSteamPyToken,
+  TestSteamPyToken,
 } from '../../wailsjs/go/main/App'
 import { mapSteamError } from '../utils/errorMapper.js'
 import { formatAppLogText, logApp, maskSteamId, withQueryLog } from '../utils/errorLog.js'
@@ -75,6 +79,7 @@ onMounted(async () => {
   fillManualDraft()
   await loadNetwork()
   await loadCacheStats()
+  await loadPyStatus()
 })
 
 function resetForm() {
@@ -391,6 +396,10 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
+const pyToken = ref('')
+const pyHas = ref(false)
+const pyBusy = ref(false)
+const pyHint = ref('')
 const cacheStats = ref({
   store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0,
   news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0,
@@ -415,6 +424,7 @@ const cachePick = ref({
 const SETTINGS_TABS = [
   { id: 'monitor', label: '折扣监控' },
   { id: 'proxy', label: '网络代理' },
+  { id: 'steampy', label: 'SteamPy' },
   { id: 'fx', label: '汇率' },
   { id: 'cache', label: '本地缓存' },
 ]
@@ -612,6 +622,71 @@ async function testProxy() {
     emit('toast', msg)
   } finally {
     netBusy.value = false
+  }
+}
+
+async function loadPyStatus() {
+  try {
+    const s = await GetSteamPyStatus()
+    pyHas.value = !!s?.hasToken
+  } catch { /* ignore */ }
+}
+
+async function savePyToken() {
+  pyBusy.value = true
+  pyHint.value = ''
+  try {
+    await SaveSteamPyToken(pyToken.value)
+    pyToken.value = ''
+    await loadPyStatus()
+    pyHint.value = '已保存在本机，不会写入账号备份'
+    emit('toast', 'SteamPy token 已保存')
+    logApp('info', 'accounts', 'SteamPy', 'token 已保存')
+  } catch (e) {
+    emit('toast', mapSteamError(e))
+  } finally {
+    pyBusy.value = false
+  }
+}
+
+async function testPyToken() {
+  pyBusy.value = true
+  pyHint.value = ''
+  try {
+    if (pyToken.value.trim()) {
+      await SaveSteamPyToken(pyToken.value)
+      pyToken.value = ''
+      await loadPyStatus()
+    }
+    const r = await TestSteamPyToken()
+    pyHint.value = r.message || ''
+    emit('toast', r.message || (r.ok ? '可用' : '不可用'))
+  } catch (e) {
+    emit('toast', mapSteamError(e))
+  } finally {
+    pyBusy.value = false
+  }
+}
+
+async function clearPyToken() {
+  const ok = await confirm({
+    title: '清除 SteamPy token',
+    message: '将删除本机加密保存的 SteamPy 登录 token。',
+    danger: true,
+  })
+  if (!ok) return
+  pyBusy.value = true
+  try {
+    await ClearSteamPyToken()
+    pyToken.value = ''
+    pyHas.value = false
+    pyHint.value = '已清除'
+    emit('toast', 'SteamPy token 已清除')
+    logApp('info', 'accounts', 'SteamPy', 'token 已清除')
+  } catch (e) {
+    emit('toast', mapSteamError(e))
+  } finally {
+    pyBusy.value = false
   }
 }
 
@@ -853,6 +928,25 @@ async function onClearCache() {
               </button>
             </div>
             <p v-if="netHint" class="cache-time">{{ netHint }}</p>
+          </div>
+          <div v-else-if="settingsTab === 'steampy'" class="stack">
+            <p class="hint">从 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）粘贴到此处。明文不会落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显已存 token。货架与详情每次实时请求，不缓存。</p>
+            <p class="cache-time">{{ pyHas ? '本机已保存 token' : '尚未填写 token' }}</p>
+            <label>
+              SteamPy token
+              <input
+                v-model="pyToken"
+                type="password"
+                autocomplete="off"
+                :placeholder="pyHas ? '留空则不修改，输入新值后保存' : '粘贴 bbsToken / accesstoken'"
+              />
+            </label>
+            <div class="fx-actions">
+              <button type="button" class="btn sm primary" :disabled="pyBusy" @click="savePyToken">保存</button>
+              <button type="button" class="btn sm" :disabled="pyBusy" @click="testPyToken">测试连接</button>
+              <button type="button" class="btn sm" :disabled="pyBusy || !pyHas" @click="clearPyToken">清除</button>
+            </div>
+            <p v-if="pyHint" class="cache-time">{{ pyHint }}</p>
           </div>
           <div v-else-if="settingsTab === 'fx'" class="stack">
             <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>

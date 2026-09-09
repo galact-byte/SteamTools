@@ -23,11 +23,31 @@ import {
   ensureWishlistEnrichHooks,
 } from '../utils/wishlistEnrich.js'
 import { storeCC } from '../utils/regions.js'
+import {
+  PRICE_COMPARE_MAX,
+  PRICE_COMPARE_CC_MAX,
+  accountRegions,
+  selectFiltered,
+  headerSelected,
+  readExtraCcs,
+  writeExtraCcs,
+  availableExtraCcs,
+  mergeCompareCcs,
+  compareRegionShort,
+} from '../utils/priceCompare.js'
+import {
+  runPriceCompare,
+  compareBlockReason,
+  resetPriceCompare,
+} from '../utils/priceCompareJob.js'
 import SteamIdTagList from './SteamIdTagList.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
 import ProgressBar from './ProgressBar.vue'
+import PriceComparePanel from './PriceComparePanel.vue'
+import { steampyMatchJob, runSteampyMatch, cancelSteampyMatch } from '../utils/steampyMatch.js'
+import { pyOff, pyPriceProps } from '../utils/steampy.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -46,6 +66,8 @@ const sortKey = ref('')
 const sortDir = ref('desc')
 const visibleLimit = ref(200)
 const PAGE_SIZE = 200
+const selected = ref(new Set())
+const extraCcs = ref(readExtraCcs())
 
 const exportFields = [
   { key: 'name', label: '游戏名', accessor: r => realAppName(r.name) },
@@ -103,6 +125,108 @@ const currentTokens = computed(() => {
   return [{ steamId: a.steamId, valid: true, error: '', label: a.label || a.steamId }]
 })
 
+const selectedCount = computed(() => selected.value.size)
+const accountCcs = computed(() => accountRegions(props.accounts))
+const extraChoices = computed(() => availableExtraCcs(accountCcs.value))
+const compareCcs = computed(() => mergeCompareCcs(accountCcs.value, extraCcs.value))
+const headerOn = computed(() => headerSelected(selected.value, filteredItems.value))
+const headerIndet = computed(() => selectedCount.value > 0 && !headerOn.value)
+const compareHint = computed(() => compareBlockReason(selectedCount.value, compareCcs.value.length))
+const selectedGames = computed(() => {
+  const ids = selected.value
+  const list = []
+  const seen = new Set()
+  for (const it of filteredItems.value) {
+    const id = Number(it.appId)
+    if (!ids.has(id) || seen.has(id)) continue
+    list.push(it)
+    seen.add(id)
+  }
+  for (const it of items.value) {
+    const id = Number(it.appId)
+    if (!ids.has(id) || seen.has(id)) continue
+    list.push(it)
+  }
+  return list
+})
+
+function isPicked(id) {
+  return selected.value.has(Number(id))
+}
+
+function clearSelected() {
+  selected.value = new Set()
+}
+
+function onToggleRow(id) {
+  const n = Number(id)
+  const next = new Set(selected.value)
+  if (next.has(n)) {
+    next.delete(n)
+    selected.value = next
+    return
+  }
+  if (next.size >= PRICE_COMPARE_MAX) {
+    emit('toast', '最多对照 20 款')
+    return
+  }
+  next.add(n)
+  selected.value = next
+}
+
+function onToggleHeader() {
+  if (headerOn.value) {
+    clearSelected()
+    return
+  }
+  selected.value = selectFiltered(filteredItems.value)
+}
+
+function extraOn(cc) {
+  return extraCcs.value.includes(cc)
+}
+
+function toggleExtra(cc) {
+  if (extraOn(cc)) {
+    extraCcs.value = writeExtraCcs(extraCcs.value.filter(c => c !== cc))
+    return
+  }
+  const next = mergeCompareCcs(accountCcs.value, [...extraCcs.value, cc])
+  if (!next.includes(cc) || next.length > PRICE_COMPARE_CC_MAX) {
+    emit('toast', '最多对照 8 个区服')
+    return
+  }
+  extraCcs.value = writeExtraCcs([...extraCcs.value, cc])
+}
+
+async function startCompare() {
+  const reason = compareHint.value
+  if (reason) {
+    emit('toast', reason)
+    return
+  }
+  await runPriceCompare({
+    games: selectedGames.value,
+    ccs: compareCcs.value,
+    accountCc: accountCC.value,
+    force: false,
+  })
+}
+
+async function startCdkMatch() {
+  if (!selectedCount.value) {
+    emit('toast', '请先勾选游戏')
+    return
+  }
+  if (steampyMatchJob.busy) return
+  await runSteampyMatch(selectedGames.value)
+  if (steampyMatchJob.error) emit('toast', steampyMatchJob.error)
+}
+
+function cdkOf(item) {
+  return steampyMatchJob.map[Number(item.appId)]
+}
+
 function formatDate(ts) {
   if (!ts) return '—'
   const d = new Date(ts * 1000)
@@ -144,6 +268,13 @@ watch(() => props.result, () => {
   sortKey.value = ''
   sortDir.value = 'desc'
   visibleLimit.value = PAGE_SIZE
+  selected.value = new Set()
+  resetPriceCompare()
+})
+
+watch(() => props.accountId, () => {
+  selected.value = new Set()
+  resetPriceCompare()
 })
 
 async function startEnrich(opts = {}) {
@@ -244,6 +375,13 @@ async function exportCSV() {
           :message="wishlistStoreJob.progress.message || '正在补全愿望单价格…'"
         />
       </div>
+      <div v-if="steampyMatchJob.progress" class="price-progress">
+        <ProgressBar
+          :current="steampyMatchJob.progress.current || 0"
+          :total="steampyMatchJob.progress.total || 0"
+          :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
+        />
+      </div>
       <div class="panel-head">
         <span>
           共 {{ result.count }} 款愿望单游戏
@@ -266,7 +404,33 @@ async function exportCSV() {
       <template v-else>
         <div class="toolbar">
           <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / 游戏编号" />
+          <span class="pick-count">已选 {{ selectedCount }}/{{ PRICE_COMPARE_MAX }}</span>
+          <button type="button" class="btn" :disabled="!selectedCount" @click="clearSelected">清空</button>
+          <button
+            type="button"
+            class="btn"
+            :disabled="!!compareHint"
+            :title="compareHint"
+            @click="startCompare"
+          >跨区对照</button>
+          <button
+            type="button"
+            class="btn"
+            :disabled="!selectedCount || steampyMatchJob.busy"
+            @click="startCdkMatch"
+          >查 CDK 价</button>
+          <button
+            v-if="steampyMatchJob.busy"
+            type="button"
+            class="btn"
+            @click="cancelSteampyMatch"
+          >取消</button>
+          <label v-for="cc in extraChoices" :key="cc" class="check extra">
+            <input type="checkbox" :checked="extraOn(cc)" @click.prevent="toggleExtra(cc)" />
+            {{ compareRegionShort(cc) }}
+          </label>
         </div>
+        <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
         <div v-if="!filteredItems.length" class="empty-state">
           <strong>无匹配游戏</strong>
           <p>尝试调整搜索条件</p>
@@ -275,15 +439,28 @@ async function exportCSV() {
           <table class="data-table">
             <thead>
               <tr>
+                <th class="col-check">
+                  <input
+                    type="checkbox"
+                    :checked="headerOn"
+                    :indeterminate.prop="headerIndet"
+                    :disabled="!filteredItems.length"
+                    @click.prevent="onToggleHeader"
+                  />
+                </th>
                 <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
                 <th style="width:80px" class="sortable" @click="toggleSort('priority')">优先级{{ sortMark('priority') }}</th>
                 <th style="width:160px">价格</th>
+                <th style="width:110px">CDK</th>
                 <th style="width:88px" class="sortable" @click="toggleSort('discountPercent')">折扣{{ sortMark('discountPercent') }}</th>
                 <th style="width:120px" class="sortable" @click="toggleSort('dateAdded')">添加日期{{ sortMark('dateAdded') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.appId">
+                <td class="col-check">
+                  <input type="checkbox" :checked="isPicked(item.appId)" @click.prevent="onToggleRow(item.appId)" />
+                </td>
                 <td class="name-cell" :title="displayAppName(item)">
                   <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
                     {{ displayAppName(item) }}
@@ -300,6 +477,16 @@ async function exportCSV() {
                     :failed="!!item.priceFailed"
                     :unqueried="!fetchPrices"
                   />
+                </td>
+                <td>
+                  <span v-if="steampyMatchJob.busy && !cdkOf(item)" class="muted">匹配中</span>
+                  <template v-else-if="cdkOf(item)?.found">
+                    <PriceText v-bind="pyPriceProps(cdkOf(item).game.keyPrice)" />
+                    <span v-if="pyOff(cdkOf(item).game)" class="muted"> -{{ pyOff(cdkOf(item).game) }}%</span>
+                  </template>
+                  <span v-else-if="cdkOf(item)?.warning" class="muted">失败</span>
+                  <span v-else-if="cdkOf(item)" class="muted">未找到</span>
+                  <span v-else class="muted">未查询</span>
                 </td>
                 <td>{{ item.discountPercent ? `-${item.discountPercent}%` : '—' }}</td>
                 <td>{{ formatDate(item.dateAdded) }}</td>
@@ -383,6 +570,18 @@ async function exportCSV() {
   gap: 12px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.pick-count {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.col-check {
+  width: 36px;
+  text-align: center;
 }
 
 .search-input {
@@ -395,6 +594,7 @@ async function exportCSV() {
   font-size: 12px;
 }
 
+.muted { font-size: 12px; color: var(--muted); }
 .sortable { cursor: pointer; user-select: none; }
 .sortable:hover { color: var(--accent); }
 
@@ -412,6 +612,12 @@ async function exportCSV() {
   gap: 6px;
   font-weight: 400;
   cursor: pointer;
+}
+
+.check.extra {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .export-actions {

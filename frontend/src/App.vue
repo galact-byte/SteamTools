@@ -46,6 +46,8 @@ import GameStatsView from './components/GameStatsView.vue'
 import NewsView from './components/NewsView.vue'
 import PlayersOnlineView from './components/PlayersOnlineView.vue'
 import HumbleBundlesView from './components/HumbleBundlesView.vue'
+import SteampyCdkView from './components/SteampyCdkView.vue'
+import SmisExchangeView from './components/SmisExchangeView.vue'
 import HikariFieldView from './components/HikariFieldView.vue'
 import SteamGalView from './components/SteamGalView.vue'
 import DlsiteView from './components/DlsiteView.vue'
@@ -112,6 +114,8 @@ const navGroups = [
       { id: 'news', label: 'Steam 新闻', icon: '📰' },
       { id: 'players', label: 'Steam 榜单', icon: '📊' },
       { id: 'humble', label: 'Humble 捆绑', icon: '🎁' },
+      { id: 'steampy', label: 'SteamPy CDK', icon: '🔑' },
+      { id: 'smis', label: '饰品挂刀', icon: '💱' },
     ],
   },
   {
@@ -144,7 +148,7 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -844,7 +848,7 @@ function refreshCurrentPage() {
     queryTick.value += 1
     return
   }
-  if (id === 'accounts' || id === 'logs') return
+  if (id === 'accounts' || id === 'logs' || id === 'steampy' || id === 'smis') return
   handleQuery()
 }
 
@@ -1016,6 +1020,8 @@ onUnmounted(() => {
               <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
               <template v-else-if="page === 'humble'">无需账号与 Web API Key。读取 Humble 当前游戏捆绑，价格跟随站点地区。</template>
+              <template v-else-if="page === 'steampy'">无需 Steam 账号。在账号管理填写 SteamPy token 后浏览国区 CDK 货架，不含下单与取码。</template>
+              <template v-else-if="page === 'smis'">无需账号。实时读取 smis.club 饰品倒余额，仅 CS2 / Dota 2，比例仅供参考。</template>
               <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
               <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
               <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
@@ -1230,6 +1236,14 @@ onUnmounted(() => {
             :loading="loading.humble"
             :error="errors.humble"
             @refresh="handleHumbleQuery(false)"
+            @toast="showToast"
+          />
+          <SteampyCdkView
+            v-else-if="page === 'steampy'"
+            @toast="showToast"
+          />
+          <SmisExchangeView
+            v-else-if="page === 'smis'"
             @toast="showToast"
           />
           <HikariFieldView

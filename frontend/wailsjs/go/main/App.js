@@ -18,6 +18,10 @@ export function ClearLocalCaches(arg1) {
   return window['go']['main']['App']['ClearLocalCaches'](arg1);
 }
 
+export function ClearSteamPyToken() {
+  return window['go']['main']['App']['ClearSteamPyToken']();
+}
+
 export function CompareAchievements(arg1, arg2) {
   return window['go']['main']['App']['CompareAchievements'](arg1, arg2);
 }
@@ -226,6 +230,26 @@ export function GetSteamNews() {
   return window['go']['main']['App']['GetSteamNews']();
 }
 
+export function GetSteamPyDetail(arg1) {
+  return window['go']['main']['App']['GetSteamPyDetail'](arg1);
+}
+
+export function GetSteamPyList(arg1, arg2) {
+  return window['go']['main']['App']['GetSteamPyList'](arg1, arg2);
+}
+
+export function GetSteamPyStatus() {
+  return window['go']['main']['App']['GetSteamPyStatus']();
+}
+
+export function GetSmisExchange(arg1) {
+  return window['go']['main']['App']['GetSmisExchange'](arg1);
+}
+
+export function GetSmisDetail(arg1, arg2) {
+  return window['go']['main']['App']['GetSmisDetail'](arg1, arg2);
+}
+
 export function GetHumbleBundleDetail(arg1) {
   return window['go']['main']['App']['GetHumbleBundleDetail'](arg1);
 }
@@ -296,6 +320,10 @@ export function InspectAccounts(arg1) {
 
 export function ListAccounts() {
   return window['go']['main']['App']['ListAccounts']();
+}
+
+export function MatchSteamPyByApp(arg1, arg2) {
+  return window['go']['main']['App']['MatchSteamPyByApp'](arg1, arg2);
 }
 
 export function PeekCachedAppGenres(arg1, arg2) {
@@ -382,6 +410,10 @@ export function ResolveVanityURL(arg1, arg2) {
   return window['go']['main']['App']['ResolveVanityURL'](arg1, arg2);
 }
 
+export function SaveSteamPyToken(arg1) {
+  return window['go']['main']['App']['SaveSteamPyToken'](arg1);
+}
+
 export function SaveAccountsBackupFile(arg1) {
   return window['go']['main']['App']['SaveAccountsBackupFile'](arg1);
 }
@@ -416,6 +448,10 @@ export function SetActiveAccount(arg1) {
 
 export function ShowDesktopNotification(arg1, arg2, arg3) {
   return window['go']['main']['App']['ShowDesktopNotification'](arg1, arg2, arg3);
+}
+
+export function TestSteamPyToken() {
+  return window['go']['main']['App']['TestSteamPyToken']();
 }
 
 export function TestProxyConnection() {

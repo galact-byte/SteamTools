@@ -10,6 +10,8 @@ export function CancelOwnedEnrich(arg1:string):Promise<void>;
 
 export function ClearLocalCaches(arg1:models.ClearCacheKinds):Promise<models.CacheKindStats>;
 
+export function ClearSteamPyToken():Promise<void>;
+
 export function CompareAchievements(arg1:string,arg2:number):Promise<models.AchievementCompareResult>;
 
 export function CompareFriends(arg1:string):Promise<models.FriendsCompareResult>;
@@ -114,6 +116,16 @@ export function GetSteamLevel(arg1:string):Promise<models.SteamLevelResult>;
 
 export function GetSteamNews():Promise<models.NewsResult>;
 
+export function GetSteamPyDetail(arg1:string):Promise<any>;
+
+export function GetSteamPyList(arg1:number,arg2:string):Promise<any>;
+
+export function GetSteamPyStatus():Promise<{hasToken:boolean}>;
+
+export function GetSmisExchange(arg1:any):Promise<any>;
+
+export function GetSmisDetail(arg1:number,arg2:number):Promise<any>;
+
 export function GetHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
 
 export function GetHumbleBundles():Promise<models.HumbleBundleListResult>;
@@ -149,6 +161,8 @@ export function ImportAccountsBackupFile(arg1:boolean,arg2:string):Promise<model
 export function InspectAccounts(arg1:string):Promise<models.AccountInspectResult>;
 
 export function ListAccounts():Promise<models.AccountsStateDTO>;
+
+export function MatchSteamPyByApp(arg1:number,arg2:string):Promise<any>;
 
 export function PeekCachedAppGenres(arg1:string,arg2:string):Promise<models.AppGenresResult>;
 
@@ -192,6 +206,8 @@ export function RefreshOwnedStore(arg1:number,arg2:string):Promise<models.AppDet
 
 export function ResolveVanityURL(arg1:string,arg2:string):Promise<models.ResolveVanityResult>;
 
+export function SaveSteamPyToken(arg1:string):Promise<void>;
+
 export function SaveAccountsBackupFile(arg1:string):Promise<string>;
 
 export function SaveEggSettings(arg1: models.EggSettings):Promise<void>;
@@ -209,6 +225,8 @@ export function SeedOwnedQueryCache(arg1:string,arg2:string,arg3:string):Promise
 export function SetActiveAccount(arg1:string):Promise<void>;
 
 export function ShowDesktopNotification(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function TestSteamPyToken():Promise<{ok:boolean,message:string}>;
 
 export function TestProxyConnection():Promise<models.ProxyTestResult>;
 

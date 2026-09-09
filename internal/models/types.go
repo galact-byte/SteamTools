@@ -911,3 +911,120 @@ type DlsiteProductResult struct {
 	CacheExpired bool     `json:"cacheExpired"`
 	Warning      string   `json:"warning"`
 }
+
+type SteamPyStatusDTO struct {
+	HasToken bool `json:"hasToken"`
+}
+
+type SteamPyTestResult struct {
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+type SteamPyGameItem struct {
+	GameID      string  `json:"gameId"`
+	AppID       int     `json:"appId"`
+	Name        string  `json:"name"`
+	NameEn      string  `json:"nameEn"`
+	Cover       string  `json:"cover"`
+	OriPrice    float64 `json:"oriPrice"`
+	GamePrice   float64 `json:"gamePrice"`
+	HisPrice    float64 `json:"hisPrice"`
+	KeyPrice    float64 `json:"keyPrice"`
+	KeySales    int     `json:"keySales"`
+	KeyDiscount float64 `json:"keyDiscount"`
+	SteamURL    string  `json:"steamUrl"`
+	Type        string  `json:"type"`
+	Languages   string  `json:"languages"`
+}
+
+type SteamPySaleItem struct {
+	SaleID    string  `json:"saleId"`
+	KeyPrice  float64 `json:"keyPrice"`
+	Discount  float64 `json:"discount"`
+	Stock     int     `json:"stock"`
+	Sold      int     `json:"sold"`
+	SteamName string  `json:"steamName"`
+}
+
+type SteamPyListResult struct {
+	Items         []SteamPyGameItem `json:"items"`
+	Page          int               `json:"page"`
+	TotalPages    int               `json:"totalPages"`
+	TotalElements int               `json:"totalElements"`
+	Query         string            `json:"query"`
+	Warning       string            `json:"warning"`
+}
+
+type SteamPyDetailResult struct {
+	Game      SteamPyGameItem   `json:"game"`
+	Sales     []SteamPySaleItem `json:"sales"`
+	SaleTotal int               `json:"saleTotal"`
+	Warning   string            `json:"warning"`
+}
+
+type SteamPyMatchResult struct {
+	AppID   int             `json:"appId"`
+	Found   bool            `json:"found"`
+	Game    SteamPyGameItem `json:"game"`
+	Warning string          `json:"warning"`
+}
+
+type SmisExchangeQuery struct {
+	Page      int      `json:"page"`
+	AppID     string   `json:"appId"`
+	Model     int      `json:"model"`
+	Platforms []string `json:"platforms"`
+	MinPrice  float64  `json:"minPrice"`
+	MaxPrice  float64  `json:"maxPrice"`
+	MinQty    int      `json:"minQty"`
+	MinRate   float64  `json:"minRate"`
+	MaxRate   float64  `json:"maxRate"`
+	Minutes   int      `json:"minutes"`
+}
+
+type SmisPlatQuote struct {
+	Platform    string  `json:"platform"`
+	SellPrice   float64 `json:"sellPrice"`
+	BuyPrice    float64 `json:"buyPrice"`
+	ToSteamSell float64 `json:"toSteamSell"`
+	ToSteamBuy  float64 `json:"toSteamBuy"`
+	SteamToSell float64 `json:"steamToSell"`
+	SteamToBuy  float64 `json:"steamToBuy"`
+	URL         string  `json:"url"`
+}
+
+type SmisExchangeItem struct {
+	ID         int             `json:"id"`
+	AppID      int             `json:"appId"`
+	Name       string          `json:"name"`
+	HashName   string          `json:"hashName"`
+	Cover      string          `json:"cover"`
+	Platform   string          `json:"platform"`
+	Ratio      float64         `json:"ratio"`
+	SteamPrice float64         `json:"steamPrice"`
+	PlatPrice  float64         `json:"platPrice"`
+	WeekChange float64         `json:"weekChange"`
+	SteamQty   int             `json:"steamQty"`
+	Updated    string          `json:"updated"`
+	SteamURL   string          `json:"steamUrl"`
+	PlatURL    string          `json:"platUrl"`
+	Quotes     []SmisPlatQuote `json:"quotes"`
+}
+
+type SmisExchangeResult struct {
+	Items    []SmisExchangeItem `json:"items"`
+	Page     int                `json:"page"`
+	PageSize int                `json:"pageSize"`
+	LastPage bool               `json:"lastPage"`
+	AppID    string             `json:"appId"`
+	Model    int                `json:"model"`
+	Warning  string             `json:"warning"`
+}
+
+type SmisExchangeDetail struct {
+	Item      SmisExchangeItem `json:"item"`
+	SteamSell float64          `json:"steamSell"`
+	SteamBuy  float64          `json:"steamBuy"`
+	Warning   string           `json:"warning"`
+}

@@ -23,6 +23,7 @@ const ERROR_MAP = [
 export function mapSteamError(err) {
   if (!err) return '未知错误'
   const msg = typeof err === 'string' ? err : (err.message || String(err))
+  if (/SteamPy|SMIS/.test(msg)) return msg
   if (/成功|已保存|已更新|已启用|已停用|已启动|已停止|已删除|已复制/.test(msg)) return msg
   for (const [pattern, friendly] of ERROR_MAP) {
     if (pattern.test(msg)) return friendly
