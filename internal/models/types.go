@@ -696,3 +696,133 @@ type StoreBrowseTagListResult struct {
 	CacheExpired bool             `json:"cacheExpired"`
 	Warning      string           `json:"warning"`
 }
+
+type HumbleBundleItem struct {
+	MachineName string   `json:"machineName"`
+	Name        string   `json:"name"`
+	URL         string   `json:"url"`
+	Path        string   `json:"path"`
+	Image       string   `json:"image"`
+	Blurb       string   `json:"blurb"`
+	Highlights  []string `json:"highlights"`
+	StartAt     string   `json:"startAt"`
+	EndAt       string   `json:"endAt"`
+	Sold        int      `json:"sold"`
+}
+
+type HumbleBundleListResult struct {
+	Items        []HumbleBundleItem `json:"items"`
+	CachedAt     string             `json:"cachedAt"`
+	FromCache    bool               `json:"fromCache"`
+	CacheExpired bool               `json:"cacheExpired"`
+	Warning      string             `json:"warning"`
+}
+
+type HumbleBundleGame struct {
+	Name        string `json:"name"`
+	MachineName string `json:"machineName"`
+}
+
+type HumbleBundleTier struct {
+	ID       string             `json:"id"`
+	Header   string             `json:"header"`
+	Price    string             `json:"price"`
+	Currency string             `json:"currency"`
+	Items    []HumbleBundleGame `json:"items"`
+}
+
+type HumbleBundleDetailResult struct {
+	MachineName  string             `json:"machineName"`
+	Name         string             `json:"name"`
+	URL          string             `json:"url"`
+	Path         string             `json:"path"`
+	EndAt        string             `json:"endAt"`
+	MSRP         string             `json:"msrp"`
+	MinPrice     string             `json:"minPrice"`
+	Tiers        []HumbleBundleTier `json:"tiers"`
+	CachedAt     string             `json:"cachedAt"`
+	FromCache    bool               `json:"fromCache"`
+	CacheExpired bool               `json:"cacheExpired"`
+	Warning      string             `json:"warning"`
+}
+
+type HikariShopItem struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Image  string `json:"image"`
+	Status string `json:"status"`
+	Price  string `json:"price"`
+	Brand  string `json:"brand"`
+}
+
+type HikariShopListResult struct {
+	Items        []HikariShopItem `json:"items"`
+	CachedAt     string           `json:"cachedAt"`
+	FromCache    bool             `json:"fromCache"`
+	CacheExpired bool             `json:"cacheExpired"`
+	Warning      string           `json:"warning"`
+}
+
+type HikariShopDetailResult struct {
+	Slug         string `json:"slug"`
+	Name         string `json:"name"`
+	URL          string `json:"url"`
+	Image        string `json:"image"`
+	Status       string `json:"status"`
+	Price        string `json:"price"`
+	Genre        string `json:"genre"`
+	Maker        string `json:"maker"`
+	Publisher    string `json:"publisher"`
+	Release      string `json:"release"`
+	Intro        string `json:"intro"`
+	OfficialURL  string `json:"officialUrl"`
+	CachedAt     string `json:"cachedAt"`
+	FromCache    bool   `json:"fromCache"`
+	CacheExpired bool   `json:"cacheExpired"`
+	Warning      string `json:"warning"`
+}
+
+type SteamGalItem struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Image    string `json:"image"`
+	Blurb    string `json:"blurb"`
+	Maker    string `json:"maker"`
+	Review   string `json:"review"`
+	Price    string `json:"price"`
+	Original string `json:"original"`
+	Discount string `json:"discount"`
+	AppID    int    `json:"appId"`
+}
+
+type SteamGalListResult struct {
+	Kind         string         `json:"kind"`
+	Page         int            `json:"page"`
+	Pages        int            `json:"pages"`
+	Items        []SteamGalItem `json:"items"`
+	CachedAt     string         `json:"cachedAt"`
+	FromCache    bool           `json:"fromCache"`
+	CacheExpired bool           `json:"cacheExpired"`
+	Warning      string         `json:"warning"`
+}
+
+type SteamGalDetailResult struct {
+	Slug         string `json:"slug"`
+	Name         string `json:"name"`
+	URL          string `json:"url"`
+	Image        string `json:"image"`
+	AppID        int    `json:"appId"`
+	SteamURL     string `json:"steamUrl"`
+	Price        string `json:"price"`
+	Lowest       string `json:"lowest"`
+	Alias        string `json:"alias"`
+	Review       string `json:"review"`
+	Maker        string `json:"maker"`
+	Intro        string `json:"intro"`
+	CachedAt     string `json:"cachedAt"`
+	FromCache    bool   `json:"fromCache"`
+	CacheExpired bool   `json:"cacheExpired"`
+	Warning      string `json:"warning"`
+}

@@ -226,6 +226,30 @@ export function GetSteamNews() {
   return window['go']['main']['App']['GetSteamNews']();
 }
 
+export function GetHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['GetHumbleBundleDetail'](arg1);
+}
+
+export function GetHumbleBundles() {
+  return window['go']['main']['App']['GetHumbleBundles']();
+}
+
+export function GetHikariShopDetail(arg1) {
+  return window['go']['main']['App']['GetHikariShopDetail'](arg1);
+}
+
+export function GetHikariShops() {
+  return window['go']['main']['App']['GetHikariShops']();
+}
+
+export function GetSteamGalDetail(arg1) {
+  return window['go']['main']['App']['GetSteamGalDetail'](arg1);
+}
+
+export function GetSteamGalList(arg1, arg2) {
+  return window['go']['main']['App']['GetSteamGalList'](arg1, arg2);
+}
+
 export function GetStoreBrowseDetails(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetStoreBrowseDetails'](arg1, arg2, arg3);
 }
@@ -280,6 +304,30 @@ export function PeekCachedStorePrices(arg1, arg2) {
 
 export function PeekCachedWishlistPrices(arg1, arg2) {
   return window['go']['main']['App']['PeekCachedWishlistPrices'](arg1, arg2);
+}
+
+export function PeekHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['PeekHumbleBundleDetail'](arg1);
+}
+
+export function PeekHumbleBundles() {
+  return window['go']['main']['App']['PeekHumbleBundles']();
+}
+
+export function PeekHikariShopDetail(arg1) {
+  return window['go']['main']['App']['PeekHikariShopDetail'](arg1);
+}
+
+export function PeekHikariShops() {
+  return window['go']['main']['App']['PeekHikariShops']();
+}
+
+export function PeekSteamGalDetail(arg1) {
+  return window['go']['main']['App']['PeekSteamGalDetail'](arg1);
+}
+
+export function PeekSteamGalList(arg1, arg2) {
+  return window['go']['main']['App']['PeekSteamGalList'](arg1, arg2);
 }
 
 export function PeekSteamCharts() {

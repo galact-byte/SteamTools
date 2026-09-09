@@ -639,6 +639,60 @@ func (a *App) GetSteamNews() (models.NewsResult, error) {
 	return a.steam.GetSteamNews()
 }
 
+func (a *App) PeekHumbleBundles() models.HumbleBundleListResult {
+	return a.steam.PeekHumbleBundles()
+}
+
+func (a *App) GetHumbleBundles() (models.HumbleBundleListResult, error) {
+	a.logProxy("Humble捆绑")
+	return a.steam.GetHumbleBundles()
+}
+
+func (a *App) PeekHumbleBundleDetail(path string) models.HumbleBundleDetailResult {
+	return a.steam.PeekHumbleBundleDetail(path)
+}
+
+func (a *App) GetHumbleBundleDetail(path string) (models.HumbleBundleDetailResult, error) {
+	a.logProxy("Humble捆绑详情")
+	return a.steam.GetHumbleBundleDetail(path)
+}
+
+func (a *App) PeekHikariShops() models.HikariShopListResult {
+	return a.steam.PeekHikariShops()
+}
+
+func (a *App) GetHikariShops() (models.HikariShopListResult, error) {
+	a.logProxy("Hikari Field货架")
+	return a.steam.GetHikariShops()
+}
+
+func (a *App) PeekHikariShopDetail(slug string) models.HikariShopDetailResult {
+	return a.steam.PeekHikariShopDetail(slug)
+}
+
+func (a *App) GetHikariShopDetail(slug string) (models.HikariShopDetailResult, error) {
+	a.logProxy("Hikari Field详情")
+	return a.steam.GetHikariShopDetail(slug)
+}
+
+func (a *App) PeekSteamGalList(kind string, page int) models.SteamGalListResult {
+	return a.steam.PeekSteamGalList(kind, page)
+}
+
+func (a *App) GetSteamGalList(kind string, page int) (models.SteamGalListResult, error) {
+	a.logProxy("SteamGalgame列表")
+	return a.steam.GetSteamGalList(kind, page)
+}
+
+func (a *App) PeekSteamGalDetail(slug string) models.SteamGalDetailResult {
+	return a.steam.PeekSteamGalDetail(slug)
+}
+
+func (a *App) GetSteamGalDetail(slug string) (models.SteamGalDetailResult, error) {
+	a.logProxy("SteamGalgame详情")
+	return a.steam.GetSteamGalDetail(slug)
+}
+
 func (a *App) GetNumberOfCurrentPlayers(appID int) (models.PlayersOnlineResult, error) {
 	if appID <= 0 {
 		return models.PlayersOnlineResult{}, steam.ErrInvalidAppID

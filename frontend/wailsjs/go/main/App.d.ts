@@ -114,6 +114,18 @@ export function GetSteamLevel(arg1:string):Promise<models.SteamLevelResult>;
 
 export function GetSteamNews():Promise<models.NewsResult>;
 
+export function GetHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
+
+export function GetHumbleBundles():Promise<models.HumbleBundleListResult>;
+
+export function GetHikariShopDetail(arg1:string):Promise<models.HikariShopDetailResult>;
+
+export function GetHikariShops():Promise<models.HikariShopListResult>;
+
+export function GetSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResult>;
+
+export function GetSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
+
 export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;
 
 export function GetStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
@@ -143,6 +155,18 @@ export function PeekCachedStorePrices(arg1:string,arg2:string):Promise<models.Ap
 export function PeekCachedWishlistPrices(arg1:string,arg2:string):Promise<models.AppDetailsResult>;
 
 export function PeekSteamCharts():Promise<models.SteamChartsResult>;
+
+export function PeekHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
+
+export function PeekHumbleBundles():Promise<models.HumbleBundleListResult>;
+
+export function PeekHikariShopDetail(arg1:string):Promise<models.HikariShopDetailResult>;
+
+export function PeekHikariShops():Promise<models.HikariShopListResult>;
+
+export function PeekSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResult>;
+
+export function PeekSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
 
 export function PeekSteamNews():Promise<models.NewsResult>;
 

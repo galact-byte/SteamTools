@@ -17,6 +17,8 @@ import {
   PeekSteamCharts,
   GetSteamNews,
   PeekSteamNews,
+  GetHumbleBundles,
+  PeekHumbleBundles,
   GetWishlistByAccountID,
   GetAccountsOverview,
   ShowDesktopNotification,
@@ -43,6 +45,9 @@ import RecentGamesView from './components/RecentGamesView.vue'
 import GameStatsView from './components/GameStatsView.vue'
 import NewsView from './components/NewsView.vue'
 import PlayersOnlineView from './components/PlayersOnlineView.vue'
+import HumbleBundlesView from './components/HumbleBundlesView.vue'
+import HikariFieldView from './components/HikariFieldView.vue'
+import SteamGalView from './components/SteamGalView.vue'
 import StoreBrowseView from './components/StoreBrowseView.vue'
 import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
@@ -105,6 +110,7 @@ const navGroups = [
       { id: 'achievements', label: '游戏成就', icon: '🏆' },
       { id: 'news', label: 'Steam 新闻', icon: '📰' },
       { id: 'players', label: 'Steam 榜单', icon: '📊' },
+      { id: 'humble', label: 'Humble 捆绑', icon: '🎁' },
     ],
   },
   {
@@ -129,7 +135,7 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse', 'adultonly', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'storebrowse', 'adultonly', 'hikari', 'steamgal', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -240,6 +246,9 @@ watch(page, (p, prev) => {
   }
   if (p === 'news') {
     enterNewsPage()
+  }
+  if (p === 'humble') {
+    enterHumblePage()
   }
 })
 
@@ -640,6 +649,70 @@ async function handleSteamNewsQuery(silent) {
   }
 }
 
+function hasHumbleData(data) {
+  return (data?.items || []).length > 0
+}
+
+async function enterHumblePage() {
+  const mem = results.value.humble
+  if (hasHumbleData(mem)) {
+    if (publicDataExpired(mem, NEWS_TTL_MS)) await handleHumbleQuery(true)
+    return
+  }
+  try {
+    const peeked = await PeekHumbleBundles()
+    if (hasHumbleData(peeked)) {
+      setResult('humble', peeked)
+      setError('humble', '')
+      logApp('info', 'humble', '缓存命中', peeked.cacheExpired ? '已过期，后台静默刷新' : '使用30分钟内缓存')
+      if (peeked.cacheExpired) await handleHumbleQuery(true)
+      return
+    }
+  } catch (e) {
+    logApp('warn', 'humble', '读取Humble缓存', e?.message || String(e))
+  }
+  await handleHumbleQuery(false)
+}
+
+async function handleHumbleQuery(silent) {
+  if (silent && typeof silent === 'object') silent = false
+  if (inflightQueries.has('humble')) {
+    if (!silent) setLoading('humble', true)
+    return
+  }
+  inflightQueries.add('humble')
+  const seq = queryEpoch.humble || 0
+  if (!silent) {
+    setError('humble', '')
+    setLoading('humble', true)
+    logApp('info', 'humble', '刷新Humble捆绑', '开始')
+  } else {
+    logApp('info', 'humble', '静默刷新Humble捆绑', '开始')
+  }
+  try {
+    const data = await GetHumbleBundles()
+    if (!queryStillActive('humble', seq)) return
+    setResult('humble', data)
+    setError('humble', '')
+    logApp('info', 'humble', silent ? '静默刷新Humble捆绑' : '刷新Humble捆绑', '已更新')
+    bumpQuery()
+    if (!silent && data?.warning) showToast(data.warning)
+  } catch (e) {
+    if (!queryStillActive('humble', seq)) return
+    const msg = e?.message || 'Humble 捆绑获取失败，请检查代理或稍后重试'
+    logApp('error', 'humble', silent ? '静默刷新Humble捆绑' : '刷新Humble捆绑', msg)
+    if (!silent) {
+      setError('humble', msg)
+      showToast(msg)
+    }
+  } finally {
+    if (queryStillActive('humble', seq)) {
+      inflightQueries.delete('humble')
+      setLoading('humble', false)
+    }
+  }
+}
+
 async function handleChartsQuery(silent) {
   if (silent && typeof silent === 'object') silent = false
   if (inflightQueries.has('players')) {
@@ -736,6 +809,10 @@ function refreshCurrentPage() {
     handleSteamNewsQuery(false)
     return
   }
+  if (id === 'humble') {
+    handleHumbleQuery(false)
+    return
+  }
   if (selfQueryPages.includes(id) || multiAccountPages.includes(id)) {
     queryTick.value += 1
     return
@@ -826,6 +903,7 @@ onMounted(async () => {
       hydrateFromCache(page.value)
       if (page.value === 'players') enterChartsPage()
       if (page.value === 'news') enterNewsPage()
+      if (page.value === 'humble') enterHumblePage()
     }
   } catch (e) {
     showToast(e?.message || String(e))
@@ -910,6 +988,9 @@ onUnmounted(() => {
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
               <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
+              <template v-else-if="page === 'humble'">无需账号与 Web API Key。读取 Humble 当前游戏捆绑，价格跟随站点地区。</template>
+              <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
+              <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
               <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
               <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
               <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入 AppID</template>
@@ -1112,6 +1193,24 @@ onUnmounted(() => {
             :error="errors.players"
             @refresh="handleChartsQuery(false)"
             @toast="showToast"
+          />
+          <HumbleBundlesView
+            v-else-if="page === 'humble'"
+            :result="results.humble"
+            :loading="loading.humble"
+            :error="errors.humble"
+            @refresh="handleHumbleQuery(false)"
+            @toast="showToast"
+          />
+          <HikariFieldView
+            v-else-if="page === 'hikari'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <SteamGalView
+            v-else-if="page === 'steamgal'"
+            @toast="showToast"
+            @leave="leaveLabPage"
           />
           <MiniToolsHost
             v-else-if="isMiniToolPage(page)"

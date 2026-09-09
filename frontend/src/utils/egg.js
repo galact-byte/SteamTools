@@ -13,6 +13,8 @@ export const APP_BUILD_TIME = '2026-09-08'
 export const LAB_NAV_ITEMS = [
   { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },
   { id: 'adultonly', label: '实验‑成人商店', icon: '🔒', secret: true },
+  { id: 'hikari', label: '实验‑Hikari Field', icon: '🌸', secret: true },
+  { id: 'steamgal', label: '实验‑Steam Galgame', icon: '📗', secret: true },
 ]
 
 const KONAMI = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R', 'B', 'A', 'E']
@@ -31,7 +33,7 @@ const FLAVORS = [
 export const egg = reactive({
   open: false,
   flavor: '',
-  labNav: { storebrowse: false, adultonly: false },
+  labNav: { storebrowse: false, adultonly: false, hikari: false, steamgal: false },
   adultAck: false,
   adultUnlock: false,
   celebrate: false,
@@ -174,13 +176,21 @@ function applyEggDTO(s) {
   }
   egg.adultAck = !!s?.adultAck
   egg.adultUnlock = !!s?.adultUnlock
-  if (!egg.adultUnlock) egg.labNav.adultonly = false
+  if (!egg.adultUnlock) {
+    for (const it of LAB_NAV_ITEMS) {
+      if (it.secret) egg.labNav[it.id] = false
+    }
+  }
   writeLocalEgg()
+}
+
+function isSecretLab(id) {
+  return LAB_NAV_ITEMS.some(i => i.id === id && i.secret)
 }
 
 export function setLabNav(id, on) {
   if (!id) return
-  if (id === 'adultonly' && !egg.adultUnlock) return
+  if (isSecretLab(id) && !egg.adultUnlock) return
   egg.labNav[id] = !!on
   persistEgg()
 }
@@ -325,7 +335,9 @@ function readLocalEgg() {
     }
   } catch { /* ignore */ }
   egg.labNav.storebrowse = readFlag(PIN_KEY)
-  egg.labNav.adultonly = false
+  for (const it of LAB_NAV_ITEMS) {
+    if (it.secret) egg.labNav[it.id] = false
+  }
 }
 
 readLocalEgg()
