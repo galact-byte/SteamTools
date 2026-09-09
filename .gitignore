@@ -15,6 +15,9 @@ build/bin/
 *.exe
 *.exe~
 
+# Local notes (do not ship)
+docs/
+
 # Local WebView CDP / Playwright debug (do not ship)
 debug/
 third_party/
