@@ -88,11 +88,23 @@ export function GetBadges():Promise<models.BadgesResult>;
 
 export function GetCacheStats():Promise<models.CacheKindStats>;
 
+export function GetDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
+
+export function GetDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
+
 export function GetEggSettings():Promise<models.EggSettings>;
 
 export function GetExchangeRates():Promise<models.ExchangeRatesDTO>;
 
 export function GetFriendList():Promise<models.FriendsResult>;
+
+export function GetHikariShopDetail(arg1:string):Promise<models.HikariShopDetailResult>;
+
+export function GetHikariShops():Promise<models.HikariShopListResult>;
+
+export function GetHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
+
+export function GetHumbleBundles():Promise<models.HumbleBundleListResult>;
 
 export function GetNetworkSettings():Promise<models.NetworkSettingsDTO>;
 
@@ -110,37 +122,25 @@ export function GetPlayerSummary():Promise<models.ProfileResult>;
 
 export function GetRecentlyPlayedGames():Promise<models.RecentGamesResult>;
 
+export function GetSmisDetail(arg1:number,arg2:number):Promise<models.SmisExchangeDetail>;
+
+export function GetSmisExchange(arg1:models.SmisExchangeQuery):Promise<models.SmisExchangeResult>;
+
 export function GetSteamCharts():Promise<models.SteamChartsResult>;
-
-export function GetSteamLevel(arg1:string):Promise<models.SteamLevelResult>;
-
-export function GetSteamNews():Promise<models.NewsResult>;
-
-export function GetSteamPyDetail(arg1:string):Promise<any>;
-
-export function GetSteamPyList(arg1:number,arg2:string):Promise<any>;
-
-export function GetSteamPyStatus():Promise<{hasToken:boolean}>;
-
-export function GetSmisExchange(arg1:any):Promise<any>;
-
-export function GetSmisDetail(arg1:number,arg2:number):Promise<any>;
-
-export function GetHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
-
-export function GetHumbleBundles():Promise<models.HumbleBundleListResult>;
-
-export function GetHikariShopDetail(arg1:string):Promise<models.HikariShopDetailResult>;
-
-export function GetHikariShops():Promise<models.HikariShopListResult>;
 
 export function GetSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResult>;
 
 export function GetSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
 
-export function GetDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
+export function GetSteamLevel(arg1:string):Promise<models.SteamLevelResult>;
 
-export function GetDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
+export function GetSteamNews():Promise<models.NewsResult>;
+
+export function GetSteamPyDetail(arg1:string):Promise<models.SteamPyDetailResult>;
+
+export function GetSteamPyList(arg1:number,arg2:string):Promise<models.SteamPyListResult>;
+
+export function GetSteamPyStatus():Promise<models.SteamPyStatusDTO>;
 
 export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;
 
@@ -162,7 +162,7 @@ export function InspectAccounts(arg1:string):Promise<models.AccountInspectResult
 
 export function ListAccounts():Promise<models.AccountsStateDTO>;
 
-export function MatchSteamPyByApp(arg1:number,arg2:string):Promise<any>;
+export function MatchSteamPyByApp(arg1:number,arg2:string):Promise<models.SteamPyMatchResult>;
 
 export function PeekCachedAppGenres(arg1:string,arg2:string):Promise<models.AppGenresResult>;
 
@@ -172,23 +172,23 @@ export function PeekCachedStorePrices(arg1:string,arg2:string):Promise<models.Ap
 
 export function PeekCachedWishlistPrices(arg1:string,arg2:string):Promise<models.AppDetailsResult>;
 
-export function PeekSteamCharts():Promise<models.SteamChartsResult>;
+export function PeekDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
 
-export function PeekHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
-
-export function PeekHumbleBundles():Promise<models.HumbleBundleListResult>;
+export function PeekDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
 
 export function PeekHikariShopDetail(arg1:string):Promise<models.HikariShopDetailResult>;
 
 export function PeekHikariShops():Promise<models.HikariShopListResult>;
 
+export function PeekHumbleBundleDetail(arg1:string):Promise<models.HumbleBundleDetailResult>;
+
+export function PeekHumbleBundles():Promise<models.HumbleBundleListResult>;
+
+export function PeekSteamCharts():Promise<models.SteamChartsResult>;
+
 export function PeekSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResult>;
 
 export function PeekSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
-
-export function PeekDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
-
-export function PeekDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
 
 export function PeekSteamNews():Promise<models.NewsResult>;
 
@@ -206,17 +206,17 @@ export function RefreshOwnedStore(arg1:number,arg2:string):Promise<models.AppDet
 
 export function ResolveVanityURL(arg1:string,arg2:string):Promise<models.ResolveVanityResult>;
 
-export function SaveSteamPyToken(arg1:string):Promise<void>;
-
 export function SaveAccountsBackupFile(arg1:string):Promise<string>;
 
-export function SaveEggSettings(arg1: models.EggSettings):Promise<void>;
+export function SaveEggSettings(arg1:models.EggSettings):Promise<void>;
 
 export function SaveManualRates(arg1:Record<string, number>):Promise<models.ExchangeRatesDTO>;
 
 export function SaveNetworkSettings(arg1:models.NetworkSettingsDTO):Promise<models.NetworkSettingsDTO>;
 
 export function SavePlainTextFile(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function SaveSteamPyToken(arg1:string):Promise<void>;
 
 export function SearchStoreBrowse(arg1:models.StoreBrowseQuery):Promise<models.StoreBrowseSearchResult>;
 
@@ -226,9 +226,9 @@ export function SetActiveAccount(arg1:string):Promise<void>;
 
 export function ShowDesktopNotification(arg1:string,arg2:string,arg3:string):Promise<void>;
 
-export function TestSteamPyToken(arg1:string):Promise<{ok:boolean,message:string}>;
-
 export function TestProxyConnection():Promise<models.ProxyTestResult>;
+
+export function TestSteamPyToken(arg1:string):Promise<models.SteamPyTestResult>;
 
 export function UpdateAccount(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
 

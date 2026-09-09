@@ -174,6 +174,14 @@ export function GetCacheStats() {
   return window['go']['main']['App']['GetCacheStats']();
 }
 
+export function GetDlsiteList(arg1) {
+  return window['go']['main']['App']['GetDlsiteList'](arg1);
+}
+
+export function GetDlsiteProduct(arg1) {
+  return window['go']['main']['App']['GetDlsiteProduct'](arg1);
+}
+
 export function GetEggSettings() {
   return window['go']['main']['App']['GetEggSettings']();
 }
@@ -184,6 +192,22 @@ export function GetExchangeRates() {
 
 export function GetFriendList() {
   return window['go']['main']['App']['GetFriendList']();
+}
+
+export function GetHikariShopDetail(arg1) {
+  return window['go']['main']['App']['GetHikariShopDetail'](arg1);
+}
+
+export function GetHikariShops() {
+  return window['go']['main']['App']['GetHikariShops']();
+}
+
+export function GetHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['GetHumbleBundleDetail'](arg1);
+}
+
+export function GetHumbleBundles() {
+  return window['go']['main']['App']['GetHumbleBundles']();
 }
 
 export function GetNetworkSettings() {
@@ -218,8 +242,24 @@ export function GetRecentlyPlayedGames() {
   return window['go']['main']['App']['GetRecentlyPlayedGames']();
 }
 
+export function GetSmisDetail(arg1, arg2) {
+  return window['go']['main']['App']['GetSmisDetail'](arg1, arg2);
+}
+
+export function GetSmisExchange(arg1) {
+  return window['go']['main']['App']['GetSmisExchange'](arg1);
+}
+
 export function GetSteamCharts() {
   return window['go']['main']['App']['GetSteamCharts']();
+}
+
+export function GetSteamGalDetail(arg1) {
+  return window['go']['main']['App']['GetSteamGalDetail'](arg1);
+}
+
+export function GetSteamGalList(arg1, arg2) {
+  return window['go']['main']['App']['GetSteamGalList'](arg1, arg2);
 }
 
 export function GetSteamLevel(arg1) {
@@ -240,46 +280,6 @@ export function GetSteamPyList(arg1, arg2) {
 
 export function GetSteamPyStatus() {
   return window['go']['main']['App']['GetSteamPyStatus']();
-}
-
-export function GetSmisExchange(arg1) {
-  return window['go']['main']['App']['GetSmisExchange'](arg1);
-}
-
-export function GetSmisDetail(arg1, arg2) {
-  return window['go']['main']['App']['GetSmisDetail'](arg1, arg2);
-}
-
-export function GetHumbleBundleDetail(arg1) {
-  return window['go']['main']['App']['GetHumbleBundleDetail'](arg1);
-}
-
-export function GetHumbleBundles() {
-  return window['go']['main']['App']['GetHumbleBundles']();
-}
-
-export function GetHikariShopDetail(arg1) {
-  return window['go']['main']['App']['GetHikariShopDetail'](arg1);
-}
-
-export function GetHikariShops() {
-  return window['go']['main']['App']['GetHikariShops']();
-}
-
-export function GetSteamGalDetail(arg1) {
-  return window['go']['main']['App']['GetSteamGalDetail'](arg1);
-}
-
-export function GetSteamGalList(arg1, arg2) {
-  return window['go']['main']['App']['GetSteamGalList'](arg1, arg2);
-}
-
-export function GetDlsiteList(arg1) {
-  return window['go']['main']['App']['GetDlsiteList'](arg1);
-}
-
-export function GetDlsiteProduct(arg1) {
-  return window['go']['main']['App']['GetDlsiteProduct'](arg1);
 }
 
 export function GetStoreBrowseDetails(arg1, arg2, arg3) {
@@ -342,12 +342,12 @@ export function PeekCachedWishlistPrices(arg1, arg2) {
   return window['go']['main']['App']['PeekCachedWishlistPrices'](arg1, arg2);
 }
 
-export function PeekHumbleBundleDetail(arg1) {
-  return window['go']['main']['App']['PeekHumbleBundleDetail'](arg1);
+export function PeekDlsiteList(arg1) {
+  return window['go']['main']['App']['PeekDlsiteList'](arg1);
 }
 
-export function PeekHumbleBundles() {
-  return window['go']['main']['App']['PeekHumbleBundles']();
+export function PeekDlsiteProduct(arg1) {
+  return window['go']['main']['App']['PeekDlsiteProduct'](arg1);
 }
 
 export function PeekHikariShopDetail(arg1) {
@@ -358,24 +358,24 @@ export function PeekHikariShops() {
   return window['go']['main']['App']['PeekHikariShops']();
 }
 
+export function PeekHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['PeekHumbleBundleDetail'](arg1);
+}
+
+export function PeekHumbleBundles() {
+  return window['go']['main']['App']['PeekHumbleBundles']();
+}
+
+export function PeekSteamCharts() {
+  return window['go']['main']['App']['PeekSteamCharts']();
+}
+
 export function PeekSteamGalDetail(arg1) {
   return window['go']['main']['App']['PeekSteamGalDetail'](arg1);
 }
 
 export function PeekSteamGalList(arg1, arg2) {
   return window['go']['main']['App']['PeekSteamGalList'](arg1, arg2);
-}
-
-export function PeekDlsiteList(arg1) {
-  return window['go']['main']['App']['PeekDlsiteList'](arg1);
-}
-
-export function PeekDlsiteProduct(arg1) {
-  return window['go']['main']['App']['PeekDlsiteProduct'](arg1);
-}
-
-export function PeekSteamCharts() {
-  return window['go']['main']['App']['PeekSteamCharts']();
 }
 
 export function PeekSteamNews() {
@@ -410,10 +410,6 @@ export function ResolveVanityURL(arg1, arg2) {
   return window['go']['main']['App']['ResolveVanityURL'](arg1, arg2);
 }
 
-export function SaveSteamPyToken(arg1) {
-  return window['go']['main']['App']['SaveSteamPyToken'](arg1);
-}
-
 export function SaveAccountsBackupFile(arg1) {
   return window['go']['main']['App']['SaveAccountsBackupFile'](arg1);
 }
@@ -434,6 +430,10 @@ export function SavePlainTextFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['SavePlainTextFile'](arg1, arg2, arg3);
 }
 
+export function SaveSteamPyToken(arg1) {
+  return window['go']['main']['App']['SaveSteamPyToken'](arg1);
+}
+
 export function SearchStoreBrowse(arg1) {
   return window['go']['main']['App']['SearchStoreBrowse'](arg1);
 }
@@ -450,12 +450,12 @@ export function ShowDesktopNotification(arg1, arg2, arg3) {
   return window['go']['main']['App']['ShowDesktopNotification'](arg1, arg2, arg3);
 }
 
-export function TestSteamPyToken(arg1) {
-  return window['go']['main']['App']['TestSteamPyToken'](arg1);
-}
-
 export function TestProxyConnection() {
   return window['go']['main']['App']['TestProxyConnection']();
+}
+
+export function TestSteamPyToken(arg1) {
+  return window['go']['main']['App']['TestSteamPyToken'](arg1);
 }
 
 export function UpdateAccount(arg1, arg2, arg3, arg4, arg5) {
