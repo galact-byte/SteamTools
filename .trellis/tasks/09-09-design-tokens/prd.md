@@ -49,17 +49,52 @@
 
 ## Acceptance Criteria
 
-- [ ] `style.css` 中存在圆角、字号、控件高度、间距四组 token
-- [ ] 全项目 `.btn {` 定义仅剩 `style.css` 一处
-- [ ] 全项目按钮 padding 写法收敛，不再有 10 种并行取值
-- [ ] 各视图的按钮在同一档位下高度、字号、圆角一致
-- [ ] 标签类控件收敛为统一实现
-- [ ] 不再有纯装饰性渐变、hover 位移、超大阴影
-- [ ] `npm run build` 通过
-- [ ] `wails build -platform windows/amd64` 通过
-- [ ] 逐视图核对按钮渲染正常，无退化为裸按钮、无布局溢出
+- [x] `style.css` 中存在圆角、字号、控件高度、间距四组 token
+- [x] 全项目 `.btn {` 定义仅剩 `style.css` 一处
+- [x] 全项目按钮 padding 写法收敛，不再有 10 种并行取值
+- [x] 各视图的按钮在同一档位下高度、字号、圆角一致（实测默认 32px / `.sm` 26px）
+- [x] 标签类控件收敛为统一实现（详见 Notes 的范围界定）
+- [x] 不再有纯装饰性渐变、hover 位移、超大阴影
+- [x] `npm run build` 通过
+- [x] `wails build -platform windows/amd64` 通过
+- [x] 逐视图核对按钮渲染正常，无退化为裸按钮、无布局溢出
+
+## 实测数据（浏览器 getComputedStyle）
+
+改造前同一页面并存 5 种控件高度：26 / 27.2 / 32 / 33.6 / 34.8px。改造后：
+
+| 控件 | 高度 | 圆角 | 字号 |
+|---|---|---|---|
+| `.btn` | 32px | 8px | 13px |
+| `.btn.sm` | 26px | 8px | 12px |
+| `input` / `select` | 32px | 8px | 14px |
+| `.chip`（含 4 语义变体） | 24px | 999px | 11px |
+| `button.chip`（可点击） | 26px | 999px | 12px |
+
+输入框字号 14px 高于按钮 13px 属有意层级：输入内容按正文尺寸，按钮标签略小。
 
 ## Notes
+
+### R3 范围界定（实施中修正）
+
+审计把 10 类标签一概视为「同一控件的重复实现」，实际数据推翻了这个前提：58 处相关规则里 52 处只是状态色修饰（`.tag.on` / `.badge.gold`），真正定义尺寸的约 20 处中还有相当一部分根本不是标签。据此排除三类，不做收敛：
+
+- `BadgesView .badge`（`12px 14px` + `8px` 圆角）是徽章卡片
+- `TaskCenter .badge` 是绝对定位的红点计数
+- `LogsView .lvl` 是定宽表格列（`padding: 1px 0` + 居中），套用 chip 的横向 padding 会破坏列对齐
+- 9 处 `999px` 属进度条轨道／圆形头像，是正确用法
+
+实际收敛 13 处真标签到全局 `.chip`。
+
+### 顺带修复的真实缺陷
+
+1. **全局输入规则特异性过高**：`input:not([type=x]):not([type=y])` 特异性 (0,2,1) 压过组件 scoped 类 (0,2,0)，导致组件**无法覆盖输入框尺寸**（`.search-input` 设了高度却仍是 32px）。改用 `:where()` 把特异性降为 0 后组件恢复可覆盖能力。
+2. **4 处硬编码色**（违反项目规则「颜色一律走 CSS 变量」，暗色主题下显示异常）：
+   - `BansView .status-tag.bad` 的 `background: #fff` → 暗色下白块
+   - `AppIdTagList` / `SteamIdTagList` / `AccountMultiSelect` 的 `#b8dcf5` 边框 → 暗色下亮蓝边
+   - `App.vue` 警告条的 `#f0d090` / `#8a5a00`
+   - `OwnedGamesView` 的 `.tag.dlc` / `.tag.free` 浅色底
+   - `ErrorSummary` 的 `background: #fff`
 
 - 进度条有 5 套重复实现（`ProgressBar` / `StatsHBarChart` / `BadgesView` / `ProfileView` / `TaskCenter`），属组件层重构，本任务不处理。
 - 27 处 `.btn` 高度同构（都是 `8px` 圆角 + `1px solid var(--border)` + `var(--surface)` 底），只有 padding 与字号有别，变体命名也一致，因此收敛风险可控。

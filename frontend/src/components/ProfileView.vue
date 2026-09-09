@@ -124,8 +124,8 @@ onMounted(() => ensureGenreHooks())
               title="点击复制昵称"
               @click="copyText(profile.personaName, '已复制昵称')"
             >{{ profile.personaName || '未知' }}</h2>
-            <span class="state-tag" :class="onlineClass">{{ profile.onlineState || '未知' }}</span>
-            <span class="state-tag" :class="profile.isPublic ? 'ok' : 'private'">
+            <span class="chip state-tag" :class="onlineClass">{{ profile.onlineState || '未知' }}</span>
+            <span class="chip state-tag" :class="profile.isPublic ? 'ok' : 'private'">
               {{ profile.isPublic ? '资料公开' : '资料未公开' }}
             </span>
           </div>
@@ -306,13 +306,7 @@ onMounted(() => ensureGenreHooks())
 .name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .name { font-size: 22px; margin: 0; cursor: pointer; }
 .name:hover { color: var(--accent); }
-.state-tag {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-}
+.state-tag { font-size: var(--fs-xs); }
 .state-tag.online { background: var(--success-soft); color: var(--success); }
 .state-tag.away { background: var(--warn-soft); color: var(--warn); }
 .state-tag.offline { background: var(--surface); color: var(--muted); }

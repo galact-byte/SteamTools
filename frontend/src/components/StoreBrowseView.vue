@@ -698,8 +698,9 @@ watch(sentinel, (el, prev) => {
 }
 .search { flex: 1; min-width: 160px; }
 .tab, .chip {
-  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface); font-size: 12px; color: var(--muted);
+  padding: 0 var(--sp-3); height: var(--control-h-sm); display: inline-flex; align-items: center;
+  border-radius: var(--radius-pill); border: 1px solid var(--border);
+  background: var(--surface); font-size: var(--fs-sm); color: var(--muted);
 }
 .tab.on, .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }

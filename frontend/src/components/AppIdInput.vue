@@ -145,7 +145,7 @@ function onPaste(e) {
         v-for="id in history"
         :key="id"
         type="button"
-        class="hist-chip"
+        class="chip hist-chip"
         @click="applyHistory(id)"
       >{{ id }}</button>
     </div>
@@ -234,11 +234,6 @@ textarea { resize: vertical; min-height: 56px; }
 
 .hist-chip {
   font-family: var(--mono);
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
   color: var(--text);
 }
 

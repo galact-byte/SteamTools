@@ -825,7 +825,7 @@ async function onClearCache() {
               <td><span class="region-badge">{{ regionShort(a.region) }}</span></td>
               <td class="num">{{ a.cachedAt ? (a.level ?? 0) : '—' }}</td>
               <td class="num">{{ a.cachedAt ? (a.gameCount ?? 0) : '—' }}</td>
-              <td><span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
+              <td><span class="chip tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
               <td class="cache-time">{{ a.cachedAt ? formatCachedAt(a.cachedAt) : '未缓存' }}</td>
               <td class="col-actions" @click.stop>
                 <div class="acc-actions">
@@ -1226,15 +1226,9 @@ async function onClearCache() {
 .cache-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 .tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 999px;
   background: var(--danger-soft);
+  border-color: transparent;
   color: var(--danger);
-  white-space: nowrap;
 }
 .tag .tag-ico { margin-top: -1px; }
 

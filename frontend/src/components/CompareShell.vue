@@ -190,7 +190,7 @@ function submit(force) {
         :min-select="config.minAccount"
         :show-chips="false"
       />
-      <button v-if="recentText" type="button" class="recent" @click="applyRecent">
+      <button v-if="recentText" type="button" class="chip recent" @click="applyRecent">
         最近比对：{{ recentText }}
       </button>
       <button type="button" class="link fold" @click="manualOpen = !manualOpen">
@@ -293,10 +293,7 @@ function submit(force) {
 .kind.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .params { gap: 8px; }
 .fold { align-self: flex-start; }
-.recent {
-  align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
-}
+.recent { align-self: flex-start; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
 .manual { display: flex; flex-direction: column; gap: 8px; }
 textarea { width: 100%; }
 .quick-row, .action-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

@@ -129,21 +129,11 @@ async function onExport() {
   border-bottom: 1px solid var(--border);
 }
 .filters { display: flex; gap: 6px; }
-.chip {
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: 12px;
-}
 .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .search-input {
   flex: 1;
   min-width: 160px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
+  height: var(--control-h-sm);
 }
 .actions { display: flex; gap: 6px; margin-left: auto; }
 
@@ -171,8 +161,8 @@ async function onExport() {
   display: inline-block;
   text-align: center;
   padding: 1px 0;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .lvl.info { color: var(--success); background: var(--success-soft); }

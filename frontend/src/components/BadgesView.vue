@@ -171,7 +171,7 @@ function formatXPCell(n) {
                 </button>
                 <div class="badge-sub">
                   <span v-if="row.subtitle" class="muted">{{ row.subtitle }}</span>
-                  <span v-for="t in row.tags" :key="t.id" class="mark" :class="t.id">{{ t.label }}</span>
+                  <span v-for="t in row.tags" :key="t.id" class="chip mark" :class="t.id">{{ t.label }}</span>
                 </div>
               </div>
             </div>
@@ -386,10 +386,9 @@ function formatXPCell(n) {
 .muted { color: var(--muted); font-size: 11px; }
 
 .mark {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 999px;
+  font-size: var(--fs-xs);
   background: var(--accent-soft);
+  border-color: transparent;
   color: var(--accent);
   font-weight: 600;
 }

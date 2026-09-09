@@ -1616,8 +1616,8 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--warn-soft);
-  border: 1px solid #f0d090;
-  color: #8a5a00;
+  border: 1px solid var(--warn);
+  color: var(--warn);
   font-size: 12px;
   display: flex;
   gap: 12px;

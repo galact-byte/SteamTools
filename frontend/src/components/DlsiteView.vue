@@ -416,7 +416,7 @@ onMounted(async () => {
 .cover { width: 160px; height: 160px; object-fit: cover; border-radius: 8px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.chip { font-size: var(--fs-xs); }
 .samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .samples img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }

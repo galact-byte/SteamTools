@@ -15,7 +15,7 @@ const emit = defineEmits(['remove'])
     <span
       v-for="t in tokens"
       :key="t.appId"
-      class="id-tag"
+      class="chip accent id-tag"
       :class="{ invalid: !t.valid }"
       :title="t.valid ? t.appId : t.error"
     >
@@ -37,15 +37,10 @@ const emit = defineEmits(['remove'])
   gap: 6px;
 }
 
+/* 右侧留出关闭按钮的位置，属布局特例 */
 .id-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px 4px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  border: 1px solid #b8dcf5;
-  font-size: 12px;
+  padding: 3px 6px 3px 10px;
+  font-size: var(--fs-sm);
 }
 
 .id-tag.invalid {

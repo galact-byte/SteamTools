@@ -27,7 +27,7 @@ const tags = computed(() => {
       v-for="t in tags"
       :key="t.label"
       type="button"
-      class="tag"
+      class="chip tag"
       :style="{ fontSize: t.size + 'px', fontWeight: t.weight }"
       @click="emit('select', t)"
     >
@@ -39,14 +39,7 @@ const tags = computed(() => {
 
 <style scoped>
 .cloud { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.tag {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 10px;
-  color: var(--accent);
-  line-height: 1.2;
-}
+.tag { padding: 4px var(--sp-3); color: var(--accent); line-height: 1.2; height: auto; }
 .tag:hover { border-color: var(--accent); }
 small { margin-left: 6px; font-size: 11px; color: var(--muted); font-weight: 500; }
 </style>

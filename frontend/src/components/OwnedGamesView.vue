@@ -809,7 +809,7 @@ async function exportCSV() {
           v-for="c in filterChips"
           :key="c.id"
           type="button"
-          class="filter-chip"
+          class="chip accent filter-chip"
           :title="'移除：' + c.label"
           @click="clearChip(c.id)"
         >{{ c.label }} ×</button>
@@ -1113,15 +1113,7 @@ async function exportCSV() {
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .toolbar.sub { padding-top: 8px; }
 .toolbar.chips { padding-top: 8px; gap: 8px; }
-.filter-chip {
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12px;
-  cursor: pointer;
-}
+.filter-chip { font-size: var(--fs-sm); cursor: pointer; }
 .filter-chip:hover { border-color: var(--accent); }
 .search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -1178,8 +1170,8 @@ async function exportCSV() {
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
-.tag.dlc { background: #e8eaf6; color: #3949ab; }
-.tag.free { background: #e8f5e9; color: #2e7d32; }
+.tag.dlc { background: var(--accent-soft); color: var(--accent); }
+.tag.free { background: var(--success-soft); color: var(--success); }
 .tag.game { background: var(--surface-2); color: var(--muted); }
 .tag.lock { background: var(--surface-2); color: var(--muted); }
 .disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
