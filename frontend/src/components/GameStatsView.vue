@@ -11,7 +11,7 @@ import {
   peekGenreCache,
   failedGenreIds,
 } from '../utils/genreEnrich.js'
-import { fxEnabled } from '../composables/useFx.js'
+import { fxEnabled, fxUnify } from '../composables/useFx.js'
 import { logExport } from '../utils/errorLog.js'
 import {
   ownedStoreJob,
@@ -27,13 +27,16 @@ import {
 } from '../utils/ownedEnrich.js'
 import { peekGenreFallbacks } from '../utils/genreEnrich.js'
 import { accountExtraCcs } from '../utils/familyLibrary.js'
-import { enqueueStoreTask, enqueueReviewTask } from '../utils/enrichTasks.js'
+import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import {
   computeLibraryStats,
   buildStatsSheets,
+  LAST_PLAYED_BUCKETS,
+  SLEEPING_BUCKET_ID,
 } from '../utils/libraryStats.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
+import { realAppName } from '../utils/storePrices.js'
 import StatsPieChart from './StatsPieChart.vue'
 import StatsHBarChart from './StatsHBarChart.vue'
 import StatsVBarChart from './StatsVBarChart.vue'
@@ -76,7 +79,10 @@ const cachedOwned = computed(() => {
 })
 const rawGames = computed(() => props.ownedResult?.games || cachedOwned.value?.games || [])
 const games = computed(() => rawGames.value.map(g => overlayOwnedGame(g, true, true)))
-const stats = computed(() => computeLibraryStats(games.value, ownedGenreJob.map, { fxOn: fxEnabled.value }))
+const stats = computed(() => computeLibraryStats(games.value, ownedGenreJob.map, {
+  fxOn: fxEnabled.value,
+  unify: fxUnify.value,
+}))
 const missingTags = computed(() => missingGenreIdsFromMap(rawGames.value.map(g => g.appId), ownedGenreJob.map))
 const storeCoverage = computed(() => {
   return rawGames.value.filter(g => {
@@ -123,12 +129,16 @@ onMounted(() => {
   ensureGenreHooks()
 })
 
-function refresh() {
-  if (rawGames.value.length) {
-    peekAll()
-    emit('toast', '已按本地缓存重新计算统计')
+function recomputeFromCache() {
+  if (!rawGames.value.length) {
+    emit('refresh-owned')
     return
   }
+  peekAll()
+  emit('toast', '已按本地缓存重新计算统计')
+}
+
+function refreshFromSteam() {
   emit('refresh-owned')
 }
 
@@ -161,6 +171,17 @@ function retryStoreFailed() {
 function retryReviewFailed() {
   enqueueReviewTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
 }
+function retryGenreFailed() {
+  enqueueGenreTask(props.activeId, rawGames.value.map(g => g.appId), props.region || 'CN', statsEnrichOpts({ failedOnly: true }))
+}
+
+const sleepingLabel = LAST_PLAYED_BUCKETS.find(b => b.id === SLEEPING_BUCKET_ID)?.label || '半年以上'
+
+function onTileKey(e, fn) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  fn()
+}
 
 function openOwned(filter) {
   emit('open-owned', filter)
@@ -168,6 +189,10 @@ function openOwned(filter) {
 
 function openGame(appId) {
   openOwned({ appId, search: String(appId) })
+}
+
+function openSleepingGame(appId) {
+  openOwned({ lastPlayedBucket: SLEEPING_BUCKET_ID, appId, search: String(appId) })
 }
 
 function openPlaytimeBucket(item) {
@@ -180,6 +205,18 @@ function openLastPlayed(item) {
 
 function openGenre(item) {
   openOwned({ genre: item.label || item.id })
+}
+
+function openReviewTier(item) {
+  openOwned({ reviewTier: item.label || item.id, showReviews: true })
+}
+
+function openUnplayedFree() {
+  openOwned({ unplayedFree: true, showStore: true })
+}
+
+function openUnplayedPaid() {
+  openOwned({ unplayedPaid: true, showStore: true })
 }
 
 async function exportReport() {
@@ -222,8 +259,11 @@ function submitSingle() {
         />
       </div>
       <div class="actions">
-        <button type="button" class="btn" :disabled="ownedLoading || !activeId" @click="refresh">
-          {{ ownedLoading ? '刷新中…' : '刷新数据' }}
+        <button type="button" class="btn" :disabled="ownedLoading || !rawGames.length" @click="recomputeFromCache">
+          按缓存重算
+        </button>
+        <button type="button" class="btn" :disabled="ownedLoading || !activeId" @click="refreshFromSteam">
+          {{ ownedLoading ? '刷新中…' : '从 Steam 刷新游戏库' }}
         </button>
         <button type="button" class="btn primary" :disabled="!rawGames.length" @click="exportReport">
           导出统计报告
@@ -247,7 +287,7 @@ function submitSingle() {
     <EmptyState
       v-else-if="!rawGames.length"
       title="暂无游戏库数据"
-      description="点击「刷新数据」从当前账号加载游戏库（优先使用本地缓存）"
+      description="点击「从 Steam 刷新游戏库」从当前账号加载游戏库"
     />
 
     <template v-else>
@@ -273,17 +313,17 @@ function submitSingle() {
               <div class="lab">平均单款时长</div>
               <div class="hint">总时长 ÷ 游戏总数</div>
             </div>
-            <div class="tile clickable" role="button" @click="openOwned({ dlcOnly: true })">
+            <div class="tile clickable" role="button" tabindex="0" @click="openOwned({ dlcOnly: true })" @keydown="onTileKey($event, () => openOwned({ dlcOnly: true }))">
               <div class="num">{{ stats.overview.dlcCount }}</div>
               <div class="lab">追加内容</div>
               <div class="hint">库中标记为追加内容的条目</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" tabindex="0" @click="openOwned({ maxPlaytime: 1 })" @keydown="onTileKey($event, () => openOwned({ maxPlaytime: 1 }))">
               <div class="num">{{ stats.overview.zeroCount }}</div>
-              <div class="lab">0时长游戏数</div>
+              <div class="lab">未玩过</div>
               <div class="hint">占比 {{ stats.overview.zeroPct }}</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" tabindex="0" @click="openLastPlayed({ id: 'lp-7d' })" @keydown="onTileKey($event, () => openLastPlayed({ id: 'lp-7d' }))">
               <div class="num">{{ stats.overview.recent7 }}</div>
               <div class="lab">近7天游玩数</div>
               <div class="hint">最近 7 天启动过</div>
@@ -326,7 +366,7 @@ function submitSingle() {
               <button type="button" class="btn" @click="enrichStore">
                 补全商店信息（含标签）
               </button>
-              <button v-if="genreFailedCount" type="button" class="btn" @click="retryStoreFailed">重试失败项</button>
+              <button v-if="genreFailedCount" type="button" class="btn" @click="retryGenreFailed">重试失败项</button>
             </div>
             <div class="split">
               <div class="box">
@@ -359,19 +399,19 @@ function submitSingle() {
               <div class="tile">
                 <div class="num">{{ stats.value.initialText }}</div>
                 <div class="lab">原价总估值</div>
-                <div v-if="stats.value.initialCny" class="hint">≈ {{ stats.value.initialCny }}</div>
+                <div v-if="stats.value.initialHint" class="hint">{{ stats.value.initialHint }}</div>
               </div>
               <div class="tile">
                 <div class="num">{{ stats.value.currentText }}</div>
                 <div class="lab">当前价总估值</div>
-                <div v-if="stats.value.currentCny" class="hint">≈ {{ stats.value.currentCny }}</div>
+                <div v-if="stats.value.currentHint" class="hint">{{ stats.value.currentHint }}</div>
               </div>
               <div class="tile">
                 <div class="num">{{ stats.value.avgText }}</div>
                 <div class="lab">平均单款价格</div>
-                <div class="hint">按已补全条目计算</div>
+                <div class="hint">{{ stats.value.avgHint || '按已补全条目计算' }}</div>
               </div>
-              <div class="tile">
+              <div class="tile clickable" role="button" tabindex="0" @click="openOwned({ discountOnly: true, showStore: true })" @keydown="onTileKey($event, () => openOwned({ discountOnly: true, showStore: true }))">
                 <div class="num">{{ stats.value.discountCount }}</div>
                 <div class="lab">折扣游戏数量</div>
                 <div class="hint">占比 {{ stats.value.discountPct }}</div>
@@ -394,36 +434,38 @@ function submitSingle() {
             </div>
             <div class="box">
               <h4>沉睡游戏 Top10</h4>
-              <p class="note tight">超过 1 年未游玩，按时长从高到低</p>
+              <p class="note tight">{{ sleepingLabel }}未游玩，按时长从高到低</p>
               <table v-if="stats.sleeping.length" class="mini-table">
                 <thead>
                   <tr><th>游戏</th><th>上次游玩</th><th>时长</th></tr>
                 </thead>
                 <tbody>
-                  <tr v-for="g in stats.sleeping" :key="g.appId" class="clickable" @click="openGame(g.appId)">
-                    <td>{{ g.name }}</td>
+                  <tr v-for="g in stats.sleeping" :key="g.appId" class="clickable" role="button" tabindex="0" @click="openSleepingGame(g.appId)" @keydown="onTileKey($event, () => openSleepingGame(g.appId))">
+                    <td @click.stop>
+                      <AppIdLink plain :id="g.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">{{ g.name }}</AppIdLink>
+                    </td>
                     <td>{{ g.lastPlayed }}</td>
                     <td>{{ g.text }}</td>
                   </tr>
                 </tbody>
               </table>
-              <p v-else class="note">没有超过 1 年未游玩且有时长的游戏</p>
+              <p v-else class="note">没有{{ sleepingLabel }}未游玩且有时长的游戏</p>
             </div>
           </div>
           <div class="cards three">
-            <div class="tile">
+            <div class="tile clickable" role="button" tabindex="0" @click="openUnplayedFree" @keydown="onTileKey($event, openUnplayedFree)">
               <div class="num">{{ stats.gifts.zeroFree }}</div>
-              <div class="lab">0时长免费游戏</div>
+              <div class="lab">未玩过的免费游戏</div>
               <div class="hint">喜加一（需商店信息识别免费）</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" tabindex="0" @click="openUnplayedPaid" @keydown="onTileKey($event, openUnplayedPaid)">
               <div class="num">{{ stats.gifts.zeroPaid }}</div>
-              <div class="lab">0时长付费游戏</div>
+              <div class="lab">未玩过的付费游戏</div>
               <div class="hint">买了还没玩</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" tabindex="0" @click="openOwned({ maxPlaytime: 1 })" @keydown="onTileKey($event, () => openOwned({ maxPlaytime: 1 }))">
               <div class="num">{{ stats.gifts.zeroPct }}</div>
-              <div class="lab">0时长占比</div>
+              <div class="lab">未玩过占比</div>
               <div class="hint">共 {{ stats.gifts.zeroCount }} 款</div>
             </div>
           </div>
@@ -445,7 +487,7 @@ function submitSingle() {
             </div>
             <div class="box">
               <h4>好评等级分布</h4>
-              <StatsVBarChart :items="stats.reviewTiers" />
+              <StatsVBarChart :items="stats.reviewTiers" @select="openReviewTier" />
             </div>
             <div class="split">
               <div class="box">
@@ -472,16 +514,16 @@ function submitSingle() {
       <summary>单游戏详细统计查询（原功能）</summary>
       <div class="warn-banner"><Icon name="alert" :size="15" class="warn-ico" /><span>大量游戏不开放游戏统计 API，返回失败属于正常现象。</span></div>
       <div class="appid-bar">
-        <label>游戏 AppID</label>
+        <label>游戏编号</label>
         <input v-model="appId" type="text" inputmode="numeric" placeholder="例如 730" />
         <button class="btn primary" :disabled="singleLoading || !String(appId).trim()" @click="submitSingle">查询统计</button>
       </div>
       <div v-if="singleLoading" class="loading-wrap"><div v-for="i in 4" :key="'s'+i" class="skeleton-row skeleton" /></div>
       <div v-else-if="singleError" class="empty-state"><strong>查询失败</strong><p>{{ singleError }}</p></div>
-      <div v-else-if="!singleResult" class="empty-state"><strong>尚未查询</strong><p>输入 AppID 后查询该游戏的官方统计项</p></div>
+      <div v-else-if="!singleResult" class="empty-state"><strong>尚未查询</strong><p>输入游戏编号后查询该游戏的官方统计项</p></div>
       <template v-else>
         <div v-if="singleResult.warning" class="info-banner">{{ singleResult.warning }}</div>
-        <div class="head"><AppIdLink :id="singleResult.appId" /> · {{ singleResult.gameName || '游戏统计' }} · {{ singleResult.count }} 项</div>
+        <div class="head"><AppIdLink :id="singleResult.appId" /> · {{ realAppName(singleResult.gameName) || '游戏统计' }} · {{ singleResult.count }} 项</div>
         <div v-if="!singleResult.stats?.length" class="empty-state"><p>无统计数据</p></div>
         <div v-else class="table-wrap">
           <table class="data-table">
@@ -519,6 +561,7 @@ function submitSingle() {
 .tile { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); min-width:0; }
 .tile.clickable { cursor: pointer; }
 .tile.clickable:hover { border-color: var(--accent); }
+.tile.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .num { font-size:18px; font-weight:700; line-height:1.3; word-break:break-word; }
 .lab { font-size:12px; font-weight:600; margin-top:4px; }
 .hint { font-size:11px; color:var(--muted); margin-top:2px; }
@@ -536,6 +579,7 @@ function submitSingle() {
 .mini-table th, .mini-table td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; }
 .clickable { cursor:pointer; }
 .clickable:hover { background:var(--row-hover); }
+.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .price-progress { margin-bottom:10px; display:flex; align-items:center; gap:10px; }
 .price-progress :deep(.progress-wrap) { margin-bottom:0; flex:1; }
 .fold { padding:8px 16px 16px; }
@@ -544,7 +588,7 @@ function submitSingle() {
 .warn-banner.enrich-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .appid-bar { display:flex; align-items:center; gap:10px; padding:8px 0 12px; flex-wrap:wrap; }
 .appid-bar label { font-size:12px; font-weight:600; color:var(--muted); }
 .appid-bar input { width:120px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-family:var(--mono); }

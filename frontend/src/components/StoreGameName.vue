@@ -1,17 +1,17 @@
 <script setup>
-import { openStoreApp } from '../utils/compareFormat.js'
+import { computed } from 'vue'
+import AppIdLink from './AppIdLink.vue'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
-defineProps({
+const props = defineProps({
   appId: { type: [Number, String], default: 0 },
   name: { type: String, default: '' },
 })
+defineEmits(['copied'])
+
+const label = computed(() => realAppName(props.name) || unnamedAppLabel(props.appId))
 </script>
 
 <template>
-  <a href="#" class="gname" @click.prevent="openStoreApp(appId)">{{ name || `AppID ${appId}` }}</a>
+  <AppIdLink plain :id="appId" @copied="$emit('copied', $event)">{{ label }}</AppIdLink>
 </template>
-
-<style scoped>
-.gname { color: var(--accent); text-decoration: none; cursor: pointer; }
-.gname:hover { text-decoration: underline; }
-</style>

@@ -16,6 +16,7 @@ type eggFile struct {
 	DebugMode   bool            `json:"debugMode"`
 	AdultAck    bool            `json:"adultAck,omitempty"`
 	AdultUnlock bool            `json:"adultUnlock,omitempty"`
+	Pinned      bool            `json:"pinned,omitempty"`
 }
 
 var eggMu sync.Mutex
@@ -53,6 +54,7 @@ func LoadEgg() models.EggSettings {
 		DebugMode:   f.DebugMode,
 		AdultAck:    f.AdultAck,
 		AdultUnlock: f.AdultUnlock,
+		Pinned:      f.Pinned,
 		Found:       true,
 	}
 }
@@ -74,6 +76,7 @@ func SaveEgg(s models.EggSettings) error {
 		DebugMode:   s.DebugMode,
 		AdultAck:    s.AdultAck,
 		AdultUnlock: s.AdultUnlock,
+		Pinned:      s.Pinned,
 	}
 	if err := os.MkdirAll(ConfigDir(), 0o755); err != nil {
 		return err

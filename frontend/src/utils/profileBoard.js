@@ -1,6 +1,7 @@
 import { readQueryCache, listPageCacheData } from './queryCache.js'
 import { computeLibraryStats, formatPlaytime, pct } from './libraryStats.js'
 import { gameNameOf } from './gameNameIndex.js'
+import { displayAppName, realAppName, unnamedAppLabel } from './storePrices.js'
 
 export function pageData(page, steamId) {
   if (!steamId) return null
@@ -48,7 +49,7 @@ export function wishlistCountOf(steamId, live) {
 }
 
 function pushUnlocks(list, data) {
-  const game = data.gameName || gameNameOf(data.appId) || `AppID ${data.appId}`
+  const game = realAppName(data.gameName) || gameNameOf(data.appId) || unnamedAppLabel(data.appId)
   for (const a of data.achievements || []) {
     if (!a.achieved || !a.unlockTime) continue
     list.push({
@@ -90,7 +91,7 @@ export function topPlaytimeRows(games, n = 5) {
     .slice(0, n)
     .map(g => ({
       appId: g.appId,
-      name: g.name || gameNameOf(g.appId) || `AppID ${g.appId}`,
+      name: realAppName(g.name) || gameNameOf(g.appId) || displayAppName(g),
       text: formatPlaytime(g.playtimeForever),
     }))
 }

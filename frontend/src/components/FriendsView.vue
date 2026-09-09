@@ -1,6 +1,8 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { isPrivateError } from '../utils/errorMapper.js'
+import { openSteamProfile } from '../utils/compareFormat.js'
 import EmptyState from './EmptyState.vue'
 import ExportPicker from './ExportPicker.vue'
 
@@ -11,6 +13,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
+const search = ref('')
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 const exportFields = [
   { key: 'personaName', label: '昵称' },
   { key: 'steamId', label: 'SteamID64' },
@@ -18,7 +23,30 @@ const exportFields = [
 const isPrivate = computed(() =>
   isPrivateError(props.error) || isPrivateError(props.result?.warning)
 )
-const noFriends = computed(() => !props.result?.friends?.length)
+const friends = computed(() => props.result?.friends || [])
+const noFriends = computed(() => !friends.value.length)
+const filteredFriends = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return friends.value.filter(r =>
+    !q ||
+    String(r.personaName || '').toLowerCase().includes(q) ||
+    String(r.steamId || '').includes(q)
+  )
+})
+const visibleFriends = computed(() => filteredFriends.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredFriends.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch(search, () => {
+  visibleLimit.value = PAGE_SIZE
+})
+watch(() => props.result, () => {
+  visibleLimit.value = PAGE_SIZE
+})
 </script>
 
 <template>
@@ -38,9 +66,19 @@ const noFriends = computed(() => !props.result?.friends?.length)
       <div v-if="result.warning && !isPrivate" class="info-banner">{{ result.warning }}</div>
       <div class="panel-head">
         <span>共 {{ result.count ?? 0 }} 位好友</span>
-        <button type="button" class="btn" :disabled="noFriends" @click="exportOpen = true">导出 Excel</button>
+        <div class="head-actions">
+          <input
+            v-if="!noFriends"
+            v-model="search"
+            type="search"
+            class="search"
+            placeholder="搜索昵称 / SteamID"
+          />
+          <button type="button" class="btn" :disabled="noFriends" @click="exportOpen = true">导出 Excel</button>
+        </div>
       </div>
       <EmptyState v-if="noFriends" title="无好友数据" description="该账号可能没有好友，或列表未公开" />
+      <div v-else-if="!filteredFriends.length" class="empty-state"><p>无匹配好友</p></div>
       <div v-else class="table-wrap">
         <table class="data-table">
           <thead>
@@ -51,22 +89,25 @@ const noFriends = computed(() => !props.result?.friends?.length)
             </tr>
           </thead>
           <tbody>
-            <tr v-for="f in result.friends" :key="f.steamId">
+            <tr v-for="f in visibleFriends" :key="f.steamId">
               <td>
                 <img v-if="f.avatarFull" class="avatar" :src="f.avatarFull" alt="" loading="lazy" />
               </td>
               <td><code>{{ f.steamId }}</code></td>
-              <td>{{ f.personaName }}</td>
+              <td>
+                <a href="#" class="gname" @click.prevent="openSteamProfile(f.steamId)">{{ f.personaName || f.steamId }}</a>
+              </td>
             </tr>
           </tbody>
         </table>
+        <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredFriends.length - visibleLimit }} 人</div>
       </div>
     </template>
     <ExportPicker
       :open="exportOpen"
       file-name="friends"
       :fields="exportFields"
-      :rows="result?.friends || []"
+      :rows="friends"
       @close="exportOpen = false"
       @toast="emit('toast', $event)"
     />
@@ -94,16 +135,23 @@ const noFriends = computed(() => !props.result?.friends?.length)
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
+.head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 400; }
 .btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 400; }
 .btn:disabled { opacity: 0.5; }
+.empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; }
+.gname { color: var(--accent); text-decoration: none; cursor: pointer; }
+.gname:hover { text-decoration: underline; }
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 code { font-family: var(--mono); font-size: 12px; }
-.cache-banner, .info-banner { margin: 12px 16px 0; font-size: 12px; }
-.cache-banner { color: var(--warn); }
+.info-banner { margin: 12px 16px 0; font-size: 12px; }
 .data-table tbody tr:nth-child(even) { background: var(--surface-2); }
 </style>

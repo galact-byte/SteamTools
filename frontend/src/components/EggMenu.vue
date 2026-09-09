@@ -1,49 +1,19 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
-import { GetCacheStats } from '../../wailsjs/go/main/App'
+import { watch } from 'vue'
 import { useEscapeTick } from '../composables/useAppConfirm.js'
-import { pageLabel } from '../utils/errorLog.js'
-import {
-  egg, closeEgg, setLabNav,
-  readStats, topPages, formatRun, formatBytes, localStorageBytes,
-  APP_VERSION, APP_BUILD_TIME, visibleLabItems,
-} from '../utils/egg.js'
+import { egg, closeEgg } from '../utils/egg.js'
+import EggLabPanel from './EggLabPanel.vue'
 
-const props = defineProps({
+defineProps({
   accounts: { type: Array, default: () => [] },
 })
 const escapeTick = useEscapeTick()
-const cacheLine = ref('—')
-const snap = ref(readStats())
-
-const gameTotal = computed(() =>
-  props.accounts.reduce((s, a) => s + (Number(a.gameCount) || 0), 0)
-)
-const topText = computed(() => {
-  const rows = topPages(snap.value.pages)
-  if (!rows.length) return '—'
-  return rows.map(([id, n]) => `${pageLabel(id) || id} ${n}`).join(' · ')
-})
-
-const labItems = computed(() => visibleLabItems())
 const sparks = Array.from({ length: 24 }, (_, i) => ({
   a: `${i * 15}deg`,
   d: `${(i % 6) * 35}ms`,
   c: i % 3 === 0 ? '#ff2bd6' : i % 3 === 1 ? '#66c0f4' : '#ffe66d',
 }))
 watch(escapeTick, () => { if (egg.open) closeEgg() })
-watch(() => egg.open, (on) => { if (on) refresh() })
-onMounted(() => { if (egg.open) refresh() })
-
-async function refresh() {
-  snap.value = readStats()
-  let disk = '磁盘条数暂不可用'
-  try {
-    const s = await GetCacheStats()
-    disk = `商店 ${s.store} · 愿望单 ${s.wishlist} · 评测 ${s.review} · 标签 ${s.genre} · 浏览 ${s.browse || 0}`
-  } catch { /* ignore */ }
-  cacheLine.value = `${formatBytes(localStorageBytes())}（浏览器） · ${disk}`
-}
 </script>
 
 <template>
@@ -51,26 +21,8 @@ async function refresh() {
     <div v-if="egg.open" class="egg-root">
       <div class="egg-mask" @click="closeEgg" />
       <aside class="egg-card" @click.stop>
-        <section class="block">
-          <div class="row"><span>累计查询</span><b>{{ snap.queries }}</b></div>
-          <div class="row"><span>累计补全</span><b>{{ snap.enrich }}</b></div>
-          <div class="row"><span>本地缓存</span><b>{{ cacheLine }}</b></div>
-          <div class="row"><span>账号总游戏数</span><b>{{ gameTotal }}</b></div>
-          <div class="row"><span>累计运行</span><b>{{ formatRun(snap.runMs) }}</b></div>
-          <div class="row"><span>常用功能</span><b>{{ topText }}</b></div>
-        </section>
-        <section class="block">
-          <h4>实验性功能</h4>
-          <label v-for="it in labItems" :key="it.id" class="sw">
-            <input type="checkbox" :checked="!!egg.labNav[it.id]" @change="setLabNav(it.id, $event.target.checked)" />
-            {{ it.label }}
-          </label>
-          <p class="hint">勾选后侧栏「全局游戏工具」会出现对应菜单</p>
-        </section>
-        <section class="block meta">
-          <p>v{{ APP_VERSION }} · {{ APP_BUILD_TIME }}</p>
-          <p>{{ egg.flavor }}</p>
-        </section>
+        <p v-if="egg.pinned" class="pin-note">已固定到账号管理，可在该页随时开关</p>
+        <EggLabPanel :accounts="accounts" :flavor="egg.flavor" />
       </aside>
     </div>
     <div v-if="egg.celebrate" :key="egg.fxGen" class="egg-fx" aria-hidden="true">
@@ -107,19 +59,18 @@ async function refresh() {
   overflow: hidden;
   animation: egg-in 0.18s ease-out;
 }
+.pin-note {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 11px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
 @keyframes egg-in {
   from { transform: scale(0.94); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
-.block { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.block:last-child { border-bottom: none; }
-.block h4 { margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--text); }
-.row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
-.row b { color: var(--text); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.sw { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
-.hint { margin: 0; font-size: 11px; color: var(--muted); }
-.meta { color: var(--muted); font-size: 11px; }
-.meta p { margin: 0; line-height: 1.45; }
 
 .egg-fx {
   position: fixed;

@@ -17,6 +17,8 @@ import {
   PeekSteamCharts,
   GetSteamNews,
   PeekSteamNews,
+  GetHumbleBundles,
+  PeekHumbleBundles,
   GetWishlistByAccountID,
   GetAccountsOverview,
   ShowDesktopNotification,
@@ -43,24 +45,33 @@ import RecentGamesView from './components/RecentGamesView.vue'
 import GameStatsView from './components/GameStatsView.vue'
 import NewsView from './components/NewsView.vue'
 import PlayersOnlineView from './components/PlayersOnlineView.vue'
+import HumbleBundlesView from './components/HumbleBundlesView.vue'
+import SteampyCdkView from './components/SteampyCdkView.vue'
+import SmisExchangeView from './components/SmisExchangeView.vue'
+import HikariFieldView from './components/HikariFieldView.vue'
+import SteamGalView from './components/SteamGalView.vue'
+import DlsiteView from './components/DlsiteView.vue'
 import StoreBrowseView from './components/StoreBrowseView.vue'
 import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
 import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
+import MiniToolsHost from './components/MiniToolsHost.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
 import Icon from './components/Icon.vue'
 import { loadWallpaper } from './composables/useWallpaper.js'
-import { loadFxRates, fxEnabled, setFxEnabled, fxMeta } from './composables/useFx.js'
-import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS } from './utils/egg.js'
+import { loadFxRates, fxEnabled, setFxEnabled, fxUnify, setFxUnify, fxMeta } from './composables/useFx.js'
+import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS, labNavGroup } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
 import { COMPARE_PAGE_KIND } from './compareConfigs.js'
+import { MINI_TOOLS, isMiniToolPage, miniNavItems } from './utils/minitools.js'
 
 const fxOn = fxEnabled
+const fxUnifyOn = fxUnify
 const fxInfo = fxMeta
 
 const navGroups = [
@@ -102,9 +113,17 @@ const navGroups = [
     label: '全局游戏工具',
     items: [
       { id: 'achievements', label: '游戏成就', icon: 'trophy' },
-      { id: 'news', label: 'Steam新闻', icon: 'newspaper' },
-      { id: 'players', label: 'Steam榜单', icon: 'trending-up' },
+      { id: 'news', label: 'Steam 新闻', icon: 'newspaper' },
+      { id: 'players', label: 'Steam 榜单', icon: 'trending-up' },
+      { id: 'humble', label: 'Humble 捆绑', icon: 'gift' },
+      { id: 'steampy', label: 'SteamPy CDK', icon: 'key' },
+      { id: 'smis', label: '饰品挂刀', icon: 'swap' },
     ],
+  },
+  {
+    id: 'utilities',
+    label: '小工具',
+    items: miniNavItems(),
   },
 ]
 
@@ -112,8 +131,16 @@ const accountsNav = { id: 'accounts', label: '账号管理', icon: 'settings' }
 const logsNav = { id: 'logs', label: '运行日志', icon: 'clipboard' }
 const visibleNavGroups = computed(() => {
   const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
-  if (!extra.length) return navGroups
-  return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...extra] })
+  const toTools = extra.filter(i => labNavGroup(i) === 'tools')
+  const toAdult = extra.filter(i => labNavGroup(i) === 'adult')
+  let groups = navGroups
+  if (toTools.length) {
+    groups = groups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...toTools] })
+  }
+  if (toAdult.length) {
+    groups = [...groups, { id: 'adult', label: '成人内容', items: toAdult }]
+  }
+  return groups
 })
 const allNavItems = computed(() => {
   const items = [accountsNav, logsNav]
@@ -123,9 +150,9 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'storebrowse', 'adultonly']
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
-const removedPages = { store: 'owned', reviews: 'owned' }
+const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
 const cacheablePages = ['dashboard', 'profile', 'owned', 'recent', 'wishlist', 'badges', 'friends', 'bans']
 const appCachePages = ['achievements']
@@ -140,7 +167,6 @@ const page = ref('profile')
 const ownedFocus = ref(null)
 const accounts = ref([])
 const activeAccountId = ref('')
-const selectedCompareIds = ref([])
 const toasts = ref([])
 const theme = ref(localStorage.getItem('steamtools-theme') || 'light')
 const collapsedGroups = ref({})
@@ -158,6 +184,8 @@ const lastAppIdMap = ref({})
 const autoRefreshOnce = new Set()
 const queryTick = ref(0)
 const escapeTick = ref(0)
+const steampyView = ref(null)
+const smisView = ref(null)
 let offBatchProgress = null
 const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = createConfirmState()
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
@@ -176,6 +204,7 @@ const statusText = computed(() => {
   if (batchProgress.value?.total) {
     return `${batchProgress.value.message || '处理中'} (${batchProgress.value.current}/${batchProgress.value.total})`
   }
+  if (!needsAccount.value) return '无需登录 · 数据仅本地查询'
   return '无需登录 · 资料需公开 · 数据仅本地查询'
 })
 
@@ -203,9 +232,18 @@ watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
 watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, (now, prev) => {
   const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
   if (lab && (!egg.labNav[lab.id] || (lab.secret && !egg.adultUnlock))) leaveLabPage()
-  if (now !== prev && LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))) {
-    collapsedGroups.value = { ...collapsedGroups.value, tools: false }
+  if (now === prev) return
+  const next = { ...collapsedGroups.value }
+  let changed = false
+  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock) && labNavGroup(i) === 'tools')) {
+    next.tools = false
+    changed = true
   }
+  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && egg.adultUnlock && labNavGroup(i) === 'adult')) {
+    next.adult = false
+    changed = true
+  }
+  if (changed) collapsedGroups.value = next
 })
 
 watch(page, (p, prev) => {
@@ -228,13 +266,16 @@ watch(page, (p, prev) => {
     bumpPage(p)
   }
   hydrateFromCache(p)
-  if (p === 'gamestats') hydrateFromCache('owned')
+  if (p === 'gamestats' || p === 'achievements') hydrateFromCache('owned')
   if (inflightQueries.has(p)) setLoading(p, true)
   if (p === 'players') {
     enterChartsPage()
   }
   if (p === 'news') {
     enterNewsPage()
+  }
+  if (p === 'humble') {
+    enterHumblePage()
   }
 })
 
@@ -252,6 +293,10 @@ function showToast(msg, duration) {
   if (toasts.value.length > 3) toasts.value.shift()
   const ms = Number(duration) > 0 ? Number(duration) : 3200
   setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, ms)
+}
+
+function handleCreditClick() {
+  if (tapAuthorCredit()) showToast('已固定到账号管理，可在该页开关实验功能')
 }
 
 function currentSteamId() {
@@ -378,16 +423,10 @@ async function handleAccountChange(id) {
     activeAccountId.value = id
     await loadAccounts()
     hydrateFromCache(page.value)
-    if (page.value === 'gamestats') hydrateFromCache('owned')
+    if (page.value === 'gamestats' || page.value === 'achievements') hydrateFromCache('owned')
   } catch (e) {
     showToast(e?.message || String(e))
   }
-}
-
-function handleCompareSelect(ids) {
-  selectedCompareIds.value = ids
-  const steamIds = ids.map(id => accounts.value.find(a => a.id === id)?.steamId).filter(Boolean)
-  comparePrefill.value = steamIds.join('\n')
 }
 
 function applySteamNameFromQuery(id, data) {
@@ -500,8 +539,8 @@ async function handleQuery(background) {
   }
   if (selfQueryPages.includes(page.value)) {
     if (!background) {
-      logApp('warn', page.value, '查询', '未输入 AppID，已取消')
-      showToast('请在本页输入 AppID 后查询')
+      logApp('warn', page.value, '查询', '未输入游戏编号，已取消')
+      showToast('请在本页输入游戏编号后查询')
     }
     return
   }
@@ -641,6 +680,70 @@ async function handleSteamNewsQuery(silent) {
   }
 }
 
+function hasHumbleData(data) {
+  return (data?.items || []).length > 0
+}
+
+async function enterHumblePage() {
+  const mem = results.value.humble
+  if (hasHumbleData(mem)) {
+    if (publicDataExpired(mem, NEWS_TTL_MS)) await handleHumbleQuery(true)
+    return
+  }
+  try {
+    const peeked = await PeekHumbleBundles()
+    if (hasHumbleData(peeked)) {
+      setResult('humble', peeked)
+      setError('humble', '')
+      logApp('info', 'humble', '缓存命中', peeked.cacheExpired ? '已过期，后台静默刷新' : '使用30分钟内缓存')
+      if (peeked.cacheExpired) await handleHumbleQuery(true)
+      return
+    }
+  } catch (e) {
+    logApp('warn', 'humble', '读取Humble缓存', e?.message || String(e))
+  }
+  await handleHumbleQuery(false)
+}
+
+async function handleHumbleQuery(silent) {
+  if (silent && typeof silent === 'object') silent = false
+  if (inflightQueries.has('humble')) {
+    if (!silent) setLoading('humble', true)
+    return
+  }
+  inflightQueries.add('humble')
+  const seq = queryEpoch.humble || 0
+  if (!silent) {
+    setError('humble', '')
+    setLoading('humble', true)
+    logApp('info', 'humble', '刷新Humble捆绑', '开始')
+  } else {
+    logApp('info', 'humble', '静默刷新Humble捆绑', '开始')
+  }
+  try {
+    const data = await GetHumbleBundles()
+    if (!queryStillActive('humble', seq)) return
+    setResult('humble', data)
+    setError('humble', '')
+    logApp('info', 'humble', silent ? '静默刷新Humble捆绑' : '刷新Humble捆绑', '已更新')
+    bumpQuery()
+    if (!silent && data?.warning) showToast(data.warning)
+  } catch (e) {
+    if (!queryStillActive('humble', seq)) return
+    const msg = e?.message || 'Humble 捆绑获取失败，请检查代理或稍后重试'
+    logApp('error', 'humble', silent ? '静默刷新Humble捆绑' : '刷新Humble捆绑', msg)
+    if (!silent) {
+      setError('humble', msg)
+      showToast(msg)
+    }
+  } finally {
+    if (queryStillActive('humble', seq)) {
+      inflightQueries.delete('humble')
+      setLoading('humble', false)
+    }
+  }
+}
+
 async function handleChartsQuery(silent) {
   if (silent && typeof silent === 'object') silent = false
   if (inflightQueries.has('players')) {
@@ -679,12 +782,6 @@ async function handleChartsQuery(silent) {
     }
   }
 }
-function openGameInfo(appId) {
-  const id = String(appId || '').trim()
-  if (!id) return
-  openOwnedFromStats({ appId: id })
-}
-
 function goManage() { page.value = 'accounts' }
 function leaveLabPage() {
   page.value = accounts.value.length ? 'owned' : 'accounts'
@@ -695,8 +792,6 @@ function openOwnedFromStats(filter) {
 }
 function navigateToCompare(targetPage, steamIds) {
   comparePrefill.value = steamIds
-  const idSet = new Set(String(steamIds || '').split(/[\s,;]+/).filter(Boolean))
-  selectedCompareIds.value = accounts.value.filter(a => idSet.has(a.steamId)).map(a => a.id)
   if (targetPage === 'inspect') {
     page.value = 'inspect'
     return
@@ -721,7 +816,7 @@ function onCachesCleared(kinds) {
     for (const id of appCachePages) clearPageState(id)
   }
   hydrateFromCache(page.value)
-  if (page.value === 'gamestats') hydrateFromCache('owned')
+  if (page.value === 'gamestats' || page.value === 'achievements') hydrateFromCache('owned')
 }
 
 function onBatchProgress(data) {
@@ -734,6 +829,26 @@ async function openDashboardProfile(accountId) {
   page.value = 'profile'
   await handleQuery()
 }
+async function openDashboardNav(target, accountId) {
+  if (!target) return
+  if (accountId && accountId !== activeAccountId.value) await handleAccountChange(accountId)
+  page.value = target
+}
+
+async function openProfileNav(target, extra) {
+  if (!target) return
+  if (target === 'achievements') {
+    const n = parseInt(extra, 10)
+    if (n > 0) {
+      lastAppIdMap.value = { ...lastAppIdMap.value, achievements: String(n) }
+      writeLastAppId('achievements', currentSteamId(), n)
+      page.value = 'achievements'
+      await handleAchievementsQuery(n)
+      return
+    }
+  }
+  page.value = target
+}
 
 function refreshCurrentPage() {
   const id = page.value
@@ -745,11 +860,27 @@ function refreshCurrentPage() {
     handleSteamNewsQuery(false)
     return
   }
+  if (id === 'humble') {
+    handleHumbleQuery(false)
+    return
+  }
   if (selfQueryPages.includes(id) || multiAccountPages.includes(id)) {
     queryTick.value += 1
     return
   }
-  if (id === 'accounts' || id === 'logs') return
+  if (id === 'steampy') {
+    steampyView.value?.loadList?.(1)
+    return
+  }
+  if (id === 'smis') {
+    smisView.value?.loadList?.(1)
+    return
+  }
+  if (id === 'accounts') {
+    loadAccounts()
+    return
+  }
+  if (id === 'logs') return
   handleQuery()
 }
 
@@ -757,12 +888,12 @@ function onKeydown(e) {
   if (e.key === 'Escape') {
     if (confirmState.value.open) { settleConfirm(false); return }
     escapeTick.value += 1
-    selectedCompareIds.value = []
     return
   }
   if (!(e.ctrlKey || e.metaKey)) return
   if (e.key === 'r' || e.key === 'R') {
     e.preventDefault()
+    refreshCurrentPage()
     return
   }
   if (e.key === 'f' || e.key === 'F') {
@@ -837,6 +968,7 @@ onMounted(async () => {
       hydrateFromCache(page.value)
       if (page.value === 'players') enterChartsPage()
       if (page.value === 'news') enterNewsPage()
+      if (page.value === 'humble') enterHumblePage()
     }
   } catch (e) {
     showToast(e?.message || String(e))
@@ -906,7 +1038,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-credit">
-        <span class="credit-name" @click="onCreditClick">作者 SingSing</span>
+        <span class="credit-name" @click="handleCreditClick">作者 SingSing</span>
       </div>
     </aside>
 
@@ -922,9 +1054,16 @@ onUnmounted(() => {
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
               <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
               <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
-              <template v-else-if="page === 'storebrowse'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
-              <template v-else-if="page === 'adultonly'">无需账号与密钥。对应 Steam 成人内容分区，仅限年满 18 岁。</template>
-              <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
+              <template v-else-if="page === 'humble'">无需账号与 Web API Key。读取 Humble 当前游戏捆绑，价格跟随站点地区。</template>
+              <template v-else-if="page === 'steampy'">无需 Steam 账号。在账号管理填写 SteamPy token 后浏览国区 CDK 货架，不含下单与取码。</template>
+              <template v-else-if="page === 'smis'">无需账号。实时读取 smis.club 饰品倒余额，仅 CS2 / Dota 2，比例仅供参考。</template>
+              <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
+              <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
+              <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
+              <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
+              <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
+              <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入游戏编号。游戏未开放成就接口时会失败。</template>
+              <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入游戏编号查询</template>
               <template v-else>选择账号后点击「查询」</template>
             </p>
           </div>
@@ -932,6 +1071,14 @@ onUnmounted(() => {
             <label class="fx-toggle">
               <input type="checkbox" :checked="fxOn" @change="setFxEnabled($event.target.checked)" />
               汇率换算
+            </label>
+            <label
+              v-if="fxOn"
+              class="fx-toggle"
+              title="开启后各页价格以人民币为主显示，原币种附在旁边"
+            >
+              <input type="checkbox" :checked="fxUnifyOn" @change="setFxUnify($event.target.checked)" />
+              统一为人民币
             </label>
             <TaskCenter :accounts="accounts" />
             <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
@@ -948,15 +1095,11 @@ onUnmounted(() => {
           :accounts="accounts"
           :active-id="activeAccountId"
           :busy="pageBusy"
-          :multi-mode="multiAccountPages.includes(page)"
-          :selected-compare-ids="selectedCompareIds"
-          :show-query="!multiAccountPages.includes(page) && page !== 'achievements'"
+          :show-query="page !== 'achievements'"
           :need-account-badge="page === 'achievements'"
-          :min-select="page === 'inspect' ? 1 : 2"
           @change="handleAccountChange"
           @query="() => handleQuery(false)"
           @manage="goManage"
-          @compare-select="handleCompareSelect"
           @toast="showToast"
         />
 
@@ -994,6 +1137,7 @@ onUnmounted(() => {
             :loading="loading.dashboard"
             :error="errors.dashboard"
             @open-profile="openDashboardProfile"
+            @navigate="openDashboardNav"
             @refresh="() => handleQuery(false)"
             @cancel="() => invalidateQuery('dashboard')"
           />
@@ -1008,6 +1152,7 @@ onUnmounted(() => {
             :loading="loading.profile"
             :error="errors.profile"
             @toast="showToast"
+            @navigate="openProfileNav"
           />
           <OwnedGamesView
             v-else-if="page === 'owned'"
@@ -1066,6 +1211,8 @@ onUnmounted(() => {
             :loading="loading.achievements"
             :error="errors.achievements"
             :initial-app-id="lastAppIdMap.achievements || ''"
+            :steam-id="currentSteamId()"
+            :owned-result="results.owned"
             @query-app="handleAchievementsQuery"
             @toast="showToast"
           />
@@ -1116,8 +1263,47 @@ onUnmounted(() => {
             :loading="loading.players"
             :error="errors.players"
             @refresh="handleChartsQuery(false)"
-            @open-game="openGameInfo"
             @toast="showToast"
+          />
+          <HumbleBundlesView
+            v-else-if="page === 'humble'"
+            :result="results.humble"
+            :loading="loading.humble"
+            :error="errors.humble"
+            @refresh="handleHumbleQuery(false)"
+            @toast="showToast"
+          />
+          <SteampyCdkView
+            v-else-if="page === 'steampy'"
+            ref="steampyView"
+            @toast="showToast"
+          />
+          <SmisExchangeView
+            v-else-if="page === 'smis'"
+            ref="smisView"
+            @toast="showToast"
+          />
+          <HikariFieldView
+            v-else-if="page === 'hikari'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <SteamGalView
+            v-else-if="page === 'steamgal'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <DlsiteView
+            v-else-if="page === 'dlsite'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <MiniToolsHost
+            v-else-if="isMiniToolPage(page)"
+            :tool="page"
+            :accounts="accounts"
+            :active-id="activeAccountId"
+            @navigate="page = $event"
           />
           <StoreBrowseView
             v-else-if="page === 'storebrowse' || page === 'adultonly'"

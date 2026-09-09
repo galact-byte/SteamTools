@@ -135,8 +135,19 @@ func (c *Client) FetchAppDetailsWithCtx(parent context.Context, appIDs []int, cc
 func (c *Client) FetchWishlistAppDetails(appIDs []int, cc string, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {
 	region := storeCC(cc)
 	uniq := uniqueAppIDList(appIDs)
+	if len(uniq) == 0 {
+		return nil, ""
+	}
 	c.promoteWLCache(uniq, region)
-	if len(uniq) > 0 && len(c.uncachedIDs(uniq, region)) == 0 {
+	c.hydrateStoreFailClass(uniq, region)
+	needClass := false
+	for _, id := range uniq {
+		if c.storeNeedsClass(id, region) {
+			needClass = true
+			break
+		}
+	}
+	if len(c.uncachedIDs(uniq, region)) == 0 && !needClass {
 		okN := c.countPriceOK(uniq, region)
 		emitStoreProgress(progress, len(uniq), len(uniq), 0, okN, nil)
 		return c.detailsInOrder(appIDs, region), ""
@@ -146,7 +157,27 @@ func (c *Client) FetchWishlistAppDetails(appIDs []int, cc string, progress func(
 		return nil, storeWaitWarn(err)
 	}
 	defer c.releaseStoreJob()
-	return c.runAppDetailsJob(ctx, appIDs, region, region, true, false, progress)
+	_, warn := c.runAppDetailsJob(ctx, appIDs, region, region, true, false, progress)
+	if ctx.Err() == nil {
+		okN := c.countPriceOK(uniq, region)
+		failN := c.countPriceFailed(uniq, region)
+		_ = c.classifyStoreFails(ctx, uniq, region, len(uniq), len(uniq), failN, okN, progress)
+		if alert := keepNetworkWarn(warn); alert != "" {
+			warn = joinWarn(alert, c.summarizeStore(uniq, region))
+		} else {
+			warn = c.summarizeStore(uniq, region)
+		}
+	}
+	return c.detailsInOrder(appIDs, region), warn
+}
+
+func keepNetworkWarn(warn string) string {
+	for _, p := range strings.Split(warn, "；") {
+		if strings.Contains(p, "无法连接") || strings.Contains(p, "网络") || strings.Contains(p, "限流") || strings.Contains(p, "已取消") {
+			return p
+		}
+	}
+	return ""
 }
 
 func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cacheCC string, sendCC, classify bool, progress func(done, total, failed, success int, batch []models.AppDetailItem)) ([]models.AppDetailItem, string) {

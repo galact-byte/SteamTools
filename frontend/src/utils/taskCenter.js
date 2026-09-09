@@ -1,8 +1,9 @@
 import { computed, reactive } from 'vue'
 import { gameNameOf } from './gameNameIndex.js'
 import { filterIgnored, ignoreIds, isEmptyDataFail, isIgnored, clearIgnored } from './enrichIgnore.js'
-import { classifyIgnoreKind, failKindOf, isClassifiedFail } from './failKind.js'
+import { classifyIgnoreKind, failKindOf, isClassifiedFail, REQUEST_LABEL, FETCH_FAIL_LABEL } from './failKind.js'
 import { bumpEnrich } from './egg.js'
+import { realAppName, unnamedAppLabel } from './storePrices.js'
 
 export const TASK_META = {
   store: { name: '补全商店信息（含标签）' },
@@ -190,9 +191,11 @@ function upsertTask(partial) {
 function displayAppName(name, appId) {
   const indexed = gameNameOf(appId)
   if (indexed) return indexed
-  const n = String(name || '').trim()
-  if (!n || /^AppID\s+\d+$/i.test(n)) return ''
-  return n
+  return realAppName(name) || unnamedAppLabel(appId)
+}
+
+function defaultFailReason(type) {
+  return type === 'store' ? REQUEST_LABEL : FETCH_FAIL_LABEL
 }
 
 function itemIsFailed(it) {
@@ -202,7 +205,7 @@ function itemIsFailed(it) {
 
 function entryFromItem(it) {
   const appId = Number(it.appId)
-  const reason = it.failReason || '获取失败'
+  const reason = it.failReason || it.reason || (it.priceFailed || it.unsupported ? REQUEST_LABEL : FETCH_FAIL_LABEL)
   return {
     appId,
     name: displayAppName(it.name, appId),
@@ -222,15 +225,16 @@ function mergeFailedItems(existing, items) {
   return [...map.values()]
 }
 
-function normalizeFailedItems(list) {
+function normalizeFailedItems(list, type) {
+  const fallback = defaultFailReason(type)
   return (list || []).map(it => {
-    if (typeof it === 'number') return { appId: it, name: displayAppName('', it), reason: '获取失败', failKind: '' }
+    if (typeof it === 'number') return { appId: it, name: displayAppName('', it), reason: fallback, failKind: '' }
     const appId = Number(it.appId || it)
     if (!appId) return null
     return {
       appId,
       name: displayAppName(it.name, appId),
-      reason: it.reason || it.failReason || '获取失败',
+      reason: it.reason || it.failReason || fallback,
       failKind: failKindOf(it),
     }
   }).filter(Boolean)
@@ -253,7 +257,7 @@ export function notifyTaskProgress(type, data) {
   t.pending = data.pending != null ? Math.max(0, Number(data.pending) || 0) : Math.max(0, total - success - failed)
   t.progress = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   if (Array.isArray(data.failedItems)) {
-    t.failedItems = dropIgnoredFails(t.type, t.accountId, normalizeFailedItems(data.failedItems))
+    t.failedItems = dropIgnoredFails(t.type, t.accountId, normalizeFailedItems(data.failedItems, t.type))
   } else if (data.items?.length) {
     t.failedItems = dropIgnoredFails(t.type, t.accountId, mergeFailedItems(t.failedItems, data.items))
   }
@@ -266,7 +270,7 @@ function mergeFinishCounts(t, result) {
   const failedItems = dropIgnoredFails(
     t.type,
     t.accountId,
-    normalizeFailedItems(result.failedItems?.length ? result.failedItems : result.failedList),
+    normalizeFailedItems(result.failedItems?.length ? result.failedItems : result.failedList, t.type),
   )
   t.total = result.total ?? t.total
   t.success = result.success ?? t.success
@@ -479,7 +483,7 @@ export function retryFailedTask(taskId) {
   }
   const rows = t.failedItems?.length
     ? t.failedItems
-    : (t.failedList || []).map(id => ({ appId: id, reason: '获取失败' }))
+    : (t.failedList || []).map(id => ({ appId: id, reason: defaultFailReason(t.type) }))
   const ids = rows
     .filter(f => !isClassifiedFail(f) && !isEmptyDataFail(f.reason) && !isIgnored(t.type, f.appId, t.accountId))
     .map(f => Number(f.appId))
@@ -589,7 +593,7 @@ function restoreStoredTask(t, now) {
   const failedItems = dropIgnoredFails(
     t.type,
     t.accountId,
-    normalizeFailedItems(t.failedItems?.length ? t.failedItems : t.failedList),
+    normalizeFailedItems(t.failedItems?.length ? t.failedItems : t.failedList, t.type),
   )
   return {
     ...t,

@@ -45,28 +45,6 @@ export function discountedRows(rows, minPct = 1) {
   return (rows || []).filter(r => (Number(r.discountPercent) || 0) >= minPct)
 }
 
-export function libraryHeadline(unionN, commonN) {
-  return `合计 ${unionN} 款 · 共同 ${commonN} 款 · 重合度 ${overlapPct(commonN, unionN)}`
-}
-
-export function wishlistHeadline(unionN, commonN, dealN) {
-  return `共同愿望 ${commonN} / 合计 ${unionN} · 打折 ${dealN} 款`
-}
-
-export function friendsHeadline(unionN, commonN) {
-  return `好友合计 ${unionN} · 共同 ${commonN} · 重合度 ${overlapPct(commonN, unionN)}`
-}
-
-export function achievementHeadline(total, gap) {
-  let s = `总成就 ${total || '—'}`
-  if (gap != null) s += ` · 解锁差距 ${gap}`
-  return s
-}
-
-export function playtimeHeadline(totalText) {
-  return `合计时长 ${totalText}`
-}
-
 export function formatDelta(minutes) {
   const n = Number(minutes) || 0
   if (!n) return '持平'

@@ -567,6 +567,30 @@ func (a *App) GetWishlist() (models.WishlistResult, error) {
 	return a.steam.GetWishlist(sid, a.activeRegion())
 }
 
+func (a *App) firstWebKey() (string, error) {
+	if acc, err := a.activeAccount(); err == nil {
+		key, err := settings.GetWebKey(acc)
+		if err == nil && key != "" {
+			return key, nil
+		}
+	}
+	for _, acc := range a.config.Accounts {
+		key, err := settings.GetWebKey(acc)
+		if err == nil && key != "" {
+			return key, nil
+		}
+	}
+	return "", steam.ErrWebKeyRequired
+}
+
+func (a *App) GetSteamLevel(steamID string) (models.SteamLevelResult, error) {
+	key, err := a.firstWebKey()
+	if err != nil {
+		return models.SteamLevelResult{}, err
+	}
+	return a.steam.GetSteamLevel(strings.TrimSpace(steamID), key)
+}
+
 func (a *App) GetBadges() (models.BadgesResult, error) {
 	sid, key, err := a.activeCredentials()
 	if err != nil {
@@ -613,6 +637,78 @@ func (a *App) PeekSteamNews() models.NewsResult {
 func (a *App) GetSteamNews() (models.NewsResult, error) {
 	a.logProxy("Steam新闻")
 	return a.steam.GetSteamNews()
+}
+
+func (a *App) PeekHumbleBundles() models.HumbleBundleListResult {
+	return a.steam.PeekHumbleBundles()
+}
+
+func (a *App) GetHumbleBundles() (models.HumbleBundleListResult, error) {
+	a.logProxy("Humble捆绑")
+	return a.steam.GetHumbleBundles()
+}
+
+func (a *App) PeekHumbleBundleDetail(path string) models.HumbleBundleDetailResult {
+	return a.steam.PeekHumbleBundleDetail(path)
+}
+
+func (a *App) GetHumbleBundleDetail(path string) (models.HumbleBundleDetailResult, error) {
+	a.logProxy("Humble捆绑详情")
+	return a.steam.GetHumbleBundleDetail(path)
+}
+
+func (a *App) PeekHikariShops() models.HikariShopListResult {
+	return a.steam.PeekHikariShops()
+}
+
+func (a *App) GetHikariShops() (models.HikariShopListResult, error) {
+	a.logProxy("Hikari Field货架")
+	return a.steam.GetHikariShops()
+}
+
+func (a *App) PeekHikariShopDetail(slug string) models.HikariShopDetailResult {
+	return a.steam.PeekHikariShopDetail(slug)
+}
+
+func (a *App) GetHikariShopDetail(slug string) (models.HikariShopDetailResult, error) {
+	a.logProxy("Hikari Field详情")
+	return a.steam.GetHikariShopDetail(slug)
+}
+
+func (a *App) PeekSteamGalList(kind string, page int) models.SteamGalListResult {
+	return a.steam.PeekSteamGalList(kind, page)
+}
+
+func (a *App) GetSteamGalList(kind string, page int) (models.SteamGalListResult, error) {
+	a.logProxy("SteamGalgame列表")
+	return a.steam.GetSteamGalList(kind, page)
+}
+
+func (a *App) PeekSteamGalDetail(slug string) models.SteamGalDetailResult {
+	return a.steam.PeekSteamGalDetail(slug)
+}
+
+func (a *App) GetSteamGalDetail(slug string) (models.SteamGalDetailResult, error) {
+	a.logProxy("SteamGalgame详情")
+	return a.steam.GetSteamGalDetail(slug)
+}
+
+func (a *App) PeekDlsiteList(q models.DlsiteListQuery) models.DlsiteListResult {
+	return a.steam.PeekDlsiteList(q)
+}
+
+func (a *App) GetDlsiteList(q models.DlsiteListQuery) (models.DlsiteListResult, error) {
+	a.logProxy("DLsite列表")
+	return a.steam.GetDlsiteList(q)
+}
+
+func (a *App) PeekDlsiteProduct(workno string) models.DlsiteProductResult {
+	return a.steam.PeekDlsiteProduct(workno)
+}
+
+func (a *App) GetDlsiteProduct(workno string) (models.DlsiteProductResult, error) {
+	a.logProxy("DLsite商品")
+	return a.steam.GetDlsiteProduct(workno)
 }
 
 func (a *App) GetNumberOfCurrentPlayers(appID int) (models.PlayersOnlineResult, error) {

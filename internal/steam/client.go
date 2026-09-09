@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,6 +125,58 @@ func (c *Client) getJSONExtra(ctx context.Context, rawURL string, params url.Val
 		return body, status, fmt.Errorf("响应不是有效 JSON")
 	}
 	return body, status, nil
+}
+
+func (c *Client) postJSONExtra(ctx context.Context, rawURL string, payload []byte, ua string, extra http.Header) ([]byte, int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := c.throttleCtx(ctx); err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(payload))
+	if err != nil {
+		return nil, 0, wrapNet(err)
+	}
+	if ua == "" {
+		ua = storeBrowserUA
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9")
+	req.Header.Set("User-Agent", ua)
+	for k, vs := range extra {
+		if len(vs) == 0 {
+			continue
+		}
+		req.Header.Set(k, vs[0])
+	}
+	return c.finishHTTP(req)
+}
+
+func (c *Client) finishHTTP(req *http.Request) ([]byte, int, error) {
+	resp, err := httpx.Do(req)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, 0, err
+		}
+		return nil, 0, wrapNet(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || req.Context().Err() != nil {
+			if req.Context().Err() != nil {
+				return nil, resp.StatusCode, req.Context().Err()
+			}
+			return nil, resp.StatusCode, err
+		}
+		return nil, resp.StatusCode, wrapNet(err)
+	}
+	if resp.StatusCode == 429 {
+		return body, resp.StatusCode, ErrRateLimited
+	}
+	return body, resp.StatusCode, nil
 }
 
 func (c *Client) getBody(rawURL string, params url.Values, ua, accept string) ([]byte, int, error) {

@@ -13,10 +13,14 @@ export const PAGE_LABELS = {
   compare: '多账号比对中心', wishcompare: '愿望单比对', achcompare: '成就比对',
   friendcompare: '好友比对', playtime: '时长统计', inspect: '账号检查',
   wishlist: '愿望单', achievements: '游戏成就',
-  news: 'Steam新闻', players: 'Steam榜单', store: '游戏信息', reviews: '游戏评测',
+  news: 'Steam 新闻', players: 'Steam 榜单', humble: 'Humble 捆绑', steampy: 'SteamPy CDK', smis: '饰品挂刀', store: '游戏信息', reviews: '游戏评测',
   storebrowse: '实验‑商店浏览',
   adultonly: '实验‑成人商店',
+  hikari: '实验‑Hikari Field',
+  steamgal: '实验‑Steam Galgame',
+  dlsite: '实验‑DLsite',
   accounts: '账号管理', logs: '运行日志', fx: '汇率',
+  minitools: '小工具', levelcalc: '等级经验',
 }
 
 const PAGE_ALIASES = {
@@ -24,6 +28,8 @@ const PAGE_ALIASES = {
   wishlist_compare: 'wishcompare', playtime_stats: 'playtime',
   achievement_compare: 'achcompare', friends_compare: 'friendcompare',
   account_inspect: 'inspect', 'store-lookup': 'store',
+  dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools',
+  steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools',
 }
 
 export function pageLabel(id) {

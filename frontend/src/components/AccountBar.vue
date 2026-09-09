@@ -1,7 +1,6 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { computed } from 'vue'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
-import AccountMultiSelect from './AccountMultiSelect.vue'
 import AccountSelect from './AccountSelect.vue'
 
 const props = defineProps({
@@ -9,20 +8,10 @@ const props = defineProps({
   activeId: { type: String, default: '' },
   busy: { type: Boolean, default: false },
   showQuery: { type: Boolean, default: true },
-  multiMode: { type: Boolean, default: false },
-  selectedCompareIds: { type: Array, default: () => [] },
-  minSelect: { type: Number, default: 2 },
   needAccountBadge: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['change', 'query', 'manage', 'compare-select', 'toast'])
-
-const multiOpen = ref(false)
-const localCompareIds = ref([...props.selectedCompareIds])
-
-watch(() => props.selectedCompareIds, (v) => {
-  localCompareIds.value = [...v]
-}, { deep: true })
+const emit = defineEmits(['change', 'query', 'manage', 'toast'])
 
 const activeAccount = computed(() =>
   props.accounts.find(a => a.id === props.activeId) || props.accounts[0] || null
@@ -30,15 +19,6 @@ const activeAccount = computed(() =>
 
 function onChange(id) {
   emit('change', id)
-}
-
-function openMultiSelect() {
-  localCompareIds.value = [...props.selectedCompareIds]
-  multiOpen.value = true
-}
-
-function onMultiConfirm(selectedAccounts) {
-  emit('compare-select', selectedAccounts.map(a => a.id))
 }
 
 async function copySteamId() {
@@ -55,50 +35,28 @@ async function copySteamId() {
 
 <template>
   <div class="account-bar">
-    <template v-if="multiMode">
-      <div class="field multi-field">
-        <label>比对账号</label>
-        <div class="multi-row">
-          <AccountMultiSelect
-            v-model="localCompareIds"
-            v-model:open="multiOpen"
-            :accounts="accounts"
-            :min-select="minSelect"
-            :show-chips="false"
-            title="选择账号"
-            @confirm="onMultiConfirm"
-          />
-          <button type="button" class="btn" @click="openMultiSelect">
-            {{ selectedCompareIds.length ? `已选 ${selectedCompareIds.length} 个` : '选择账号' }}
-          </button>
-        </div>
+    <div class="field">
+      <label for="account-select">当前账号</label>
+      <div class="select-row">
+        <span v-if="needAccountBadge" class="attr-badge">需选择账号</span>
+        <AccountSelect
+          :accounts="accounts"
+          :model-value="activeId"
+          :disabled="!accounts.length"
+          @change="onChange"
+        />
       </div>
-    </template>
+    </div>
 
-    <template v-else>
-      <div class="field">
-        <label for="account-select">当前账号</label>
-        <div class="select-row">
-          <span v-if="needAccountBadge" class="attr-badge">需选择账号</span>
-          <AccountSelect
-            :accounts="accounts"
-            :model-value="activeId"
-            :disabled="!accounts.length"
-            @change="onChange"
-          />
-        </div>
-      </div>
-
-      <button
-        type="button"
-        class="icon-btn"
-        title="复制 SteamID"
-        :disabled="!activeAccount?.steamId"
-        @click="copySteamId"
-      >
-        ⧉
-      </button>
-    </template>
+    <button
+      type="button"
+      class="icon-btn"
+      title="复制 SteamID"
+      :disabled="!activeAccount?.steamId"
+      @click="copySteamId"
+    >
+      ⧉
+    </button>
 
     <div class="actions">
       <button type="button" class="btn" @click="emit('manage')">管理账号</button>
@@ -161,15 +119,6 @@ async function copySteamId() {
   white-space: nowrap;
 }
 
-.multi-field { flex: 1; min-width: 280px; }
-
-.multi-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 label {
   font-size: 12px;
   font-weight: 600;
@@ -188,13 +137,6 @@ label {
 
 .icon-btn:hover:not(:disabled) { background: var(--surface-2); }
 .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.cache-tag {
-  font-size: 12px;
-  color: var(--warn);
-  padding: 4px 8px 6px;
-  font-weight: 600;
-}
 
 .actions {
   display: flex;

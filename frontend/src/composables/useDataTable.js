@@ -1,10 +1,15 @@
-import { ref, computed, unref } from 'vue'
+import { ref, computed, unref, watch } from 'vue'
 import { logExport } from '../utils/errorLog.js'
 
 export function useDataTable(rows, columns, options = {}) {
   const search = ref('')
   const sortKey = ref(options.sortKey || '')
   const sortDir = ref(options.sortDir || 'asc')
+  const pageSize = computed(() => {
+    const n = Number(unref(options.pageSize) || 0)
+    return n > 0 ? n : 0
+  })
+  const visibleLimit = ref(pageSize.value || 0)
 
   function colList() {
     return unref(columns) || []
@@ -45,6 +50,36 @@ export function useDataTable(rows, columns, options = {}) {
     return list
   })
 
+  const visibleRows = computed(() => {
+    const cap = pageSize.value
+    if (!cap) return filteredRows.value
+    return filteredRows.value.slice(0, visibleLimit.value || cap)
+  })
+  const hasMore = computed(() => {
+    const cap = pageSize.value
+    return cap > 0 && filteredRows.value.length > (visibleLimit.value || cap)
+  })
+  const remaining = computed(() => {
+    const cap = pageSize.value
+    if (!cap) return 0
+    const shown = visibleLimit.value || cap
+    return Math.max(0, filteredRows.value.length - shown)
+  })
+
+  function loadMore() {
+    const cap = pageSize.value
+    if (!cap) return
+    visibleLimit.value = (visibleLimit.value || cap) + cap
+  }
+
+  watch(
+    [search, sortKey, sortDir, pageSize, () => unref(rows)],
+    () => {
+      const cap = pageSize.value
+      if (cap) visibleLimit.value = cap
+    },
+  )
+
   function toggleSort(key) {
     if (sortKey.value === key) {
       sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -81,7 +116,10 @@ export function useDataTable(rows, columns, options = {}) {
     logExport(filename || 'export', 'JSON', true)
   }
 
-  return { search, sortKey, sortDir, filteredRows, toggleSort, exportCSV, exportJSON }
+  return {
+    search, sortKey, sortDir, filteredRows, visibleRows, hasMore, remaining, visibleLimit,
+    loadMore, toggleSort, exportCSV, exportJSON,
+  }
 }
 
 function downloadBlob(content, filename, mime) {

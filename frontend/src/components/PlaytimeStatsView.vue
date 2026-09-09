@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { ExportPlaytimeStatsCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { formatPlaytime, playtimeOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
+import { formatPlaytime, playtimeOf, formatOwnedPlaytime, hasGameOf, sharePercent, topRowsByAccount } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import { playtimeDeltaMin, formatDelta } from '../utils/compareInsights.js'
 import CompareSummary from './CompareSummary.vue'
@@ -21,6 +22,8 @@ const search = ref('')
 const sortDir = ref('desc')
 const tab = ref('rank')
 const topSid = ref('')
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 
 const job = computed(() => compareState.playtime)
 const result = computed(() => job.value.result)
@@ -39,7 +42,7 @@ const exportFields = computed(() => {
     fields.push({
       key: `${id}_playtime`,
       label: `${cap}｜时长`,
-      accessor: r => playtimeOf(r, id) || '',
+      accessor: r => hasGameOf(r, id) ? playtimeOf(r, id) : '',
     })
   }
   fields.push({ key: 'delta', label: '时长差(分钟)', accessor: r => playtimeDeltaMin(r, validIds.value) })
@@ -66,6 +69,18 @@ const filteredRows = computed(() => {
     }
     return ((a.totalPlaytime || 0) - (b.totalPlaytime || 0)) * dir
   })
+})
+
+const visibleRows = computed(() => filteredRows.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredRows.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortDir, tab, topSid], () => {
+  visibleLimit.value = PAGE_SIZE
 })
 
 watch(validIds, (ids) => {
@@ -142,7 +157,7 @@ function shareBase() {
         <select v-if="tab === 'perTop'" v-model="topSid" class="search">
           <option v-for="id in validIds" :key="id" :value="id">{{ shortAccountLabel(id, accounts) }}</option>
         </select>
-        <input v-model="search" type="search" class="search" placeholder="搜索游戏名称" />
+        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
         <button class="btn" @click="sortDir = sortDir === 'desc' ? 'asc' : 'desc'">
           时长{{ sortDir === 'desc' ? ' ↓' : ' ↑' }}
         </button>
@@ -166,16 +181,17 @@ function shareBase() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, i) in filteredRows" :key="row.appId">
+          <tr v-for="(row, i) in visibleRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
-            <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
+            <td><StoreGameName :app-id="row.appId" :name="row.name" @copied="emit('toast', `已复制游戏编号 ${$event}`)" /></td>
             <td>{{ formatPlaytime(rowMinutes(row)) }}</td>
-            <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
+            <td v-for="id in validIds" :key="id">{{ formatOwnedPlaytime(row, id) }}</td>
             <td v-if="tab === 'cross'">{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
             <td>{{ sharePercent(rowMinutes(row), shareBase()) }}</td>
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredRows.length - visibleLimit }} 款</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -203,4 +219,5 @@ function shareBase() {
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .hint-row { padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); margin: 0; }
 .link { color: var(--accent); background: none; border: none; padding: 0; font-size: 12px; cursor: pointer; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

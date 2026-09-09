@@ -40,8 +40,8 @@ export const COMPARE_CONFIGS = {
     riskTip: '',
     isReverseApi: false,
     emptyTitle: '尚未比对成就',
-    emptyDescription: '先选游戏再勾选至少 2 个账号。先看完成率差距，再下钻共同解锁、仅该号解锁与都未解锁。',
-    hint: PUBLIC_HINT,
+    emptyDescription: '先选游戏再勾选至少 2 个账号。先看完成率差距，再下钻共同解锁（所有成功账号都已解锁）、仅该号解锁与都未解锁。',
+    hint: PUBLIC_HINT + ' 共同解锁表示所有成功返回的账号都已解锁该成就。',
   },
   friends: {
     minAccount: 2,

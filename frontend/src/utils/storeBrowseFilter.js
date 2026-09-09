@@ -68,14 +68,78 @@ export function formatNativePrice(value, cc) {
   return `${sym}${n}`
 }
 
+export function capToCNY(value, cc) {
+  const cur = currencyOfCC(cc)
+  const n = Number(value) || 0
+  if (!cur) return 0
+  if (cur === 'CNY' || cur === 'RMB') return n
+  if (!fxEnabled.value || rateMissing(cur)) return 0
+  const cents = ZERO_DEC.has(cur) ? n : Math.round(n * 100)
+  return toCNY(cents, cur)
+}
+
 export function formatCapCNY(value, cc) {
   if (!fxEnabled.value) return ''
   const cur = currencyOfCC(cc)
   if (!cur || cur === 'CNY' || rateMissing(cur)) return ''
-  const n = Number(value) || 0
-  const cents = ZERO_DEC.has(cur) ? n : Math.round(n * 100)
-  const cny = toCNY(cents, cur)
+  const cny = capToCNY(value, cc)
   return cny > 0 ? formatCNY(cny) : ''
+}
+
+/** Pure digits that are a Steam app id (no leading zeros / decimals). */
+export function parseGameNumber(term) {
+  const raw = String(term || '').trim()
+  const id = Number(raw)
+  if (!(id > 0) || !Number.isInteger(id) || String(id) !== raw) return 0
+  return id
+}
+
+function realBrowseName(name, id) {
+  const n = String(name || '').trim()
+  if (!n || /^AppID\s+\d+$/i.test(n) || /^游戏编号\s+\d+$/.test(n)) return `游戏编号 ${id}`
+  return n
+}
+
+export function cardFromBrowseDetails(detail, cc) {
+  const id = Number(detail?.appId) || 0
+  if (!(id > 0)) return null
+  const price = String(detail.price || '')
+  const isFree = price === '免费' || /^free to play$/i.test(price) || /^free$/i.test(price)
+  const currency = currencyOfCC(cc)
+  return {
+    appId: id,
+    name: realBrowseName(detail.name, id),
+    capsule: detail.headerImage || '',
+    price: isFree ? '免费' : price,
+    priceCents: isFree ? 0 : parseDisplayCents(price, currency),
+    initialPrice: '',
+    initialCents: 0,
+    discountPercent: 0,
+    currency,
+    isFree,
+  }
+}
+
+/**
+ * Max-price filter. Free (0) passes. Missing / unknown price is excluded.
+ * When unify is on and rates exist, compare converted CNY against the slider's CNY equivalent.
+ */
+export function passesPriceCap(item, { cap, cc, unify }) {
+  if (item?.isFree) return true
+  const cents = Number(item?.cents) || 0
+  if (!(cents > 0)) return false
+
+  const cur = String(item?.currency || currencyOfCC(cc) || '').toUpperCase()
+  if (unify && fxEnabled.value) {
+    const capCny = capToCNY(cap, cc)
+    if (capCny > 0) {
+      const cny = toCNY(cents, cur)
+      if (!(cny > 0)) return false
+      return cny <= capCny + 0.005
+    }
+  }
+  const amount = ZERO_DEC.has(cur) ? cents : cents / 100
+  return amount <= (Number(cap) || 0)
 }
 
 export function parseDisplayCents(text, currency) {

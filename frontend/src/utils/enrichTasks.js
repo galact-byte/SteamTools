@@ -164,5 +164,22 @@ export async function enqueueReviewTask(accountId, ids, cc, opts = {}) {
 }
 
 export async function enqueueGenreTask(accountId, ids, cc, opts = {}) {
-  return enqueueStoreTask(accountId, ids, cc, opts)
+  if (!opts.failedOnly) return enqueueStoreTask(accountId, ids, cc, opts)
+  ensureTaskSystem()
+  const all = (ids || []).map(Number).filter(id => id > 0)
+  if (!all.length) return enqueueTask({ type: 'genre', accountId, ids: [], cc, silent: opts.silent })
+  await peekGenreCache(all, cc)
+  await peekGenreFallbacks(all, opts.extraCcs || [], cc)
+  const target = filterIgnored('genre', failedGenreIds(all), accountId)
+  return enqueueTask({
+    type: 'genre',
+    accountId,
+    ids: target,
+    cc,
+    silent: opts.silent,
+    resume: opts.resume,
+    summary: taskHint(target, opts.familyIds),
+    filtered: true,
+    storeCcGroups: opts.ccById ? groupIdsByCc(target, opts.ccById, cc) : null,
+  })
 }

@@ -1,3 +1,5 @@
+import { displayAppName } from './storePrices.js'
+
 const PREFIX = 'steamtools-owned-snapshots:'
 const MAX = 10
 
@@ -42,7 +44,7 @@ export function diffSnapshots(older, newer) {
   const newIds = new Set(newer?.appIds || [])
   const names = {}
   for (const g of [...(older?.games || []), ...(newer?.games || [])]) {
-    names[g.appId] = g.name || `AppID ${g.appId}`
+    names[g.appId] = displayAppName(g)
   }
   const added = [...newIds].filter(id => !oldIds.has(id)).map(id => ({ appId: id, name: names[id] }))
   const removed = [...oldIds].filter(id => !newIds.has(id)).map(id => ({ appId: id, name: names[id] }))

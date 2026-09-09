@@ -17,12 +17,14 @@ import {
   recOf,
 } from '../utils/genreEnrich.js'
 import { readSnapshots, diffSnapshots } from '../utils/librarySnapshots.js'
-import { LAST_PLAYED_BUCKETS, matchLastPlayed } from '../utils/libraryStats.js'
+import { LAST_PLAYED_BUCKETS, PLAYTIME_BUCKETS, lastPlayedText, matchLastPlayed, matchUnplayedFree, matchUnplayedPaid, matchReviewTier } from '../utils/libraryStats.js'
 import {
   readShowStorePref,
   writeShowStorePref,
   readShowReviewsPref,
   writeShowReviewsPref,
+  realAppName,
+  unnamedAppLabel,
 } from '../utils/storePrices.js'
 import {
   ownedStoreJob,
@@ -37,13 +39,38 @@ import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/
 import { rememberGameNames } from '../utils/gameNameIndex.js'
 import { familySharedGames, accountExtraCcs, uniqueAppIds, storeCcByAppId } from '../utils/familyLibrary.js'
 import { formatAccountSelectLabel } from '../utils/accountCaption.js'
-import { regionShort } from '../utils/regions.js'
+import { regionShort, storeCC } from '../utils/regions.js'
 import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
-import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
+import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP, FETCH_FAIL_LABEL } from '../utils/failKind.js'
+import {
+  PRICE_COMPARE_MAX,
+  PRICE_COMPARE_CC_MAX,
+  accountRegions,
+  selectFiltered,
+  headerSelected,
+  headerSelectTitle,
+  readExtraCcs,
+  writeExtraCcs,
+  availableExtraCcs,
+  mergeCompareCcs,
+  compareRegionShort,
+  extraCcFits,
+  extraCcSlots,
+} from '../utils/priceCompare.js'
+import {
+  runPriceCompare,
+  compareBlockReason,
+  resetPriceCompare,
+} from '../utils/priceCompareJob.js'
+import { steampyMatchJob, runSteampyMatch, cancelSteampyMatch, steampyHasToken, refreshSteampyToken } from '../utils/steampyMatch.js'
+import { pyOff, pyPriceProps } from '../utils/steampy.js'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
+import ProgressBar from './ProgressBar.vue'
+import PriceComparePanel from './PriceComparePanel.vue'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -74,6 +101,9 @@ const search = ref('')
 const sortKey = ref('playtimeForever')
 const sortDir = ref('desc')
 const genreFilter = ref('')
+const unplayedFree = ref(false)
+const unplayedPaid = ref(false)
+const reviewTierFilter = ref('')
 const exportOpen = ref(false)
 const histExportOpen = ref(false)
 const histOpen = ref(false)
@@ -82,6 +112,10 @@ const snapB = ref(1)
 const snapshots = ref([])
 const libTab = ref('owned')
 const ctxMenu = ref(null)
+const visibleLimit = ref(200)
+const PAGE_SIZE = 200
+const selected = ref(new Set())
+const extraCcs = ref(readExtraCcs())
 let largeStoreHinted = false
 let largeReviewHinted = false
 let largeGenreHinted = false
@@ -110,6 +144,9 @@ const allGenres = computed(() => {
 
 const filteredGames = computed(() => {
   let list = games.value
+  if (unplayedFree.value) list = list.filter(matchUnplayedFree)
+  if (unplayedPaid.value) list = list.filter(matchUnplayedPaid)
+  if (reviewTierFilter.value) list = list.filter(g => matchReviewTier(g, reviewTierFilter.value))
   if (onlyDLC.value) list = list.filter(g => !!g.parentAppId)
   else if (hideDLC.value) list = list.filter(g => !g.parentAppId)
   if (hideZeroFree.value) list = list.filter(g => !(g.isFree && !(g.playtimeForever > 0)))
@@ -150,6 +187,36 @@ const filteredGames = computed(() => {
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir
     return String(va).localeCompare(String(vb), 'zh-CN') * dir
   })
+})
+
+const visibleGames = computed(() => filteredGames.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredGames.value.length > visibleLimit.value)
+const accountCC = computed(() => storeCC(props.region || 'CN'))
+const selectedCount = computed(() => selected.value.size)
+const accountCcs = computed(() => accountRegions(props.accounts))
+const extraChoices = computed(() => availableExtraCcs(accountCcs.value))
+const compareCcs = computed(() => mergeCompareCcs(accountCcs.value, extraCcs.value))
+const headerOn = computed(() => headerSelected(selected.value, filteredGames.value))
+const headerIndet = computed(() => selectedCount.value > 0 && !headerOn.value)
+const headerTitle = computed(() => headerSelectTitle(filteredGames.value))
+const compareHint = computed(() => compareBlockReason(selectedCount.value, compareCcs.value.length))
+const extraSlotLeft = computed(() => extraCcSlots(accountCcs.value))
+const selectedGames = computed(() => {
+  const ids = selected.value
+  const list = []
+  const seen = new Set()
+  for (const g of filteredGames.value) {
+    const id = Number(g.appId)
+    if (!ids.has(id) || seen.has(id)) continue
+    list.push(g)
+    seen.add(id)
+  }
+  for (const g of games.value) {
+    const id = Number(g.appId)
+    if (!ids.has(id) || seen.has(id)) continue
+    list.push(g)
+  }
+  return list
 })
 
 function sortValue(g, key) {
@@ -207,6 +274,15 @@ const exportFields = computed(() => {
     )
   }
   return fields
+})
+
+watch(() => [
+  search.value, sortKey.value, sortDir.value, hideDLC.value, onlyDLC.value, hideZeroFree.value,
+  minPlaytime.value, maxPlaytime.value, recentlyPlayedDays.value, lastPlayedBucket.value,
+  genreFilter.value, onlyDiscounted.value, onlyHighReviews.value, libTab.value,
+  unplayedFree.value, unplayedPaid.value, reviewTierFilter.value,
+], () => {
+  visibleLimit.value = PAGE_SIZE
 })
 
 function maybeLargeHint(count, kind) {
@@ -281,12 +357,19 @@ watch(() => props.steamId, () => {
 watch(() => props.result, () => {
   const list = props.result?.games || []
   rememberGameNames(list)
+  selected.value = new Set()
+  resetPriceCompare()
   if (!list.length) return
   rememberGameNames(familyRaw.value)
   peekGenreCache(enrichAppIds(), props.region || 'CN')
   if (showStore.value) startStore({ silent: true })
   if (showReviews.value) startReviews({ silent: true })
 }, { immediate: true })
+
+watch(() => props.accountId, () => {
+  selected.value = new Set()
+  resetPriceCompare()
+})
 
 function onDocClick() {
   ctxMenu.value = null
@@ -295,6 +378,7 @@ function onDocClick() {
 onMounted(() => {
   ensureOwnedEnrichHooks()
   ensureGenreHooks()
+  refreshSteampyToken()
   document.addEventListener('click', onDocClick)
 })
 onUnmounted(() => {
@@ -331,24 +415,125 @@ function applyFocus(f) {
   hideDLC.value = false
   onlyDLC.value = !!f.dlcOnly
   hideZeroFree.value = false
-  onlyDiscounted.value = false
+  onlyDiscounted.value = !!f.discountOnly
   onlyHighReviews.value = false
   minPlaytime.value = f.minPlaytime || 0
   maxPlaytime.value = f.maxPlaytime == null ? null : f.maxPlaytime
   recentlyPlayedDays.value = 0
   lastPlayedBucket.value = f.lastPlayedBucket || ''
   genreFilter.value = f.genre || ''
+  unplayedFree.value = !!f.unplayedFree
+  unplayedPaid.value = !!f.unplayedPaid
+  reviewTierFilter.value = f.reviewTier || ''
   search.value = f.search || (f.appId ? String(f.appId) : '')
   highlightAppId.value = f.appId || 0
-  if (f.showStore) showStore.value = true
-  if (f.showReviews) showReviews.value = true
+  if (f.showStore || f.discountOnly || f.unplayedFree || f.unplayedPaid) showStore.value = true
+  if (f.showReviews || f.reviewTier) showReviews.value = true
   nextTick(() => {
+    if (f.appId) {
+      const idx = filteredGames.value.findIndex(g => g.appId === f.appId)
+      if (idx >= 0) visibleLimit.value = Math.max(visibleLimit.value, idx + 1)
+    }
     const el = document.querySelector(`[data-appid="${f.appId}"]`)
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   })
 }
 
 watch(() => props.focus, (f) => applyFocus(f), { deep: true, immediate: true })
+
+watch(recentlyPlayedDays, (days) => {
+  if (days > 0) lastPlayedBucket.value = ''
+})
+
+function playtimeBucketHit() {
+  const min = minPlaytime.value || 0
+  const max = maxPlaytime.value
+  return PLAYTIME_BUCKETS.find(b => {
+    const maxMatch = b.max === Infinity ? !(max > 0) : max === b.max
+    return b.min === min && maxMatch
+  }) || null
+}
+
+const filterChips = computed(() => {
+  const chips = []
+  if (onlyDLC.value) chips.push({ id: 'dlcOnly', label: '仅追加内容' })
+  else if (hideDLC.value) chips.push({ id: 'hideDLC', label: '过滤追加内容' })
+  if (hideZeroFree.value) chips.push({ id: 'hideZeroFree', label: '过滤未玩过的免费游戏' })
+  const bucket = playtimeBucketHit()
+  if (bucket) {
+    chips.push({ id: 'playtimeBucket', label: `时长 ${bucket.label}` })
+  } else if (!(minPlaytime.value > 0) && maxPlaytime.value === 1) {
+    if (!unplayedFree.value && !unplayedPaid.value) {
+      chips.push({ id: 'maxPlaytime', label: '未玩过' })
+    }
+  } else {
+    if (minPlaytime.value > 0) chips.push({ id: 'minPlaytime', label: `最低时长 ${minPlaytime.value} 分钟` })
+    if (maxPlaytime.value != null && maxPlaytime.value > 0) {
+      chips.push({ id: 'maxPlaytime', label: `最长不足 ${formatPlaytime(maxPlaytime.value)}` })
+    }
+  }
+  if (lastPlayedBucket.value) {
+    const lp = LAST_PLAYED_BUCKETS.find(b => b.id === lastPlayedBucket.value)
+    chips.push({ id: 'lastPlayedBucket', label: `上次游玩：${lp?.label || lastPlayedBucket.value}` })
+  } else if (recentlyPlayedDays.value > 0) {
+    chips.push({ id: 'recentlyPlayedDays', label: `最近 ${recentlyPlayedDays.value} 天游玩` })
+  }
+  if (genreFilter.value) chips.push({ id: 'genre', label: `标签：${genreFilter.value}` })
+  if (unplayedFree.value) chips.push({ id: 'unplayedFree', label: '未玩过的免费游戏' })
+  if (unplayedPaid.value) chips.push({ id: 'unplayedPaid', label: '未玩过的付费游戏' })
+  if (reviewTierFilter.value) chips.push({ id: 'reviewTier', label: `评测：${reviewTierFilter.value}` })
+  if (onlyDiscounted.value) chips.push({ id: 'discount', label: '仅折扣' })
+  if (onlyHighReviews.value) chips.push({ id: 'highReviews', label: '好评率≥80%' })
+  const q = search.value.trim()
+  if (q) chips.push({ id: 'search', label: `搜索：${q}` })
+  return chips
+})
+
+function clearChip(id) {
+  if (id === 'dlcOnly') onlyDLC.value = false
+  else if (id === 'hideDLC') hideDLC.value = false
+  else if (id === 'hideZeroFree') hideZeroFree.value = false
+  else if (id === 'playtimeBucket') {
+    minPlaytime.value = 0
+    maxPlaytime.value = null
+  } else if (id === 'minPlaytime') minPlaytime.value = 0
+  else if (id === 'maxPlaytime') maxPlaytime.value = null
+  else if (id === 'lastPlayedBucket') lastPlayedBucket.value = ''
+  else if (id === 'recentlyPlayedDays') recentlyPlayedDays.value = 0
+  else if (id === 'genre') genreFilter.value = ''
+  else if (id === 'unplayedFree') unplayedFree.value = false
+  else if (id === 'unplayedPaid') unplayedPaid.value = false
+  else if (id === 'reviewTier') reviewTierFilter.value = ''
+  else if (id === 'discount') onlyDiscounted.value = false
+  else if (id === 'highReviews') onlyHighReviews.value = false
+  else if (id === 'search') {
+    search.value = ''
+    highlightAppId.value = 0
+  }
+}
+
+function clearFilters() {
+  hideDLC.value = false
+  onlyDLC.value = false
+  hideZeroFree.value = false
+  onlyDiscounted.value = false
+  onlyHighReviews.value = false
+  minPlaytime.value = 0
+  maxPlaytime.value = null
+  recentlyPlayedDays.value = 0
+  lastPlayedBucket.value = ''
+  genreFilter.value = ''
+  unplayedFree.value = false
+  unplayedPaid.value = false
+  reviewTierFilter.value = ''
+  search.value = ''
+  highlightAppId.value = 0
+}
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
 
 function toggleSort(key) {
   if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -380,7 +565,7 @@ function tagsTitle(id) {
   const kind = failKindOf(rec)
   if (kind === 'region') return REGION_TIP
   if (kind === 'nodata') return NODATA_TIP
-  if (isGenreFailed(id)) return rec?.failReason || '获取失败'
+  if (isGenreFailed(id)) return rec?.failReason || FETCH_FAIL_LABEL
   return genresOf(id).join('、')
 }
 function tagChips(id, max = 2) {
@@ -436,6 +621,90 @@ function genreKind(id) {
 }
 function rowRegionLocked(g) {
   return storeKind(g) === 'region' || reviewKind(g) === 'region' || genreKind(g.appId) === 'region'
+}
+
+function isPicked(id) {
+  return selected.value.has(Number(id))
+}
+
+function clearSelected() {
+  selected.value = new Set()
+}
+
+function onRowCheck(id, ev) {
+  const n = Number(id)
+  const on = !!ev?.target?.checked
+  const next = new Set(selected.value)
+  if (on) {
+    if (next.size >= PRICE_COMPARE_MAX && !next.has(n)) {
+      ev.target.checked = false
+      emit('toast', `最多对照 ${PRICE_COMPARE_MAX} 款`)
+      return
+    }
+    next.add(n)
+  } else {
+    next.delete(n)
+  }
+  selected.value = next
+}
+
+function onHeaderCheck(ev) {
+  if (ev?.target?.checked) selected.value = selectFiltered(filteredGames.value)
+  else clearSelected()
+}
+
+function extraOn(cc) {
+  return extraCcs.value.includes(cc)
+}
+
+function extraBlocked(cc) {
+  return !extraCcFits(accountCcs.value, extraCcs.value, cc)
+}
+
+function onExtraCheck(cc, ev) {
+  const on = !!ev?.target?.checked
+  if (!on) {
+    extraCcs.value = writeExtraCcs(extraCcs.value.filter(c => c !== cc))
+    return
+  }
+  if (!extraCcFits(accountCcs.value, extraCcs.value, cc)) {
+    ev.target.checked = false
+    emit('toast', `最多对照 ${PRICE_COMPARE_CC_MAX} 个区服（账号区已占 ${accountCcs.value.length} 个）`)
+    return
+  }
+  extraCcs.value = writeExtraCcs([...extraCcs.value, cc])
+}
+
+async function startCompare() {
+  const reason = compareHint.value
+  if (reason) {
+    emit('toast', reason)
+    return
+  }
+  await runPriceCompare({
+    games: selectedGames.value,
+    ccs: compareCcs.value,
+    accountCc: accountCC.value,
+    force: false,
+  })
+}
+
+async function startCdkMatch() {
+  if (!steampyHasToken.value) {
+    emit('toast', '请先在账号管理填写 SteamPy token')
+    return
+  }
+  if (!selectedCount.value) {
+    emit('toast', '请先勾选游戏')
+    return
+  }
+  if (steampyMatchJob.busy) return
+  await runSteampyMatch(selectedGames.value)
+  if (steampyMatchJob.error) emit('toast', steampyMatchJob.error)
+}
+
+function cdkOf(g) {
+  return steampyMatchJob.map[Number(g.appId)]
 }
 
 function onRowContext(e, g) {
@@ -526,7 +795,7 @@ async function exportCSV() {
         <label v-else class="check"><input v-model="hideDLC" type="checkbox" /> 过滤追加内容</label>
         <label class="check" title="勾选后隐藏从未玩过的免费游戏"><input v-model="hideZeroFree" type="checkbox" /> 过滤未玩过的免费游戏</label>
         <label class="min-pt">最低时长(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
-        <label class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
+        <label v-if="!lastPlayedBucket" class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
         <label class="min-pt">
           标签
           <select v-model="genreFilter" class="genre-filter">
@@ -534,6 +803,17 @@ async function exportCSV() {
             <option v-for="g in allGenres" :key="g" :value="g">{{ g }}</option>
           </select>
         </label>
+      </div>
+      <div v-if="filterChips.length" class="toolbar chips">
+        <button
+          v-for="c in filterChips"
+          :key="c.id"
+          type="button"
+          class="filter-chip"
+          :title="'移除：' + c.label"
+          @click="clearChip(c.id)"
+        >{{ c.label }} ×</button>
+        <button type="button" class="btn" @click="clearFilters">清除筛选</button>
       </div>
       <div class="toolbar sub">
         <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
@@ -566,6 +846,59 @@ async function exportCSV() {
         <span v-if="libTab === 'owned'">筛选后 {{ filteredGames.length }} 款</span>
         <span v-else>筛选后 {{ filteredGames.length }} 款</span>
       </div>
+      <div v-if="steampyMatchJob.busy && steampyMatchJob.progress" class="price-progress">
+        <ProgressBar
+          :current="steampyMatchJob.progress.current || 0"
+          :total="steampyMatchJob.progress.total || 0"
+          :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
+        />
+      </div>
+      <div v-if="filteredGames.length" class="toolbar">
+        <span class="pick-count">已选 {{ selectedCount }}/{{ PRICE_COMPARE_MAX }}</span>
+        <button type="button" class="btn" :disabled="!selectedCount" @click="clearSelected">清空</button>
+        <button
+          type="button"
+          class="btn"
+          :disabled="!!compareHint"
+          :title="compareHint"
+          @click="startCompare"
+        >跨区对照</button>
+        <button
+          v-if="steampyHasToken"
+          type="button"
+          class="btn"
+          :disabled="!selectedCount || steampyMatchJob.busy"
+          title="勾选游戏后查询 SteamPy CDK 价"
+          @click="startCdkMatch"
+        >查 CDK 价</button>
+        <span v-else class="muted" title="在账号管理填写 SteamPy token 后可查 CDK 价">CDK 需在账号管理填写 token</span>
+        <button
+          v-if="steampyMatchJob.busy"
+          type="button"
+          class="btn"
+          @click="cancelSteampyMatch"
+        >取消</button>
+        <div class="extra-group">
+          <span class="extra-label" title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</span>
+          <label
+            v-for="cc in extraChoices"
+            :key="cc"
+            class="check extra"
+            :class="{ dim: extraBlocked(cc) }"
+            :title="extraBlocked(cc) ? `已满 ${PRICE_COMPARE_CC_MAX} 个区服，先取消其它加区` : `加入${compareRegionShort(cc)}对照`"
+          >
+            <input
+              type="checkbox"
+              :checked="extraOn(cc)"
+              :disabled="extraBlocked(cc)"
+              @change="onExtraCheck(cc, $event)"
+            />
+            {{ compareRegionShort(cc) }}
+          </label>
+          <span v-if="extraChoices.length && extraSlotLeft === 0" class="toolbar-note">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
+        </div>
+      </div>
+      <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
       <div v-if="libTab === 'family' && !familyRaw.length" class="empty-state">
         <strong>暂无家庭共享游戏</strong>
         <p>家庭共享来自本机其他已添加账号的拥有游戏缓存（当前账号未拥有的部分）。请先查询其他账号的拥有游戏。</p>
@@ -578,12 +911,23 @@ async function exportCSV() {
         <table class="data-table">
           <thead>
             <tr>
+              <th class="col-check">
+                <input
+                  type="checkbox"
+                  :checked="headerOn"
+                  :indeterminate.prop="headerIndet"
+                  :disabled="!filteredGames.length"
+                  :title="headerTitle"
+                  @change="onHeaderCheck"
+                />
+              </th>
               <th style="width:48px"></th>
               <th class="sortable name-col" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
               <th v-if="libTab === 'family'" style="width:140px">拥有者</th>
               <th class="tags-col">标签</th>
               <th style="width:120px" class="sortable" @click="toggleSort('playtimeForever')">时长{{ sortMark('playtimeForever') }}</th>
               <th v-if="showStore" style="width:160px" class="sortable" @click="toggleSort('priceCents')">价格{{ sortMark('priceCents') }}</th>
+              <th v-if="steampyHasToken" style="width:110px">CDK</th>
               <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('totalReviews')">总评{{ sortMark('totalReviews') }}</th>
               <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</th>
               <th style="width:150px" class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</th>
@@ -591,18 +935,21 @@ async function exportCSV() {
           </thead>
           <tbody>
             <tr
-              v-for="g in filteredGames"
+              v-for="g in visibleGames"
               :key="g.appId"
               :data-appid="g.appId"
               :class="{ hl: highlightAppId === g.appId }"
               @contextmenu="onRowContext($event, g)"
             >
+              <td class="col-check" @click.stop>
+                <input type="checkbox" :checked="isPicked(g.appId)" @change="onRowCheck(g.appId, $event)" />
+              </td>
               <td>
                 <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" loading="lazy" />
               </td>
               <td class="name-cell">
                 <AppIdLink plain :id="g.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
-                  {{ g.name || `游戏编号 ${g.appId}` }}
+                  {{ realAppName(g.name) || unnamedAppLabel(g.appId) }}
                 </AppIdLink>
                 <span v-if="g.parentAppId" class="tag dlc">追加内容</span>
                 <span v-else-if="g.isFree" class="tag free">免费</span>
@@ -614,7 +961,7 @@ async function exportCSV() {
                 <span v-else-if="genreIgnored(g.appId)">—</span>
                 <span v-else-if="genreKind(g.appId) === 'region'" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="genreKind(g.appId) === 'nodata'" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
-                <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || '获取失败'">获取失败</span>
+                <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || FETCH_FAIL_LABEL">{{ FETCH_FAIL_LABEL }}</span>
                 <span v-else-if="!genresOf(g.appId).length" class="muted">—</span>
                 <span v-else class="tag-chips">
                   <span v-for="t in tagChips(g.appId).shown" :key="t" class="tag-chip">{{ t }}</span>
@@ -628,7 +975,9 @@ async function exportCSV() {
                 <span v-else-if="storeKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="storeKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
                 <span v-else-if="g.unsupported" class="muted" :title="g.storeFailReason || '该区服暂不支持'">该区服暂不支持</span>
-                <span v-else-if="g.priceFailed" class="fail-cell" :title="g.storeFailReason || '获取失败'">获取失败</span>
+                <span v-else-if="g.priceFailed">
+                  <PriceText failed :price="g.price" :price-cents="g.priceCents" :currency="g.currency" :is-free="g.isFree" />
+                </span>
                 <span v-else class="price-cell">
                   <PriceText
                     :price="g.price"
@@ -637,17 +986,33 @@ async function exportCSV() {
                     :is-free="g.isFree"
                     :low="!!g.isDiscounted"
                   />
-                  <span v-if="g.isDiscounted && g.initialPrice && !g.isFree" class="strike">{{ g.initialPrice }}</span>
+                  <span v-if="g.isDiscounted && g.initialPrice && !g.isFree" class="strike">
+                    <PriceText
+                      :price="g.initialPrice"
+                      :price-cents="g.initialCents"
+                      :currency="g.currency"
+                    />
+                  </span>
                   <span v-if="g.isDiscounted && !g.priceFailed && !g.unsupported && !storeIgnored(g) && !storeKind(g)" class="disc-tag">-{{ g.discountPercent }}%</span>
                   <span v-if="g.storeFallback && g.storeCacheCc" class="tag cc" :title="'来自' + regionShort(g.storeCacheCc) + '缓存，非当前区服实时价'">{{ regionShort(g.storeCacheCc) }}</span>
                 </span>
+              </td>
+              <td v-if="steampyHasToken">
+                <span v-if="steampyMatchJob.busy && !cdkOf(g)" class="muted">匹配中</span>
+                <template v-else-if="cdkOf(g)?.found">
+                  <PriceText v-bind="pyPriceProps(cdkOf(g).game.keyPrice)" />
+                  <span v-if="pyOff(cdkOf(g).game)" class="muted"> -{{ pyOff(cdkOf(g).game) }}%</span>
+                </template>
+                <span v-else-if="cdkOf(g)?.warning" class="muted">失败</span>
+                <span v-else-if="cdkOf(g)" class="muted">未找到</span>
+                <span v-else class="muted" title="勾选后点「查 CDK 价」">—</span>
               </td>
               <td v-if="showReviews" class="nowrap">
                 <span v-if="reviewPending(g) && !reviewIgnored(g)" class="muted">{{ ownedReviewJob.busy ? '补全中' : '—' }}</span>
                 <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
                 <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="reviewKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
-                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
+                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || FETCH_FAIL_LABEL">{{ FETCH_FAIL_LABEL }}</span>
                 <span v-else>{{ g.totalReviews || 0 }}</span>
               </td>
               <td v-if="showReviews" class="nowrap" :title="reviewTip(g) || undefined">
@@ -655,16 +1020,17 @@ async function exportCSV() {
                 <span v-else-if="reviewIgnored(g)" class="muted" title="已忽略补全">—</span>
                 <span v-else-if="reviewKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="reviewKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
-                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || '获取失败'">获取失败</span>
+                <span v-else-if="g.reviewFailed" class="fail-cell" :title="g.reviewFailReason || FETCH_FAIL_LABEL">{{ FETCH_FAIL_LABEL }}</span>
                 <span v-else class="rate" :class="rateClass(g.reviewRate)">
                   {{ g.positivePercent || '—' }}
                   <span v-if="g.reviewFallback && g.reviewCacheCc" class="tag cc" :title="'来自' + regionShort(g.reviewCacheCc) + '缓存'">{{ regionShort(g.reviewCacheCc) }}</span>
                 </span>
               </td>
-              <td class="nowrap">{{ g.lastPlayed || '从未/未知' }}</td>
+              <td class="nowrap">{{ lastPlayedText(g) }}</td>
             </tr>
           </tbody>
         </table>
+        <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredGames.length - visibleLimit }} 款</div>
       </div>
     </template>
 
@@ -746,8 +1112,33 @@ async function exportCSV() {
 .panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .toolbar.sub { padding-top: 8px; }
+.toolbar.chips { padding-top: 8px; gap: 8px; }
+.filter-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.filter-chip:hover { border-color: var(--accent); }
 .search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.check.extra { display: inline-flex; font-size: 12px; font-weight: 400; color: var(--muted); }
+.check.extra.dim { opacity: 0.55; cursor: not-allowed; }
+.pick-count,
+.extra-label,
+.toolbar-note { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.extra-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.col-check { width: 36px; text-align: center; }
 .min-pt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .min-pt input, .min-pt select { width: 92px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
 .min-pt select.genre-filter { width: 120px; }
@@ -763,6 +1154,7 @@ async function exportCSV() {
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 .data-table { min-width: 100%; }
 .data-table th,
 .data-table td { vertical-align: middle; }
@@ -794,6 +1186,7 @@ async function exportCSV() {
 .tag.lock { background: var(--surface-2); color: var(--muted); }
 .disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
 .strike { color: var(--muted); text-decoration: line-through; font-size: 12px; }
+.strike :deep(.now) { font-weight: 400; }
 .fail-cell { color: var(--muted); font-size: 12px; cursor: help; }
 .rate { font-weight: 700; }
 .rate.good { color: var(--success); }
@@ -807,7 +1200,7 @@ async function exportCSV() {
 .warn-banner.enrich-banner { margin: 8px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .empty-state { padding: 32px; text-align: center; color: var(--muted); }
 .muted { color: var(--muted); font-size: 12px; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110; }

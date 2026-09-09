@@ -1,6 +1,7 @@
 <script setup>
 import { ref, toRef, computed } from 'vue'
 import { useDataTable } from '../composables/useDataTable.js'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import ExportPicker from './ExportPicker.vue'
 
 const props = defineProps({
@@ -13,13 +14,22 @@ const props = defineProps({
   initialSortKey: { type: String, default: '' },
   initialSortDir: { type: String, default: 'asc' },
   summaryItems: { type: Array, default: () => [] },
+  pageSize: { type: Number, default: 200 },
 })
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
 const columnsRef = toRef(props, 'columns')
 const rowsRef = toRef(props, 'rows')
-const { search, sortKey, sortDir, filteredRows, toggleSort, exportCSV, exportJSON } =
-  useDataTable(rowsRef, columnsRef, { sortKey: props.initialSortKey, sortDir: props.initialSortDir })
+const pageSizeRef = toRef(props, 'pageSize')
+const {
+  search, sortKey, sortDir, filteredRows, visibleRows, hasMore, remaining,
+  loadMore, toggleSort, exportCSV, exportJSON,
+} = useDataTable(rowsRef, columnsRef, {
+  sortKey: props.initialSortKey,
+  sortDir: props.initialSortDir,
+  pageSize: pageSizeRef,
+})
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
 const exportFields = computed(() => (props.columns || []).filter(c => c.key !== '_actions').map(c => ({
   key: c.key,
   label: c.label,
@@ -35,11 +45,11 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
         v-model="search"
         type="search"
         class="search-input"
-        placeholder="本地搜索…"
+        placeholder="搜索"
       />
       <div v-if="exportName" class="export-btns">
         <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportCSV(exportName)">导出 CSV</button>
-        <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportJSON(exportName)">JSON</button>
+        <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportJSON(exportName)">导出 JSON</button>
         <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
       </div>
     </div>
@@ -63,7 +73,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, ri) in filteredRows" :key="ri">
+          <tr v-for="(row, ri) in visibleRows" :key="ri">
               <td v-for="col in columns" :key="col.key">
               <slot :name="'cell-' + col.key" :row="row" :value="col.accessor ? col.accessor(row) : row[col.key]">
                 {{ col.accessor ? col.accessor(row) : row[col.key] }}
@@ -72,6 +82,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ remaining }} 条</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -106,10 +117,10 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
   flex: 1;
   min-width: 160px;
   max-width: 320px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .export-btns {
@@ -200,5 +211,13 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
   text-align: center;
   color: var(--muted);
   font-size: 13px;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px 16px;
+  font-size: 12px;
+  color: var(--muted);
 }
 </style>

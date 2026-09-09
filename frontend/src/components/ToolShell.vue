@@ -61,6 +61,8 @@ defineProps({
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  height: 100%;
+  max-height: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);

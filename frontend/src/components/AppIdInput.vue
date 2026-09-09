@@ -15,6 +15,7 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   badge: { type: String, default: '' },
   initialText: { type: String, default: '' },
+  externalText: { type: String, default: '' },
 })
 
 const emit = defineEmits(['submit', 'toast'])
@@ -26,6 +27,12 @@ const queryTick = useQueryHotkey()
 watch(() => props.initialText, (v) => {
   if (v && !rawText.value) rawText.value = v
 }, { immediate: true })
+
+watch(() => props.externalText, (v) => {
+  if (v == null || v === '') return
+  const s = String(v)
+  if (rawText.value !== s) rawText.value = s
+})
 
 watch(queryTick, () => { submit() })
 

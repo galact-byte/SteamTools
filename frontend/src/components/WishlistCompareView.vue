@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { ExportWishlistCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
@@ -13,9 +14,9 @@ import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
-import { fxEnabled, fxUnify, setFxUnify, toCNY, formatCNY } from '../composables/useFx.js'
-
-const unifyOn = fxUnify
+import OwnersCountCell from './OwnersCountCell.vue'
+import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
+import { fxEnabled, fxUnify, toCNY, formatCNY } from '../composables/useFx.js'
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
 })
@@ -25,6 +26,8 @@ const search = ref('')
 const sortKey = ref('discount')
 const sortDir = ref('desc')
 const tab = ref('intersection')
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 
 const job = computed(() => compareState.wishlist)
 const result = computed(() => job.value.result)
@@ -45,7 +48,10 @@ const exportFields = computed(() => [
 ])
 
 const tabs = computed(() => {
-  const list = [{ id: 'intersection', label: '共同愿望', title: '至少 2 个账号都有', count: intersection.value.length }]
+  const list = [
+    { id: 'intersection', label: '共同愿望', title: '至少 2 个账号都有', count: intersection.value.length },
+    { id: 'union', label: '全部对比', count: union.value.length },
+  ]
   for (const block of exclusive.value) {
     list.push({
       id: `exclusive-${block.steamId}`,
@@ -60,6 +66,7 @@ const tabs = computed(() => {
 const tabSid = computed(() => tab.value.startsWith('exclusive-') ? tab.value.slice(10) : '')
 const currentRows = computed(() => {
   if (tab.value === 'intersection') return intersection.value
+  if (tab.value === 'union') return union.value
   if (tabSid.value) return exclusive.value.find(b => b.steamId === tabSid.value)?.items || []
   return []
 })
@@ -84,6 +91,27 @@ const filteredRows = computed(() => {
     return (va - vb) * dir
   })
 })
+
+const visibleRows = computed(() => filteredRows.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredRows.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortKey, sortDir, tab], () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+watch(
+  () => [!!result.value, tabs.value.map(t => t.id).join('\0')],
+  ([hasResult, joined]) => {
+    if (!hasResult) return
+    const ids = joined ? String(joined).split('\0') : []
+    if (!ids.includes(tab.value)) tab.value = ids[0] || 'intersection'
+  },
+)
 
 const deals = computed(() => discountedRows(intersection.value, 1))
 const hotDeals = computed(() => discountedRows(intersection.value, 50))
@@ -153,6 +181,27 @@ function toggleSort(key) {
   }
 }
 
+function storeKind(row) {
+  const k = failKindOf({
+    failKind: row?.storeFailKind || row?.failKind,
+    failReason: row?.storeFailReason || row?.failReason,
+    unsupported: row?.unsupported,
+  })
+  if (k) return k
+  for (const cell of row?.cells || []) {
+    const ck = failKindOf(cell)
+    if (ck) return ck
+  }
+  return ''
+}
+
+function rowPriceFailed(row) {
+  if (row?.isFree) return false
+  if (row?.priceFailed || row?.unsupported) return true
+  if (row?.price || Number(row?.priceCents) > 0) return false
+  return (row?.cells || []).some(c => c.priceFailed)
+}
+
 function sortMark(key) {
   if (sortKey.value !== key) return ''
   return sortDir.value === 'asc' ? ' ↑' : ' ↓'
@@ -212,10 +261,6 @@ async function exportCSV() {
       </div>
       <div class="export-actions">
         <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
-        <label v-if="fxEnabled" class="check" title="把总价和表格价格都换成人民币">
-          <input type="checkbox" :checked="unifyOn" @change="setFxUnify($event.target.checked)" />
-          统一为人民币
-        </label>
         <button class="btn" :disabled="!tabSid || !filteredRows.length" @click="copyExclusiveIds">复制游戏编号</button>
         <button class="btn" :disabled="!validIds.length" @click="exportCSV">导出 CSV</button>
         <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
@@ -227,7 +272,7 @@ async function exportCSV() {
         <thead>
           <tr>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
+            <th style="width:88px" class="sortable" title="悬停数字可查看具体账号" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th style="width:140px" class="sortable" @click="toggleSort('price')">当前价格{{ sortMark('price') }}</th>
             <th style="width:90px" class="sortable" @click="toggleSort('discount')">折扣率{{ sortMark('discount') }}</th>
             <th style="width:120px">原价</th>
@@ -235,25 +280,49 @@ async function exportCSV() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in filteredRows" :key="row.appId">
-            <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
-            <td>{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
+          <tr v-for="row in visibleRows" :key="row.appId">
+            <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" @copied="emit('toast', `已复制游戏编号 ${$event}`)" /></td>
+            <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
+              <span v-if="storeKind(row) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+              <span v-else-if="storeKind(row) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
               <PriceText
+                v-else
                 :price="row.price"
                 :price-cents="row.priceCents"
                 :currency="row.currency"
                 :is-free="row.isFree"
-                :failed="row.priceFailed"
-                :unify="unifyOn"
+                :failed="rowPriceFailed(row)"
               />
             </td>
             <td>{{ row.discountPercent ? `-${row.discountPercent}%` : '—' }}</td>
-            <td>{{ formatCents(initialCentsOf(row), row.currency) }}</td>
-            <td>{{ formatCents(saveCentsOf(row), row.currency) }}</td>
+            <td>
+              <span v-if="storeKind(row)" class="muted">—</span>
+              <PriceText
+                v-else-if="initialCentsOf(row)"
+                :price="formatCents(initialCentsOf(row), row.currency)"
+                :price-cents="initialCentsOf(row)"
+                :currency="row.currency"
+                :is-free="row.isFree"
+                :failed="rowPriceFailed(row)"
+              />
+              <template v-else>—</template>
+            </td>
+            <td>
+              <span v-if="storeKind(row)" class="muted">—</span>
+              <PriceText
+                v-else-if="saveCentsOf(row)"
+                :price="formatCents(saveCentsOf(row), row.currency)"
+                :price-cents="saveCentsOf(row)"
+                :currency="row.currency"
+                :failed="rowPriceFailed(row)"
+              />
+              <template v-else>—</template>
+            </td>
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredRows.length - visibleLimit }} 款</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -280,6 +349,7 @@ async function exportCSV() {
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
-.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.muted { color: var(--muted); }
 .hot :deep(.now), .hot :deep(.price-text) { color: var(--danger); font-weight: 700; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

@@ -18,6 +18,10 @@ export function ClearLocalCaches(arg1) {
   return window['go']['main']['App']['ClearLocalCaches'](arg1);
 }
 
+export function ClearSteamPyToken() {
+  return window['go']['main']['App']['ClearSteamPyToken']();
+}
+
 export function CompareAchievements(arg1, arg2) {
   return window['go']['main']['App']['CompareAchievements'](arg1, arg2);
 }
@@ -218,8 +222,64 @@ export function GetSteamCharts() {
   return window['go']['main']['App']['GetSteamCharts']();
 }
 
+export function GetSteamLevel(arg1) {
+  return window['go']['main']['App']['GetSteamLevel'](arg1);
+}
+
 export function GetSteamNews() {
   return window['go']['main']['App']['GetSteamNews']();
+}
+
+export function GetSteamPyDetail(arg1) {
+  return window['go']['main']['App']['GetSteamPyDetail'](arg1);
+}
+
+export function GetSteamPyList(arg1, arg2) {
+  return window['go']['main']['App']['GetSteamPyList'](arg1, arg2);
+}
+
+export function GetSteamPyStatus() {
+  return window['go']['main']['App']['GetSteamPyStatus']();
+}
+
+export function GetSmisExchange(arg1) {
+  return window['go']['main']['App']['GetSmisExchange'](arg1);
+}
+
+export function GetSmisDetail(arg1, arg2) {
+  return window['go']['main']['App']['GetSmisDetail'](arg1, arg2);
+}
+
+export function GetHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['GetHumbleBundleDetail'](arg1);
+}
+
+export function GetHumbleBundles() {
+  return window['go']['main']['App']['GetHumbleBundles']();
+}
+
+export function GetHikariShopDetail(arg1) {
+  return window['go']['main']['App']['GetHikariShopDetail'](arg1);
+}
+
+export function GetHikariShops() {
+  return window['go']['main']['App']['GetHikariShops']();
+}
+
+export function GetSteamGalDetail(arg1) {
+  return window['go']['main']['App']['GetSteamGalDetail'](arg1);
+}
+
+export function GetSteamGalList(arg1, arg2) {
+  return window['go']['main']['App']['GetSteamGalList'](arg1, arg2);
+}
+
+export function GetDlsiteList(arg1) {
+  return window['go']['main']['App']['GetDlsiteList'](arg1);
+}
+
+export function GetDlsiteProduct(arg1) {
+  return window['go']['main']['App']['GetDlsiteProduct'](arg1);
 }
 
 export function GetStoreBrowseDetails(arg1, arg2, arg3) {
@@ -262,6 +322,10 @@ export function ListAccounts() {
   return window['go']['main']['App']['ListAccounts']();
 }
 
+export function MatchSteamPyByApp(arg1, arg2) {
+  return window['go']['main']['App']['MatchSteamPyByApp'](arg1, arg2);
+}
+
 export function PeekCachedAppGenres(arg1, arg2) {
   return window['go']['main']['App']['PeekCachedAppGenres'](arg1, arg2);
 }
@@ -276,6 +340,38 @@ export function PeekCachedStorePrices(arg1, arg2) {
 
 export function PeekCachedWishlistPrices(arg1, arg2) {
   return window['go']['main']['App']['PeekCachedWishlistPrices'](arg1, arg2);
+}
+
+export function PeekHumbleBundleDetail(arg1) {
+  return window['go']['main']['App']['PeekHumbleBundleDetail'](arg1);
+}
+
+export function PeekHumbleBundles() {
+  return window['go']['main']['App']['PeekHumbleBundles']();
+}
+
+export function PeekHikariShopDetail(arg1) {
+  return window['go']['main']['App']['PeekHikariShopDetail'](arg1);
+}
+
+export function PeekHikariShops() {
+  return window['go']['main']['App']['PeekHikariShops']();
+}
+
+export function PeekSteamGalDetail(arg1) {
+  return window['go']['main']['App']['PeekSteamGalDetail'](arg1);
+}
+
+export function PeekSteamGalList(arg1, arg2) {
+  return window['go']['main']['App']['PeekSteamGalList'](arg1, arg2);
+}
+
+export function PeekDlsiteList(arg1) {
+  return window['go']['main']['App']['PeekDlsiteList'](arg1);
+}
+
+export function PeekDlsiteProduct(arg1) {
+  return window['go']['main']['App']['PeekDlsiteProduct'](arg1);
 }
 
 export function PeekSteamCharts() {
@@ -314,6 +410,10 @@ export function ResolveVanityURL(arg1, arg2) {
   return window['go']['main']['App']['ResolveVanityURL'](arg1, arg2);
 }
 
+export function SaveSteamPyToken(arg1) {
+  return window['go']['main']['App']['SaveSteamPyToken'](arg1);
+}
+
 export function SaveAccountsBackupFile(arg1) {
   return window['go']['main']['App']['SaveAccountsBackupFile'](arg1);
 }
@@ -348,6 +448,10 @@ export function SetActiveAccount(arg1) {
 
 export function ShowDesktopNotification(arg1, arg2, arg3) {
   return window['go']['main']['App']['ShowDesktopNotification'](arg1, arg2, arg3);
+}
+
+export function TestSteamPyToken(arg1) {
+  return window['go']['main']['App']['TestSteamPyToken'](arg1);
 }
 
 export function TestProxyConnection() {

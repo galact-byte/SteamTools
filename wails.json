@@ -9,5 +9,12 @@
   "author": {
     "name": "SingSing",
     "email": "1501083690@qq.com"
+  },
+  "info": {
+    "companyName": "SingSing",
+    "productName": "SteamTools",
+    "productVersion": "1.1.0",
+    "copyright": "Copyright © 2026 SingSing",
+    "comments": "Steam 本地查询"
   }
 }

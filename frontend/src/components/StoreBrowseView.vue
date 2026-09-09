@@ -10,9 +10,10 @@ import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import Icon from './Icon.vue'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { currencyForRegion } from '../utils/regions.js'
-import { fxEnabled, toCNY, formatCNY, rateMissing } from '../composables/useFx.js'
+import { fxEnabled, fxUnify } from '../composables/useFx.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
 import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
+import PriceText from './PriceText.vue'
 import {
   BROWSE_TYPES,
   defaultTypeState,
@@ -24,6 +25,9 @@ import {
   formatNativePrice,
   formatCapCNY,
   parseDisplayCents,
+  parseGameNumber,
+  cardFromBrowseDetails,
+  passesPriceCap,
   TAB_FILTER,
 } from '../utils/storeBrowseFilter.js'
 
@@ -73,6 +77,8 @@ const tagInput = ref('')
 const tagCSV = ref('')
 const catalog = ref([])
 const featured = ref(null)
+const featuredHold = ref(null)
+const appIdLookup = ref(null)
 const priceValue = ref(sliderMaxOf(cc.value))
 const onlyDiscount = ref(false)
 const hideFree = ref(false)
@@ -104,6 +110,7 @@ const priceCap = computed(() => priceCapOf(cc.value))
 const priceStep = computed(() => priceStepOf(cc.value))
 const sliderMax = computed(() => sliderMaxOf(cc.value))
 const anyPrice = computed(() => isAnyPrice(priceValue.value, cc.value))
+const unifyOn = computed(() => fxEnabled.value && fxUnify.value)
 const priceLabel = computed(() => anyPrice.value ? '任意价格' : formatNativePrice(priceValue.value, cc.value))
 const priceCnyHint = computed(() => {
   void fxEnabled.value
@@ -124,22 +131,32 @@ const cards = computed(() => {
   if (onlyDiscountOn.value) rows = rows.filter(g => g.discountPercent > 0)
   if (!anyPrice.value) {
     const cap = Number(priceValue.value) || 0
-    rows = rows.filter(g => {
-      if (freeOf(g)) return !hideFree.value
-      const cents = centsOf(g, false)
-      if (!(cents > 0)) return true
-      const cur = curOf(g)
-      const zero = /^(JPY|KRW|VND|CLP|ISK)$/.test(cur)
-      const amount = zero ? cents : cents / 100
-      return amount <= cap
-    })
+    const unify = unifyOn.value
+    rows = rows.filter(g => passesPriceCap({
+      isFree: freeOf(g),
+      cents: centsOf(g, false),
+      currency: curOf(g),
+    }, { cap, cc: cc.value, unify }))
+  }
+  const q = search.value.trim().toLowerCase()
+  if (q) {
+    const exact = rows.filter(g => String(g.appId) === q)
+    if (exact.length) {
+      const rest = rows.filter(g => String(g.appId) !== q)
+      rows = [...exact, ...rest]
+    }
   }
   return rows
 })
 const emptyText = computed(() => {
   if (error.value) return ''
-  if (!category1.value) return '没有找到符合条件的游戏'
-  if (tagCSV.value) return '没有找到符合条件的游戏'
+  const id = parseGameNumber(search.value)
+  const looked = appIdLookup.value
+  const rawEmpty = !(rawCards.value || []).length
+  if (id && rawEmpty && looked?.id === id) {
+    if (looked.status === 'miss') return `未找到游戏编号 ${id}（已查询商店详情）`
+    if (looked.status === 'error') return `未能查询游戏编号 ${id} 的商店详情`
+  }
   return '没有找到符合条件的游戏'
 })
 
@@ -191,22 +208,47 @@ function priceOrig(item) {
   return item.initialPrice || ''
 }
 
-function cnyOf(cents, currency) {
-  if (!fxEnabled.value || !(cents > 0)) return ''
-  const cur = String(currency || '').toUpperCase()
-  if (!cur || cur === 'CNY' || cur === 'RMB' || rateMissing(cur)) return ''
-  const n = toCNY(cents, cur)
-  return n > 0 ? formatCNY(n) : ''
+function featuredItems() {
+  const hold = featuredHold.value
+  if (!hold) return []
+  return ['topSellers', 'newReleases', 'comingSoon', 'specials'].flatMap(k => hold[k] || [])
 }
 
-function priceCny(item) {
-  if (freeOf(item) || priceNow(item) === '暂无价格') return ''
-  return cnyOf(centsOf(item, false), curOf(item))
+function lookupMissStatus(err) {
+  const msg = err?.message || String(err || '')
+  if (/parse|无效|AppID/i.test(msg)) return 'miss'
+  return 'error'
 }
 
-function origCny(item) {
-  if (!priceCny(item) || !priceOrig(item)) return ''
-  return cnyOf(centsOf(item, true), curOf(item))
+async function mergeAppIdHits(items, term) {
+  const id = parseGameNumber(term)
+  if (!id) {
+    appIdLookup.value = null
+    return items || []
+  }
+  const list = items || []
+  if (list.some(g => g.appId === id)) {
+    appIdLookup.value = { id, status: 'ok' }
+    return list
+  }
+  const cached = featuredItems().find(g => g.appId === id)
+  if (cached) {
+    appIdLookup.value = { id, status: 'ok' }
+    return [cached, ...list]
+  }
+  try {
+    const detail = await GetStoreBrowseDetails(id, cc.value, lang.value)
+    const card = cardFromBrowseDetails(detail, cc.value)
+    if (card) {
+      appIdLookup.value = { id, status: 'ok' }
+      return [card, ...list]
+    }
+    appIdLookup.value = { id, status: 'miss' }
+    return list
+  } catch (e) {
+    appIdLookup.value = { id, status: lookupMissStatus(e) }
+    return list
+  }
 }
 
 async function loadFeatured() {
@@ -243,6 +285,7 @@ async function runSearch(reset, force) {
   if (reset) {
     start.value = 0
     list.value = []
+    if (!parseGameNumber(search.value.trim())) appIdLookup.value = null
   }
   const busy = reset ? loading : loadingMore
   busy.value = true
@@ -267,12 +310,30 @@ async function runSearch(reset, force) {
     if (my !== reqSeq) return
     got = (data.items || []).length
     warning.value = data.warning || (data.fromCache ? cacheAgeText(data.cachedAt) : '')
-    list.value = reset ? (data.items || []) : [...list.value, ...(data.items || [])]
-    total.value = data.total || list.value.length
+    let items = data.items || []
+    if (reset && search.value.trim()) items = await mergeAppIdHits(items, search.value.trim())
+    if (my !== reqSeq) return
+    list.value = reset ? items : [...list.value, ...(data.items || [])]
+    total.value = Math.max(data.total || 0, list.value.length)
     start.value = list.value.length
+    if (!search.value.trim()) {
+      featuredHold.value = { ...(featuredHold.value || {}), [tab.value]: data.items || [] }
+    }
     if (!listMode.value) featured.value = null
   } catch (e) {
     if (my !== reqSeq) return
+    if (reset && parseGameNumber(search.value.trim())) {
+      const items = await mergeAppIdHits([], search.value.trim())
+      if (my !== reqSeq) return
+      if (items.length) {
+        list.value = items
+        total.value = items.length
+        start.value = items.length
+        error.value = ''
+        got = items.length
+        return
+      }
+    }
     if (!list.value.length) error.value = e?.message || String(e)
   } finally {
     if (my === reqSeq) {
@@ -415,13 +476,20 @@ watch(() => props.region, (r) => {
   const next = initCC(r)
   if (cc.value !== next) cc.value = next
 })
+watch(() => props.mode, () => {
+  featured.value = null
+  featuredHold.value = null
+  appIdLookup.value = null
+})
 watch(cc, (now, prev) => {
   syncPriceSlider(prev)
   featured.value = null
+  featuredHold.value = null
   scheduleReload(200)
 })
 watch(lang, () => {
   featured.value = null
+  featuredHold.value = null
   scheduleReload(200)
 })
 
@@ -472,7 +540,7 @@ watch(sentinel, (el, prev) => {
       <select v-model="lang" class="ctl">
         <option v-for="l in LANGS" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
-      <input v-model="search" type="search" class="search search-input" placeholder="搜索游戏名称" @keydown.enter="applyFilter" />
+      <input v-model="search" type="search" class="search search-input" placeholder="搜索游戏名 / 游戏编号" @keydown.enter="applyFilter" />
       <button type="button" class="btn" @click="applyFilter">搜索</button>
       <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
       <button v-if="adultMode" type="button" class="btn" @click="openAdultHub">Steam 官网分区</button>
@@ -554,9 +622,15 @@ watch(sentinel, (el, prev) => {
         <div class="name">{{ g.name }}</div>
         <div class="price">
           <span v-if="g.discountPercent" class="off">-{{ g.discountPercent }}%</span>
-          <span class="now">{{ priceNow(g) }}</span>
-          <span v-if="priceOrig(g)" class="was">（原价{{ priceOrig(g) }}）</span>
-          <span v-if="priceCny(g)" class="cny">≈ {{ priceCny(g) }}<template v-if="origCny(g)">（原价{{ origCny(g) }}）</template></span>
+          <PriceText
+            :price="priceNow(g) === '免费' ? g.price : priceNow(g)"
+            :price-cents="centsOf(g, false)"
+            :currency="curOf(g)"
+            :is-free="freeOf(g)"
+          />
+          <span v-if="priceOrig(g)" class="was">（原价
+            <PriceText :price="priceOrig(g)" :price-cents="centsOf(g, true)" :currency="curOf(g)" />
+          ）</span>
         </div>
       </article>
     </div>
@@ -576,8 +650,12 @@ watch(sentinel, (el, prev) => {
           <h3>{{ detail.name }}</h3>
           <p class="sum">{{ detail.summary || '暂无简介' }}</p>
           <p v-if="detail.price" class="hint">
-            {{ priceNow(detail) }}
-            <span v-if="priceCny(detail)"> ≈ {{ priceCny(detail) }}</span>
+            <PriceText
+              :price="priceNow(detail)"
+              :price-cents="centsOf(detail, false)"
+              :currency="curOf(detail)"
+              :is-free="freeOf(detail)"
+            />
           </p>
           <p v-if="detail.dlc?.length" class="hint">追加内容 {{ detail.dlc.length }} 项</p>
           <div v-if="detail.screenshots?.length" class="shots">
@@ -594,8 +672,8 @@ watch(sentinel, (el, prev) => {
 .browse { display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 0 4px 16px; }
 .warn {
   display: flex; align-items: center; gap: 7px;
-  margin: 0; padding: 8px 12px; font-size: 12px; color: #5b6b7c;
-  background: #e8eaed; border-radius: 8px;
+  margin: 0; padding: 8px 12px; font-size: 12px; color: var(--muted);
+  background: var(--surface-2); border-radius: 8px;
 }
 .warn .warn-ico { flex: 0 0 auto; color: var(--warn); }
 .toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -642,6 +720,7 @@ watch(sentinel, (el, prev) => {
 .off { color: #fff; background: #4c6b22; border-radius: 4px; padding: 1px 5px; font-weight: 700; }
 .now { font-weight: 600; }
 .was, .cny { color: var(--muted); }
+.was :deep(.now) { font-weight: 400; }
 .own {
   position: absolute; top: 8px; left: 8px; z-index: 1;
   font-size: 11px; color: #fff; background: rgba(180, 40, 40, 0.78);

@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { ExportLibraryCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures } from '../utils/storePrices.js'
 import { formatAccountCaption, shortAccountLabel, exclusiveTabLabel } from '../utils/accountCaption.js'
 import { compareState } from '../utils/compareJobs.js'
-import { formatPlaytime, playtimeOf, lastPlayedOf, ownerCountOf } from '../utils/compareFormat.js'
+import { playtimeOf, formatOwnedPlaytime, hasGameOf, lastPlayedOf, latestLastPlayed, ownerCountOf } from '../utils/compareFormat.js'
 import { colorOf } from '../utils/compareColors.js'
 import {
   overlapPct, playtimeDeltaMin, formatDelta, tagsOfApp, uniqueTagsOf,
@@ -13,6 +14,7 @@ import {
 import CompareSummary from './CompareSummary.vue'
 import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
+import OwnersCountCell from './OwnersCountCell.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -35,7 +37,8 @@ const intersection = computed(() => result.value?.intersection || [])
 const exclusive = computed(() => result.value?.exclusive || [])
 const union = computed(() => result.value?.union || [])
 const pair = computed(() => validIds.value.length === 2 ? validIds.value : null)
-const tagOptions = computed(() => uniqueTagsOf(intersection.value))
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 
 const exportFields = computed(() => {
   const fields = [
@@ -48,7 +51,7 @@ const exportFields = computed(() => {
     fields.push({
       key: `${id}_playtime`,
       label: `${cap}｜时长`,
-      accessor: r => playtimeOf(r, id) || '',
+      accessor: r => hasGameOf(r, id) ? playtimeOf(r, id) : '',
     })
   }
   fields.push({ key: 'delta', label: '时长差(分钟)', accessor: r => playtimeDeltaMin(r, validIds.value) })
@@ -80,6 +83,8 @@ const currentRows = computed(() => {
   return []
 })
 
+const tagOptions = computed(() => uniqueTagsOf(currentRows.value))
+
 function rowPlaytime(row) {
   if (tabSid.value) return playtimeOf(row, tabSid.value)
   const times = (row.cells || []).map(c => c.playtimeForever || 0)
@@ -107,10 +112,39 @@ const filteredRows = computed(() => {
     if (sortKey.value === 'name') return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN') * dir
     if (sortKey.value === 'owners') return (ownerCountOf(a) - ownerCountOf(b)) * dir
     if (sortKey.value === 'delta') return (playtimeDeltaMin(a, validIds.value) - playtimeDeltaMin(b, validIds.value)) * dir
+    if (String(sortKey.value).startsWith('playtime:')) {
+      const sid = sortKey.value.slice('playtime:'.length)
+      return (playtimeOf(a, sid) - playtimeOf(b, sid)) * dir
+    }
     return (rowPlaytime(a) - rowPlaytime(b)) * dir
   })
   return list
 })
+
+const visibleRows = computed(() => filteredRows.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredRows.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortKey, sortDir, tab, genreFilter, playFilter], () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+watch(tagOptions, (opts) => {
+  if (genreFilter.value && !opts.includes(genreFilter.value)) genreFilter.value = ''
+})
+
+watch(
+  () => [!!result.value, tabs.value.map(t => t.id).join('\0')],
+  ([hasResult, joined]) => {
+    if (!hasResult) return
+    const ids = joined ? String(joined).split('\0') : []
+    if (!ids.includes(tab.value)) tab.value = ids[0] || 'intersection'
+  },
+)
 
 const exclusiveTexts = computed(() => exclusive.value.map(b =>
   `${formatAccountCaption(b.steamId, props.accounts, b.label)} 独有 ${b.games?.length || 0}`
@@ -203,7 +237,7 @@ async function exportCSV() {
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
-        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / AppID" />
+        <input v-model="search" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" />
         <select v-if="tagOptions.length" v-model="genreFilter" class="search">
           <option value="">全部类型</option>
           <option v-for="t in tagOptions" :key="t" :value="t">{{ t }}</option>
@@ -229,30 +263,31 @@ async function exportCSV() {
           <tr>
             <th style="width:56px">排名</th>
             <th class="sortable" @click="toggleSort('name')">游戏名称{{ sortMark('name') }}</th>
-            <th style="width:88px" class="sortable" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
+            <th style="width:88px" class="sortable" title="悬停数字可查看具体账号" @click="toggleSort('owners')">账号数{{ sortMark('owners') }}</th>
             <th
               v-for="id in validIds"
               :key="id"
               class="sortable"
               :style="{ color: colorOf(id) }"
               :title="formatAccountCaption(id, accounts)"
-              @click="toggleSort('playtime')"
-            >{{ shortAccountLabel(id, accounts) }}{{ sortMark('playtime') }}</th>
+              @click="toggleSort('playtime:' + id)"
+            >{{ shortAccountLabel(id, accounts) }}{{ sortMark('playtime:' + id) }}</th>
             <th class="sortable" @click="toggleSort('delta')">时长差{{ sortMark('delta') }}</th>
             <th style="width:140px">上次游玩</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, i) in filteredRows" :key="row.appId">
+          <tr v-for="(row, i) in visibleRows" :key="row.appId">
             <td>{{ i + 1 }}</td>
-            <td><StoreGameName :app-id="row.appId" :name="row.name" /></td>
-            <td class="nowrap">{{ ownerCountOf(row) }}/{{ validIds.length }}</td>
-            <td v-for="id in validIds" :key="id">{{ playtimeOf(row, id) ? formatPlaytime(playtimeOf(row, id)) : '—' }}</td>
+            <td><StoreGameName :app-id="row.appId" :name="row.name" @copied="emit('toast', `已复制游戏编号 ${$event}`)" /></td>
+            <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
+            <td v-for="id in validIds" :key="id">{{ formatOwnedPlaytime(row, id) }}</td>
             <td>{{ formatDelta(playtimeDeltaMin(row, validIds)) }}</td>
-            <td>{{ lastPlayedOf(row, tabSid) || lastPlayedOf(row, validIds[0]) || '—' }}</td>
+            <td>{{ tabSid ? (lastPlayedOf(row, tabSid) || '—') : (latestLastPlayed(row) || '—') }}</td>
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredRows.length - visibleLimit }} 款</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -280,4 +315,5 @@ async function exportCSV() {
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .nowrap { white-space: nowrap; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

@@ -1,19 +1,41 @@
 import { logApp } from './errorLog.js'
+import { inferPriceCurrency } from '../composables/useFx.js'
+import { parseDisplayCents } from './storeBrowseFilter.js'
+import { REQUEST_LABEL } from './failKind.js'
 
 const FETCH_PRICES_KEY = 'steamtools-owned-fetch-prices'
 const SHOW_STORE_KEY = 'steamtools-owned-show-store'
 const SHOW_REVIEWS_KEY = 'steamtools-owned-show-reviews'
 const FAIL_LOG_CAP = 50
 
+export function unnamedAppLabel(appId) {
+  const id = Number(appId)
+  return id > 0 ? `游戏编号 ${id}` : ''
+}
+
 export function realAppName(name) {
   const n = String(name || '').trim()
   if (!n) return ''
   if (/^AppID\s+\d+$/i.test(n)) return ''
+  if (/^游戏编号\s+\d+$/.test(n)) return ''
   return n
 }
 
 export function displayAppName(item) {
-  return realAppName(item?.name) || (item?.appId ? `AppID ${item.appId}` : '')
+  const id = item?.appId ?? item?.id
+  return realAppName(item?.name) || unnamedAppLabel(id)
+}
+
+export function fxPriceProps(text, currency) {
+  const price = String(text || '').trim()
+  const isFree = /免费|free to play|^free$/i.test(price)
+  const cur = inferPriceCurrency(price, currency)
+  return {
+    price,
+    priceCents: isFree ? 0 : parseDisplayCents(price, cur),
+    currency: cur,
+    isFree,
+  }
 }
 
 export function readFetchPricesPref(page = 'owned') {
@@ -79,8 +101,8 @@ export function mergePriceFields(game, detail) {
     isFree: !!detail.isFree,
     priceFailed: !!detail.priceFailed,
     unsupported: !!detail.unsupported,
-    storeFailReason: detail.failReason || '',
-    storeFailKind: detail.failKind || '',
+    storeFailReason: detail.failReason || game.failReason || '',
+    storeFailKind: detail.failKind || game.failKind || '',
     storeCachedAt: detail.cachedAt || '',
     storeCacheCc: detail.cacheCc || '',
     storeFallback: !!detail.fallbackCache,
@@ -115,7 +137,7 @@ export function logPriceEnrichFailures(page, items) {
   if (!failed.length) return
   const reasons = {}
   for (const it of failed) {
-    const r = it.failReason || '该区服价格获取失败'
+    const r = it.failReason || REQUEST_LABEL
     reasons[r] = (reasons[r] || 0) + 1
   }
   const keys = Object.keys(reasons)
@@ -124,7 +146,7 @@ export function logPriceEnrichFailures(page, items) {
     return
   }
   for (const it of failed.slice(0, FAIL_LOG_CAP)) {
-    logApp('warn', page, '商店价格', `AppID ${it.appId} ${it.failReason || '该区服价格获取失败'}`)
+    logApp('warn', page, '商店价格', `AppID ${it.appId} ${it.failReason || REQUEST_LABEL}`)
   }
   if (failed.length > FAIL_LOG_CAP) {
     logApp('warn', page, '商店价格', `另有 ${failed.length - FAIL_LOG_CAP} 个AppID 价格获取失败`)

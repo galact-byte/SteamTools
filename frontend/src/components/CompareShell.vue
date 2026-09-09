@@ -11,7 +11,7 @@ import { parseSteamIdTokens, tokensToText } from '../utils/steamIdList.js'
 import { useBatchProgress } from '../composables/useBatchProgress.js'
 import { useQueryHotkey } from '../composables/useAppConfirm.js'
 import { ensureTaskSystem } from '../utils/enrichTasks.js'
-import { hydrateCompareKind } from '../utils/compareJobs.js'
+import { hydrateCompareKind, comparePayloadOf } from '../utils/compareJobs.js'
 import { readRecent, recentLabel } from '../utils/compareRecent.js'
 import { cacheAgeText } from '../utils/compareResultCache.js'
 
@@ -39,6 +39,7 @@ const manualText = ref('')
 const manualOpen = ref(false)
 const appId = ref('')
 const checkboxOn = ref(!!props.config.checkboxDefaultOn)
+const checkboxByKind = {}
 const triedRecent = ref(false)
 const batchProgress = useBatchProgress(() => props.progressKind)
 const accountHeading = computed(() => {
@@ -114,8 +115,29 @@ watch(() => props.restoreAppId, (v) => {
   if (v) appId.value = String(v)
 }, { immediate: true })
 
-watch(() => props.kind, () => {
+watch(() => props.kind, (k) => {
+  if (!props.config.showCheckbox) {
+    checkboxOn.value = !!props.config.checkboxDefaultOn
+    return
+  }
+  const payload = k ? comparePayloadOf(k) : null
+  if (payload) {
+    checkboxOn.value = !!payload.includeZero
+    return
+  }
+  if (k && Object.prototype.hasOwnProperty.call(checkboxByKind, k)) {
+    checkboxOn.value = checkboxByKind[k]
+    return
+  }
   checkboxOn.value = !!props.config.checkboxDefaultOn
+}, { immediate: true })
+
+watch(checkboxOn, (v) => {
+  if (props.kind) checkboxByKind[props.kind] = v
+})
+
+watch(() => props.progressKind, (k) => {
+  if (props.autoHydrate && k) hydrateCompareKind(k)
 })
 
 watch(queryTick, () => { submit(false) })
@@ -243,9 +265,6 @@ function submit(force) {
       <p v-else-if="fromCache" class="run-hint">来自 {{ cacheAgeText(cachedAt) || '1 小时内' }}缓存，短时间重复查看未请求 Steam。</p>
       <p v-else-if="error" class="run-hint err">{{ error }}</p>
       <ErrorSummary :items="failures" :accounts="accounts" />
-      <div class="result-slot">
-        <slot />
-      </div>
     </template>
 
     <EmptyState
@@ -255,6 +274,10 @@ function submit(force) {
       :description="config.emptyDescription"
       hint="勾选上方已保存账号即可开始，无需手动输入 SteamID。"
     />
+
+    <div v-show="hasResult" class="result-slot">
+      <slot />
+    </div>
   </div>
 </template>
 

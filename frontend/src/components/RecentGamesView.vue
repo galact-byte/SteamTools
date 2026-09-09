@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { isPrivateError } from '../utils/errorMapper.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -42,7 +43,6 @@ function iconURL(appId, hash) {
           <thead>
             <tr>
               <th style="width:48px"></th>
-              <th style="width:90px">AppID</th>
               <th>名称</th>
               <th style="width:120px">近2周时长</th>
               <th style="width:120px">总时长</th>
@@ -51,8 +51,11 @@ function iconURL(appId, hash) {
           <tbody>
             <tr v-for="g in games" :key="g.appId">
               <td><img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" alt="" /></td>
-              <td><AppIdLink :id="g.appId" /></td>
-              <td>{{ g.name }}</td>
+              <td>
+                <AppIdLink plain :id="g.appId">
+                  {{ realAppName(g.name) || unnamedAppLabel(g.appId) }}
+                </AppIdLink>
+              </td>
               <td>{{ formatPlaytime(g.playtime2Weeks) }}</td>
               <td>{{ formatPlaytime(g.playtimeForever) }}</td>
             </tr>
@@ -72,6 +75,5 @@ function iconURL(appId, hash) {
 .game-icon { width:32px; height:32px; border-radius:4px; }
 code { font-family:var(--mono); font-size:12px; }
 .info-banner { margin:12px 16px 0; }
-.cache-banner { padding:8px 16px 0; font-size:12px; color:var(--warn); }
 .data-table tbody tr:nth-child(even) { background: var(--surface-2); }
 </style>
