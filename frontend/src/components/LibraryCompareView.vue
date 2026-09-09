@@ -309,8 +309,6 @@ async function exportCSV() {
 .badge { margin-left: 4px; opacity: 0.75; }
 .export-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search { width: 160px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
-.btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.55; }
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }

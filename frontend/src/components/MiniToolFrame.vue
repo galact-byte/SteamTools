@@ -107,19 +107,8 @@ const meta = computed(() => miniToolOf(props.tool))
 .minitool .error { color: var(--danger); font-size: 13px; }
 .minitool .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .minitool .live { font-size: 12px; color: var(--accent); font-weight: 600; }
-.minitool .btn {
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-}
-.minitool .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-  align-self: flex-start;
-}
+/* 布局特例：不跟随容器拉伸。尺寸与配色由全局 .btn 接管 */
+.minitool .btn.primary { align-self: flex-start; }
 .minitool .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .minitool .out {
   display: grid;

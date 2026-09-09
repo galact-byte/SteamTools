@@ -28,9 +28,37 @@
   --statusbar-h: 28px;
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Cascadia Code", "Menlo", "Consolas", "Courier New", monospace;
-  --radius: 10px;
   --shadow: 0 1px 2px rgba(26, 35, 50, 0.06), 0 8px 24px rgba(26, 35, 50, 0.04);
   --glass-surface: rgba(255, 255, 255, 0.82);
+  --scrollbar-thumb: #c5ced9;
+
+  /* 圆角阶梯 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* 字号阶梯 */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+
+  /* 控件高度 */
+  --control-h-sm: 26px;
+  --control-h: 32px;
+  --control-h-lg: 36px;
+
+  /* 间距 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
 }
 
 [data-theme="dark"] {
@@ -49,6 +77,7 @@
   --thead-bg: #1e2a3a;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.15);
   --glass-surface: rgba(20, 28, 40, 0.80);
+  --scrollbar-thumb: #3a4a5c;
 }
 
 /* 启用壁纸时：主内容区透出壁纸，面板改为半透玻璃保障可读性 */
@@ -71,7 +100,7 @@ html.has-wallpaper .panel {
   width: 3px;
   height: 15px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #66c0f4, var(--accent));
+  background: var(--accent);
 }
 
 [data-theme="dark"] .skeleton {
@@ -97,11 +126,157 @@ button {
   color: inherit;
 }
 
-input {
+/* ---------------------------------------------------------------
+   输入控件：与 .btn 共用 --control-h，保证同一行的输入框与按钮等高。
+   组件内不得再写尺寸与边框声明，只允许 width / min-height / grid 布局特例。
+   --------------------------------------------------------------- */
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
   font-family: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.35;
   color: var(--text);
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  height: var(--control-h);
+  padding: 0 var(--sp-2);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
+
+textarea {
+  height: auto;
+  min-height: 72px;
+  padding: var(--sp-2);
+  resize: vertical;
+}
+
+input:not([type='checkbox']):not([type='radio']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input::placeholder,
+textarea::placeholder { color: var(--muted); }
+
+/* 紧凑档：与 .btn.sm 等高，用于工具条与表格内联编辑 */
+input.sm,
+select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
+
+/* ---------------------------------------------------------------
+   按钮：全项目唯一定义。组件内不得再写 .btn 的尺寸与配色声明，
+   只允许保留 align-self / grid-area 一类布局特例。
+   用 height + inline-flex 居中而非 padding 撑高，保证含图标的
+   按钮与纯文字按钮等高。
+   --------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.btn.lg {
+  height: var(--control-h-lg);
+  padding: 0 var(--sp-4);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.btn.block {
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------
+   标签：收敛 .tag / .chip / .id-tag / .filter-chip / .state-tag 等
+   多套并行实现。标签用全圆角是正确做法，规范只禁按钮用 pill。
+   --------------------------------------------------------------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.chip.accent  { background: var(--accent-soft);  border-color: transparent; color: var(--accent); }
+.chip.success { background: var(--success-soft); border-color: transparent; color: var(--success); }
+.chip.warn    { background: var(--warn-soft);    border-color: transparent; color: var(--warn); }
+.chip.danger  { background: var(--danger-soft);  border-color: transparent; color: var(--danger); }
 
 ::-webkit-scrollbar {
   width: 8px;
@@ -109,7 +284,7 @@ input {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c5ced9;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 

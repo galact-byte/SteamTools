@@ -60,14 +60,7 @@ function onCustom(e) {
 .region-select.compact { min-width: 160px; }
 label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: center; }
-select, .custom {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--text);
-}
+
 select { flex: 1; min-width: 140px; }
 .custom { width: 72px; font-family: var(--mono); text-transform: uppercase; }
 </style>

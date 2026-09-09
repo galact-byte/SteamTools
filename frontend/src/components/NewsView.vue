@@ -86,17 +86,7 @@ function openUrl(url) {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.btn {
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-}
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+}.muted { font-size: 12px; color: var(--muted); }
 .inner { margin: 12px 16px 0; }
 .table-box {
   flex: 1;

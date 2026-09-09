@@ -692,7 +692,7 @@ watch(sentinel, (el, prev) => {
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
 .check.dim { color: var(--muted); cursor: default; }
 .tags .search { flex: 1; min-width: 220px; }
-.ctl, .search, .btn {
+.ctl, .search {
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); font-size: 12px;
 }
@@ -710,9 +710,9 @@ watch(sentinel, (el, prev) => {
 .card {
   position: relative; border: 1px solid var(--border); border-radius: 10px;
   background: var(--surface); overflow: hidden; cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.card:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
 .card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
 .card.sk { min-height: 180px; }
 .name { padding: 8px 10px 0; font-size: 13px; font-weight: 600; min-height: 40px; }

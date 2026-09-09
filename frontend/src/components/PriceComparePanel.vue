@@ -147,13 +147,6 @@ async function onRefresh() {
 .hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
 .bar :deep(.progress-wrap) { flex: 1; margin-bottom: 0; min-width: 160px; }
-.btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
 .err { margin: 0; font-size: 12px; color: var(--danger); }
 .table-wrap { overflow: auto; flex: 1 1 auto; min-height: 0; }
 .name-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

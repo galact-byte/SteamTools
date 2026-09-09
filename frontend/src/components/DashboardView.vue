@@ -113,8 +113,6 @@ function cardClass(row) {
 }
 .toolbar { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .hint { flex: 1; font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
-.btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.5; }
 .totals { display: flex; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
 .tile { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); min-width: 120px; }
 .num { font-size: 18px; font-weight: 700; }

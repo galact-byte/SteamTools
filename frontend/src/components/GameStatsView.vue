@@ -543,11 +543,7 @@ function submitSingle() {
 .toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); }
 .field { display:flex; flex-direction:column; gap:6px; min-width:320px; flex:1; max-width:560px; }
 .field label { font-size:12px; font-weight:600; color:var(--muted); }
-.actions { margin-left:auto; display:flex; gap:8px; }
-.btn { padding:8px 14px; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:13px; }
-.btn:disabled { opacity:.55; }
-.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-.block { padding:16px; border-bottom:1px solid var(--border); }
+.actions { margin-left:auto; display:flex; gap:8px; }.block { padding:16px; border-bottom:1px solid var(--border); }
 .block h3 { font-size:15px; margin-bottom:12px; }
 .block h4 { font-size:13px; margin-bottom:10px; color:var(--muted); }
 .cards { display:grid; gap:10px; }

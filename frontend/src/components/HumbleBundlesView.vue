@@ -132,11 +132,7 @@ async function openDetail(item) {
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }.muted { font-size: 12px; color: var(--muted); }
 .muted :deep(.price-text), h4 :deep(.price-text) { display: inline-flex; }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }

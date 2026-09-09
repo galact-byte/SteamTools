@@ -721,15 +721,6 @@ async function exportCSV() {
   margin-left: auto;
 }
 
-.btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 400;
-}
-
 .price-progress {
   padding: 10px 16px 0;
   display: flex;

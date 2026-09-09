@@ -380,9 +380,7 @@ onMounted(async () => {
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled, .tab:disabled, .sel:disabled { opacity: 0.55; }
+.tab:disabled, .sel:disabled { opacity: 0.55; }
 .sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
 .inp { min-width: 180px; }
 .muted { font-size: 12px; color: var(--muted); }

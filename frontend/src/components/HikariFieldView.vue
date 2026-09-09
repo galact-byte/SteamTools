@@ -195,11 +195,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }.muted { font-size: 12px; color: var(--muted); }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 .grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }

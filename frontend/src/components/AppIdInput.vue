@@ -194,16 +194,7 @@ function onPaste(e) {
   gap: 6px;
 }
 
-textarea, input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--text);
-  background: var(--surface);
-}
+textarea, input { width: 100%; }
 
 textarea { resize: vertical; min-height: 56px; }
 
@@ -226,17 +217,6 @@ textarea { resize: vertical; min-height: 56px; }
 }
 
 .link:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.btn.primary {
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 13px;
-  margin-top: 4px;
-}
-
-.btn.primary:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .history {
   display: flex;

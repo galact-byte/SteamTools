@@ -298,21 +298,14 @@ function submit(force) {
   border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
 }
 .manual { display: flex; flex-direction: column; gap: 8px; }
-textarea {
-  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
-  font-family: var(--mono); font-size: 12px; resize: vertical; min-height: 72px;
-}
+textarea { width: 100%; }
 .quick-row, .action-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .action-row { justify-content: flex-end; }
 .invalid-hint { margin-right: auto; font-size: 12px; color: var(--danger); }
 .valid-hint { margin-right: auto; font-size: 12px; color: var(--muted); }
 .valid-hint strong { color: var(--success); font-size: 14px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-.hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
-.btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.link { font-size: 12px; color: var(--accent); background: none; border: none; padding: 0; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }.link { font-size: 12px; color: var(--accent); background: none; border: none; padding: 0; }
 .link:disabled { opacity: 0.45; }
 .loading-wrap { padding: 16px; }
 .skeleton-row { height: 36px; margin-bottom: 8px; border-radius: 6px; }

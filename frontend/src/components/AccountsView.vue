@@ -1301,9 +1301,7 @@ async function onClearCache() {
   gap: 6px 12px;
 }
 
-
 .wp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.wp-actions .btn.sm { display: inline-flex; align-items: center; gap: 5px; }
 .wp-file { display: none; }
 .wp-slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .wp-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
@@ -1335,8 +1333,6 @@ async function onClearCache() {
 }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
 .close-btn { font-size: 22px; opacity: .6; }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-
 .key-banner {
   display: flex;
   align-items: center;
@@ -1353,8 +1349,8 @@ async function onClearCache() {
 }
 
 .key-banner:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .key-icon { display: inline-flex; color: var(--accent); }
@@ -1371,14 +1367,6 @@ async function onClearCache() {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-}
-
-.form input {
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: var(--mono);
 }
 
 .form input.invalid { border-color: var(--danger); }
@@ -1416,13 +1404,7 @@ async function onClearCache() {
   font-size: 11px;
   color: var(--muted);
 }
-.fx-grid input {
-  width: 88px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-}
+.fx-grid input { width: 88px; }
 .fx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .check-row,
 .timeout-row,
@@ -1463,21 +1445,6 @@ async function onClearCache() {
   background: none;
   border: none;
 }
-
-.btn {
-  padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.btn.sm { padding: 6px 11px; font-size: 12px; }
-.btn.ghost { color: var(--muted); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.block { width: 100%; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
 @media (max-width: 1100px) {
   .work-grid { grid-template-columns: 1fr; }
 }

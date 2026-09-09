@@ -235,11 +235,7 @@ function labelOf(id) {
 .acc-pick-item.picked { background: var(--accent-soft); border-color: #b8dcf5; }
 .acc-pick-label { font-weight: 600; font-size: 13px; display: block; }
 .acc-pick-main code { font-size: 11px; color: var(--muted); font-family: var(--mono); }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
-.btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.link { color: var(--accent); font-size: 12px; background: none; border: none; padding: 0; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }.link { color: var(--accent); font-size: 12px; background: none; border: none; padding: 0; }
 .link:disabled { opacity: 0.45; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }

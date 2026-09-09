@@ -263,13 +263,7 @@ async function copySummary() {
 .stat .num.ok { color: var(--success); }
 .stat .num.time { font-size: 14px; font-family: var(--mono); }
 .stat .lab { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.btn.sm {
-  margin-left: auto;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
+
 .tools {
   display: flex;
   gap: 12px;

@@ -146,8 +146,7 @@ async function onExport() {
   font-size: 13px;
 }
 .actions { display: flex; gap: 6px; margin-left: auto; }
-.btn.sm { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; }
-.btn.sm:disabled { opacity: 0.5; }
+
 .log-list { list-style: none; padding: 0 0 12px; }
 .cap-hint {
   padding: 8px 16px;
