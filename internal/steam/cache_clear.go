@@ -1,7 +1,10 @@
 package steam
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
+	"sync"
 
 	"SteamTools/internal/models"
 )
@@ -80,6 +83,12 @@ func (c *Client) CacheStats() models.CacheKindStats {
 		FailClass: countFailClass(),
 		Query:     countOwnedQueryFile(),
 		Browse:    countBrowseCache(),
+		News:      extraCacheOp(&newsFileMu, newsCachePath(), false, false),
+		Charts:    extraCacheOp(&chartsFileMu, chartsCachePath(), false, false),
+		Humble:    countHumbleCache(),
+		Hikari:    countHikariCache(),
+		SteamGal:  countSteamGalCache(),
+		Dlsite:    countDlsiteCache(),
 	}
 }
 
@@ -106,7 +115,106 @@ func (c *Client) ClearCaches(in models.ClearCacheKinds) models.CacheKindStats {
 	if in.Browse {
 		out.Browse = clearBrowseCache()
 	}
+	if in.News {
+		out.News = extraCacheOp(&newsFileMu, newsCachePath(), false, true)
+	}
+	if in.Charts {
+		out.Charts = extraCacheOp(&chartsFileMu, chartsCachePath(), false, true)
+	}
+	if in.Humble {
+		out.Humble = clearHumbleCache()
+	}
+	if in.Hikari {
+		out.Hikari = clearHikariCache()
+	}
+	if in.SteamGal {
+		out.SteamGal = clearSteamGalCache()
+	}
+	if in.Dlsite {
+		out.Dlsite = clearDlsiteCache()
+	}
 	return out
+}
+
+type jsonMaps struct {
+	Pages map[string]json.RawMessage `json:"pages"`
+	Items map[string]json.RawMessage `json:"items"`
+}
+
+func countFilePresent(path string) int {
+	if _, err := os.Stat(path); err == nil {
+		return 1
+	}
+	return 0
+}
+
+func countJSONMaps(path string) int {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	var d jsonMaps
+	if json.Unmarshal(raw, &d) != nil {
+		return 0
+	}
+	return len(d.Pages) + len(d.Items)
+}
+
+func extraCacheOp(mu *sync.Mutex, path string, maps, clear bool) int {
+	if mu != nil {
+		mu.Lock()
+		defer mu.Unlock()
+	}
+	n := 0
+	if maps {
+		n = countJSONMaps(path)
+	} else {
+		n = countFilePresent(path)
+	}
+	if clear && countFilePresent(path) > 0 {
+		_ = os.Remove(path)
+	}
+	return n
+}
+
+func countHumbleCache() int {
+	return extraCacheOp(&humbleListMu, humbleListPath(), false, false) +
+		extraCacheOp(&humbleDetailMu, humbleDetailPath(), true, false)
+}
+
+func clearHumbleCache() int {
+	return extraCacheOp(&humbleListMu, humbleListPath(), false, true) +
+		extraCacheOp(&humbleDetailMu, humbleDetailPath(), true, true)
+}
+
+func countHikariCache() int {
+	return extraCacheOp(&hikariListMu, hikariListPath(), false, false) +
+		extraCacheOp(&hikariDetailMu, hikariDetailPath(), true, false)
+}
+
+func clearHikariCache() int {
+	return extraCacheOp(&hikariListMu, hikariListPath(), false, true) +
+		extraCacheOp(&hikariDetailMu, hikariDetailPath(), true, true)
+}
+
+func countSteamGalCache() int {
+	return extraCacheOp(&steamGalListMu, steamGalListFile(), true, false) +
+		extraCacheOp(&steamGalDetailMu, steamGalDetailPath(), true, false)
+}
+
+func clearSteamGalCache() int {
+	return extraCacheOp(&steamGalListMu, steamGalListFile(), true, true) +
+		extraCacheOp(&steamGalDetailMu, steamGalDetailPath(), true, true)
+}
+
+func countDlsiteCache() int {
+	return extraCacheOp(&dlsiteListMu, dlsiteListFile(), true, false) +
+		extraCacheOp(&dlsiteProductMu, dlsiteProductFile(), true, false)
+}
+
+func clearDlsiteCache() int {
+	return extraCacheOp(&dlsiteListMu, dlsiteListFile(), true, true) +
+		extraCacheOp(&dlsiteProductMu, dlsiteProductFile(), true, true)
 }
 
 func (c *Client) clearStorePrices() int {

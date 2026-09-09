@@ -18,6 +18,7 @@ export const PAGE_LABELS = {
   adultonly: '实验‑成人商店',
   hikari: '实验‑Hikari Field',
   steamgal: '实验‑Steam Galgame',
+  dlsite: '实验‑DLsite',
   accounts: '账号管理', logs: '运行日志', fx: '汇率',
   minitools: '小工具', levelcalc: '等级经验',
 }

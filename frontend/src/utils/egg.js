@@ -12,9 +12,10 @@ export const APP_BUILD_TIME = '2026-09-08'
 
 export const LAB_NAV_ITEMS = [
   { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },
-  { id: 'adultonly', label: '实验‑成人商店', icon: '🔒', secret: true },
+  { id: 'adultonly', label: '实验‑成人商店', icon: '🔒', secret: true, navGroup: 'adult' },
   { id: 'hikari', label: '实验‑Hikari Field', icon: '🌸', secret: true },
   { id: 'steamgal', label: '实验‑Steam Galgame', icon: '📗', secret: true },
+  { id: 'dlsite', label: '实验‑DLsite', icon: '📦', secret: true, navGroup: 'adult' },
 ]
 
 const KONAMI = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R', 'B', 'A', 'E']
@@ -32,8 +33,9 @@ const FLAVORS = [
 
 export const egg = reactive({
   open: false,
+  pinned: false,
   flavor: '',
-  labNav: { storebrowse: false, adultonly: false, hikari: false, steamgal: false },
+  labNav: { storebrowse: false, adultonly: false, hikari: false, steamgal: false, dlsite: false },
   adultAck: false,
   adultUnlock: false,
   celebrate: false,
@@ -128,12 +130,12 @@ export function pickFlavor() {
 export function openEgg() {
   egg.flavor = pickFlavor()
   egg.open = true
-  startKonami()
+  syncKonami()
 }
 
 export function closeEgg() {
   egg.open = false
-  stopKonami()
+  syncKonami()
 }
 
 export function onCreditClick() {
@@ -141,9 +143,21 @@ export function onCreditClick() {
   if (now - lastClick > CLICK_GAP) clicks = 0
   lastClick = now
   clicks += 1
-  if (clicks < CLICK_NEED) return
+  if (clicks < CLICK_NEED) return false
   clicks = 0
+  const firstPin = !egg.pinned
+  if (firstPin) {
+    egg.pinned = true
+    persistEgg()
+  }
   openEgg()
+  return firstPin
+}
+
+export function setEggPinned(on) {
+  egg.pinned = !!on
+  persistEgg()
+  syncKonami()
 }
 
 function eggPayload() {
@@ -152,6 +166,7 @@ function eggPayload() {
     labNav: { ...egg.labNav },
     adultAck: !!egg.adultAck,
     adultUnlock: !!egg.adultUnlock,
+    pinned: !!egg.pinned,
   }
 }
 
@@ -176,12 +191,14 @@ function applyEggDTO(s) {
   }
   egg.adultAck = !!s?.adultAck
   egg.adultUnlock = !!s?.adultUnlock
+  egg.pinned = !!s?.pinned
   if (!egg.adultUnlock) {
     for (const it of LAB_NAV_ITEMS) {
       if (it.secret) egg.labNav[it.id] = false
     }
   }
   writeLocalEgg()
+  syncKonami()
 }
 
 function isSecretLab(id) {
@@ -202,6 +219,10 @@ export function setAdultAck(on) {
 
 export function visibleLabItems() {
   return LAB_NAV_ITEMS.filter(i => !i.secret || egg.adultUnlock)
+}
+
+export function labNavGroup(it) {
+  return it?.navGroup || 'tools'
 }
 
 let konamiPos = 0
@@ -260,8 +281,17 @@ function startCelebrate() {
   }, CELEBRATE_MS)
 }
 
+function isTypingTarget(el) {
+  if (!el || el === document.body || el === document.documentElement) return false
+  const tag = String(el.tagName || '').toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true
+  if (el.isContentEditable) return true
+  return false
+}
+
 function onKonamiKey(e) {
-  if (!egg.open) return
+  if (!egg.open && !egg.pinned) return
+  if (isTypingTarget(e.target)) return
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
   const step = konamiToken(e)
   if (!step) return
@@ -287,14 +317,20 @@ function onKonamiKey(e) {
   resetKonamiAttempt()
 }
 
-function startKonami() {
-  stopKonami()
-  window.addEventListener('keydown', onKonamiKey, true)
-}
+let konamiListening = false
 
-function stopKonami() {
-  resetKonamiAttempt()
+function syncKonami() {
+  const on = !!(egg.open || egg.pinned)
+  if (on) {
+    if (konamiListening) return
+    window.addEventListener('keydown', onKonamiKey, true)
+    konamiListening = true
+    return
+  }
+  if (!konamiListening) return
   window.removeEventListener('keydown', onKonamiKey, true)
+  konamiListening = false
+  resetKonamiAttempt()
 }
 
 export async function hydrateEggSettings() {
@@ -306,6 +342,7 @@ export async function hydrateEggSettings() {
     }
   } catch { /* ignore */ }
   persistEgg()
+  syncKonami()
 }
 
 function flushRun() {

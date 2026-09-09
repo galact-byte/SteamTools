@@ -833,6 +833,12 @@ export namespace models {
 	    failClass: number;
 	    query: number;
 	    browse: number;
+	    news: number;
+	    charts: number;
+	    humble: number;
+	    hikari: number;
+	    steamgal: number;
+	    dlsite: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new CacheKindStats(source);
@@ -847,6 +853,12 @@ export namespace models {
 	        this.failClass = source["failClass"];
 	        this.query = source["query"];
 	        this.browse = source["browse"];
+	        this.news = source["news"];
+	        this.charts = source["charts"];
+	        this.humble = source["humble"];
+	        this.hikari = source["hikari"];
+	        this.steamgal = source["steamgal"];
+	        this.dlsite = source["dlsite"];
 	    }
 	}
 	export class ClearCacheKinds {
@@ -857,6 +869,12 @@ export namespace models {
 	    failClass: boolean;
 	    query: boolean;
 	    browse: boolean;
+	    news: boolean;
+	    charts: boolean;
+	    humble: boolean;
+	    hikari: boolean;
+	    steamgal: boolean;
+	    dlsite: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ClearCacheKinds(source);
@@ -871,6 +889,12 @@ export namespace models {
 	        this.failClass = source["failClass"];
 	        this.query = source["query"];
 	        this.browse = source["browse"];
+	        this.news = source["news"];
+	        this.charts = source["charts"];
+	        this.humble = source["humble"];
+	        this.hikari = source["hikari"];
+	        this.steamgal = source["steamgal"];
+	        this.dlsite = source["dlsite"];
 	    }
 	}
 	export class CompareAccountCell {
@@ -1004,6 +1028,7 @@ export namespace models {
 	    debugMode: boolean;
 	    adultAck: boolean;
 	    adultUnlock: boolean;
+	    pinned: boolean;
 	    found: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -1017,6 +1042,7 @@ export namespace models {
 	        this.debugMode = source["debugMode"];
 	        this.adultAck = source["adultAck"];
 	        this.adultUnlock = source["adultUnlock"];
+	        this.pinned = source["pinned"];
 	        this.found = source["found"];
 	    }
 	}

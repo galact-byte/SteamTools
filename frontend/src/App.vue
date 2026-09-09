@@ -48,6 +48,7 @@ import PlayersOnlineView from './components/PlayersOnlineView.vue'
 import HumbleBundlesView from './components/HumbleBundlesView.vue'
 import HikariFieldView from './components/HikariFieldView.vue'
 import SteamGalView from './components/SteamGalView.vue'
+import DlsiteView from './components/DlsiteView.vue'
 import StoreBrowseView from './components/StoreBrowseView.vue'
 import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
@@ -58,7 +59,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
 import { loadFxRates, fxEnabled, setFxEnabled, fxUnify, setFxUnify, fxMeta } from './composables/useFx.js'
-import { egg, onCreditClick, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS } from './utils/egg.js'
+import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS, labNavGroup } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
@@ -124,8 +125,16 @@ const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
 const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
 const visibleNavGroups = computed(() => {
   const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
-  if (!extra.length) return navGroups
-  return navGroups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...extra] })
+  const toTools = extra.filter(i => labNavGroup(i) === 'tools')
+  const toAdult = extra.filter(i => labNavGroup(i) === 'adult')
+  let groups = navGroups
+  if (toTools.length) {
+    groups = groups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...toTools] })
+  }
+  if (toAdult.length) {
+    groups = [...groups, { id: 'adult', label: '成人内容', items: toAdult }]
+  }
+  return groups
 })
 const allNavItems = computed(() => {
   const items = [accountsNav, logsNav]
@@ -135,7 +144,7 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'storebrowse', 'adultonly', 'hikari', 'steamgal', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -214,9 +223,18 @@ watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
 watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, (now, prev) => {
   const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
   if (lab && (!egg.labNav[lab.id] || (lab.secret && !egg.adultUnlock))) leaveLabPage()
-  if (now !== prev && LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))) {
-    collapsedGroups.value = { ...collapsedGroups.value, tools: false }
+  if (now === prev) return
+  const next = { ...collapsedGroups.value }
+  let changed = false
+  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock) && labNavGroup(i) === 'tools')) {
+    next.tools = false
+    changed = true
   }
+  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && egg.adultUnlock && labNavGroup(i) === 'adult')) {
+    next.adult = false
+    changed = true
+  }
+  if (changed) collapsedGroups.value = next
 })
 
 watch(page, (p, prev) => {
@@ -266,6 +284,10 @@ function showToast(msg, duration) {
   if (toasts.value.length > 3) toasts.value.shift()
   const ms = Number(duration) > 0 ? Number(duration) : 3200
   setTimeout(() => { toasts.value = toasts.value.filter(t => t.id !== id) }, ms)
+}
+
+function handleCreditClick() {
+  if (tapAuthorCredit()) showToast('已固定到账号管理，可在该页开关实验功能')
 }
 
 function currentSteamId() {
@@ -977,7 +999,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-credit">
-        <span class="credit-name" @click="onCreditClick">作者 SingSing</span>
+        <span class="credit-name" @click="handleCreditClick">作者 SingSing</span>
       </div>
     </aside>
 
@@ -996,6 +1018,7 @@ onUnmounted(() => {
               <template v-else-if="page === 'humble'">无需账号与 Web API Key。读取 Humble 当前游戏捆绑，价格跟随站点地区。</template>
               <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
               <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
+              <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
               <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
               <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
               <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入 AppID</template>
@@ -1216,6 +1239,11 @@ onUnmounted(() => {
           />
           <SteamGalView
             v-else-if="page === 'steamgal'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <DlsiteView
+            v-else-if="page === 'dlsite'"
             @toast="showToast"
             @leave="leaveLabPage"
           />

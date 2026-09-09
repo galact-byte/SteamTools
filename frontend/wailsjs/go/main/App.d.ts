@@ -126,6 +126,10 @@ export function GetSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResu
 
 export function GetSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
 
+export function GetDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
+
+export function GetDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
+
 export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;
 
 export function GetStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
@@ -167,6 +171,10 @@ export function PeekHikariShops():Promise<models.HikariShopListResult>;
 export function PeekSteamGalDetail(arg1:string):Promise<models.SteamGalDetailResult>;
 
 export function PeekSteamGalList(arg1:string,arg2:number):Promise<models.SteamGalListResult>;
+
+export function PeekDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
+
+export function PeekDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
 
 export function PeekSteamNews():Promise<models.NewsResult>;
 

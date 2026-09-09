@@ -250,6 +250,14 @@ export function GetSteamGalList(arg1, arg2) {
   return window['go']['main']['App']['GetSteamGalList'](arg1, arg2);
 }
 
+export function GetDlsiteList(arg1) {
+  return window['go']['main']['App']['GetDlsiteList'](arg1);
+}
+
+export function GetDlsiteProduct(arg1) {
+  return window['go']['main']['App']['GetDlsiteProduct'](arg1);
+}
+
 export function GetStoreBrowseDetails(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetStoreBrowseDetails'](arg1, arg2, arg3);
 }
@@ -328,6 +336,14 @@ export function PeekSteamGalDetail(arg1) {
 
 export function PeekSteamGalList(arg1, arg2) {
   return window['go']['main']['App']['PeekSteamGalList'](arg1, arg2);
+}
+
+export function PeekDlsiteList(arg1) {
+  return window['go']['main']['App']['PeekDlsiteList'](arg1);
+}
+
+export function PeekDlsiteProduct(arg1) {
+  return window['go']['main']['App']['PeekDlsiteProduct'](arg1);
 }
 
 export function PeekSteamCharts() {

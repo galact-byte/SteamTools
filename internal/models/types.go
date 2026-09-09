@@ -600,6 +600,12 @@ type ClearCacheKinds struct {
 	FailClass bool `json:"failClass"`
 	Query     bool `json:"query"`
 	Browse    bool `json:"browse"`
+	News      bool `json:"news"`
+	Charts    bool `json:"charts"`
+	Humble    bool `json:"humble"`
+	Hikari    bool `json:"hikari"`
+	SteamGal  bool `json:"steamgal"`
+	Dlsite    bool `json:"dlsite"`
 }
 
 type CacheKindStats struct {
@@ -610,6 +616,12 @@ type CacheKindStats struct {
 	FailClass int `json:"failClass"`
 	Query     int `json:"query"`
 	Browse    int `json:"browse"`
+	News      int `json:"news"`
+	Charts    int `json:"charts"`
+	Humble    int `json:"humble"`
+	Hikari    int `json:"hikari"`
+	SteamGal  int `json:"steamgal"`
+	Dlsite    int `json:"dlsite"`
 }
 
 type EggSettings struct {
@@ -618,6 +630,7 @@ type EggSettings struct {
 	DebugMode   bool            `json:"debugMode"`
 	AdultAck    bool            `json:"adultAck"`
 	AdultUnlock bool            `json:"adultUnlock"`
+	Pinned      bool            `json:"pinned"`
 	Found       bool            `json:"found"`
 }
 
@@ -825,4 +838,76 @@ type SteamGalDetailResult struct {
 	FromCache    bool   `json:"fromCache"`
 	CacheExpired bool   `json:"cacheExpired"`
 	Warning      string `json:"warning"`
+}
+
+type DlsiteListQuery struct {
+	Kind  string `json:"kind"`
+	Site  string `json:"site"`
+	Term  string `json:"term"`
+	Order string `json:"order"`
+	Page  int    `json:"page"`
+}
+
+type DlsiteItem struct {
+	WorkNo   string `json:"workNo"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Image    string `json:"image"`
+	Maker    string `json:"maker"`
+	MakerID  string `json:"makerId"`
+	Price    string `json:"price"`
+	Original string `json:"original"`
+	Discount string `json:"discount"`
+	Rating   string `json:"rating"`
+	DLCount  string `json:"dlCount"`
+	Release  string `json:"release"`
+	WorkType string `json:"workType"`
+	Age      string `json:"age"`
+	Rank     int    `json:"rank"`
+	OnSale   bool   `json:"onSale"`
+	Site     string `json:"site"`
+}
+
+type DlsiteListResult struct {
+	Kind         string       `json:"kind"`
+	Site         string       `json:"site"`
+	Term         string       `json:"term"`
+	Order        string       `json:"order"`
+	Page         int          `json:"page"`
+	Pages        int          `json:"pages"`
+	Items        []DlsiteItem `json:"items"`
+	CachedAt     string       `json:"cachedAt"`
+	FromCache    bool         `json:"fromCache"`
+	CacheExpired bool         `json:"cacheExpired"`
+	Warning      string       `json:"warning"`
+}
+
+type DlsiteProductResult struct {
+	WorkNo       string   `json:"workNo"`
+	Name         string   `json:"name"`
+	URL          string   `json:"url"`
+	Image        string   `json:"image"`
+	Samples      []string `json:"samples"`
+	Maker        string   `json:"maker"`
+	MakerID      string   `json:"makerId"`
+	Price        string   `json:"price"`
+	Original     string   `json:"original"`
+	Discount     string   `json:"discount"`
+	Rating       string   `json:"rating"`
+	RateCount    string   `json:"rateCount"`
+	DLCount      string   `json:"dlCount"`
+	Release      string   `json:"release"`
+	WorkType     string   `json:"workType"`
+	Age          string   `json:"age"`
+	Site         string   `json:"site"`
+	Intro        string   `json:"intro"`
+	Genres       []string `json:"genres"`
+	VoiceBy      []string `json:"voiceBy"`
+	IllustBy     []string `json:"illustBy"`
+	ScenarioBy   []string `json:"scenarioBy"`
+	OnSale       bool     `json:"onSale"`
+	CachedAt     string   `json:"cachedAt"`
+	FromCache    bool     `json:"fromCache"`
+	CacheExpired bool     `json:"cacheExpired"`
+	Warning      string   `json:"warning"`
 }

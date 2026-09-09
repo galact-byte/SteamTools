@@ -693,6 +693,24 @@ func (a *App) GetSteamGalDetail(slug string) (models.SteamGalDetailResult, error
 	return a.steam.GetSteamGalDetail(slug)
 }
 
+func (a *App) PeekDlsiteList(q models.DlsiteListQuery) models.DlsiteListResult {
+	return a.steam.PeekDlsiteList(q)
+}
+
+func (a *App) GetDlsiteList(q models.DlsiteListQuery) (models.DlsiteListResult, error) {
+	a.logProxy("DLsite列表")
+	return a.steam.GetDlsiteList(q)
+}
+
+func (a *App) PeekDlsiteProduct(workno string) models.DlsiteProductResult {
+	return a.steam.PeekDlsiteProduct(workno)
+}
+
+func (a *App) GetDlsiteProduct(workno string) (models.DlsiteProductResult, error) {
+	a.logProxy("DLsite商品")
+	return a.steam.GetDlsiteProduct(workno)
+}
+
 func (a *App) GetNumberOfCurrentPlayers(appID int) (models.PlayersOnlineResult, error) {
 	if appID <= 0 {
 		return models.PlayersOnlineResult{}, steam.ErrInvalidAppID

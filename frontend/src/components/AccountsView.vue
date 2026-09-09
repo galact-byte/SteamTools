@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import {
   ListAccounts,
@@ -24,6 +24,8 @@ import { loadMonitorSettings, saveMonitorSettings } from '../utils/wishlistMonit
 import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
 import EmptyState from './EmptyState.vue'
 import RegionSelect from './RegionSelect.vue'
+import EggLabPanel from './EggLabPanel.vue'
+import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
 import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
@@ -90,6 +92,12 @@ function startEdit(acc) {
   editingId.value = acc.id
   form.value = { label: acc.label || '', steamId: acc.steamId, webKey: '', region: acc.region || 'CN' }
   fieldErrors.value = { label: '', steamId: '', webKey: '', general: '' }
+  nextTick(() => formCard.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+}
+
+function focusForm() {
+  if (isEditing.value) resetForm()
+  nextTick(() => formCard.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
 }
 
 function toggleSelect(id) {
@@ -238,6 +246,12 @@ function closeImportModal() {
   resetBackupSecrets()
 }
 
+function resetBackupSecrets() {
+  backupPassword.value = ''
+  backupPassword2.value = ''
+  backupPassError.value = ''
+}
+
 async function confirmExport() {
   const p = backupPassword.value.trim()
   if (p.length < 6) {
@@ -325,6 +339,11 @@ function persistMonitor() {
   }
 }
 
+function hideEggDock() {
+  setEggPinned(false)
+  emit('toast', '已从账号管理隐藏，连点作者名 10 次可再次固定')
+}
+
 function toggleMonitorAccount(id) {
   const ids = [...monitor.value.accountIds]
   const i = ids.indexOf(id)
@@ -372,7 +391,12 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
-const cacheStats = ref({ store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0 })
+const cacheStats = ref({
+  store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0,
+  news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0,
+})
+const settingsTab = ref('monitor')
+const formCard = ref(null)
 const cachePick = ref({
   store: true,
   wishlist: true,
@@ -381,17 +405,49 @@ const cachePick = ref({
   failClass: true,
   query: true,
   browse: true,
+  news: true,
+  charts: true,
+  humble: true,
+  hikari: true,
+  steamgal: true,
+  dlsite: true,
 })
-const CACHE_KINDS = [
-  { key: 'store', label: '商店价格' },
-  { key: 'wishlist', label: '愿望单价格' },
-  { key: 'review', label: '评测' },
-  { key: 'genre', label: '标签' },
-  { key: 'failClass', label: '补全失败分类' },
-  { key: 'query', label: '页面查询缓存' },
-  { key: 'browse', label: '商店浏览' },
+const SETTINGS_TABS = [
+  { id: 'monitor', label: '折扣监控' },
+  { id: 'proxy', label: '网络代理' },
+  { id: 'fx', label: '汇率' },
+  { id: 'cache', label: '本地缓存' },
 ]
+const CACHE_GROUPS = [
+  {
+    id: 'steam',
+    label: 'Steam 数据',
+    kinds: [
+      { key: 'store', label: '商店价格' },
+      { key: 'wishlist', label: '愿望单价格' },
+      { key: 'review', label: '评测' },
+      { key: 'genre', label: '标签' },
+      { key: 'failClass', label: '补全失败分类' },
+      { key: 'query', label: '页面查询缓存' },
+      { key: 'browse', label: '商店浏览' },
+    ],
+  },
+  {
+    id: 'extra',
+    label: '工具与实验',
+    kinds: [
+      { key: 'news', label: '平台新闻' },
+      { key: 'charts', label: '在线人数' },
+      { key: 'humble', label: 'Humble' },
+      { key: 'hikari', label: 'Hikari Field' },
+      { key: 'steamgal', label: 'SteamGal' },
+      { key: 'dlsite', label: 'DLsite' },
+    ],
+  },
+]
+const CACHE_KINDS = CACHE_GROUPS.flatMap(g => g.kinds)
 const canClearCache = computed(() => CACHE_KINDS.some(k => cachePick.value[k.key]))
+const someSelected = computed(() => selectedIds.value.length > 0 && !allSelected.value)
 
 function fillManualDraft() {
   const d = { ...manualDraft.value }
@@ -568,13 +624,10 @@ async function loadCacheStats() {
 
 function clearedCount(backend, query, kinds) {
   let n = 0
-  if (kinds.store) n += backend.store || 0
-  if (kinds.wishlist) n += backend.wishlist || 0
-  if (kinds.review) n += backend.review || 0
-  if (kinds.genre) n += backend.genre || 0
-  if (kinds.failClass) n += backend.failClass || 0
-  if (kinds.query) n += query
-  if (kinds.browse) n += backend.browse || 0
+  for (const k of CACHE_KINDS) {
+    if (!kinds[k.key]) continue
+    n += k.key === 'query' ? query : (backend[k.key] || 0)
+  }
   return n
 }
 
@@ -612,93 +665,100 @@ async function onClearCache() {
 </script>
 
 <template>
-  <div class="panel">
-    <div class="layout">
-      <section class="list-section">
-        <div class="section-head">
+  <div class="page">
+    <section class="card list-card">
+      <header class="card-head">
+        <div class="card-title">
           <h3>已保存账号</h3>
-          <div class="head-actions">
-            <button v-if="accounts.length" type="button" class="link" @click="toggleSelectAll">
-              {{ allSelected ? '取消全选' : '全选' }}
-            </button>
-            <span class="count">{{ accounts.length }} 个</span>
-          </div>
+          <span class="count">{{ accounts.length }} 个</span>
+          <span v-if="selectedIds.length" class="count">已选 {{ selectedIds.length }}</span>
         </div>
-
-        <EmptyState v-if="!accounts.length" title="暂无账号" description="请在右侧添加 Steam 账号" />
-
-        <ul v-else class="acc-list">
-          <li
-            v-for="a in accounts"
-            :key="a.id"
-            class="acc-item"
-            :class="{ active: a.id === activeId, selected: selectedIds.includes(a.id) }"
-            @click="toggleSelect(a.id)"
-          >
-            <input
-              type="checkbox"
-              class="acc-check"
-              :checked="selectedIds.includes(a.id)"
-              @click.stop
-              @change="toggleSelect(a.id)"
-            />
-            <div class="acc-main">
-              <div class="acc-name-row">
-                <span class="acc-name">{{ a.label || a.steamId }}</span>
-                <span class="region-badge">{{ regionShort(a.region) }}</span>
-                <span v-if="a.id === activeId" class="current-badge">当前</span>
-              </div>
-              <code>{{ a.steamId }}</code>
-              <div class="acc-meta">
-                <span class="meta-chip">Lv.{{ a.cachedAt ? (a.level || 0) : '—' }}</span>
-                <span class="meta-chip">{{ a.cachedAt ? (a.gameCount || 0) : '—' }} 款游戏</span>
-                <span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存密钥' : '缺密钥' }}</span>
-                <span v-if="a.cachedAt" class="cache-time">缓存 {{ formatCachedAt(a.cachedAt) }}</span>
-                <span v-else class="cache-time">未缓存</span>
-              </div>
-            </div>
-            <div class="acc-actions" @click.stop>
-              <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" :disabled="loading" @click="setActive(a.id)">★</button>
-              <button type="button" class="icon-btn" title="刷新缓存" :disabled="loading" @click="refreshCache(a.id)">↻</button>
-              <button type="button" class="icon-btn" title="编辑" :disabled="loading" @click="startEdit(a)">✎</button>
-              <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" :disabled="loading" @click="toggleMonitorAccount(a.id)">％</button>
-              <button type="button" class="icon-btn danger" title="删除" :disabled="loading" @click="remove(a.id)">✕</button>
-            </div>
-          </li>
-        </ul>
-
-        <div class="backup-row">
-          <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出备份</button>
-          <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入备份</button>
-          <button type="button" class="btn sm" :disabled="loading" @click="exportErrorLog">导出运行日志</button>
-          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">进入比对中心</button>
-          <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">批量巡检</button>
+        <div class="toolbar">
+          <button type="button" class="btn sm primary" :disabled="loading" @click="focusForm">添加账号</button>
+          <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出</button>
+          <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入</button>
+          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">比对</button>
+          <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">巡检</button>
+          <button type="button" class="btn sm ghost" :disabled="loading" @click="exportErrorLog">导出日志</button>
         </div>
+      </header>
 
-        <div class="monitor-box">
-          <h4>愿望单折扣监控</h4>
-          <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对点过 ％ 的账号轮询）</label>
-          <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
-          <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
-          <p class="hint">关闭总开关后不会轮询。降价达阈值时发送 Windows 桌面通知，点击通知可打开商店页。</p>
-        </div>
-      </section>
+      <EmptyState v-if="!accounts.length" title="暂无账号" description="在下方表单添加 Steam 账号，或导入备份" />
 
-      <section class="form-section">
-        <div class="section-head">
+      <div v-else class="table-wrap">
+        <table class="acc-table">
+          <thead>
+            <tr>
+              <th class="col-check">
+                <input
+                  type="checkbox"
+                  :checked="allSelected"
+                  :indeterminate.prop="someSelected"
+                  title="全选"
+                  @change="toggleSelectAll"
+                />
+              </th>
+              <th>备注</th>
+              <th>SteamID64</th>
+              <th>区服</th>
+              <th class="num">等级</th>
+              <th class="num">游戏</th>
+              <th>密钥</th>
+              <th>缓存时间</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="a in accounts"
+              :key="a.id"
+              :class="{ active: a.id === activeId, selected: selectedIds.includes(a.id) }"
+              @click="toggleSelect(a.id)"
+            >
+              <td class="col-check" @click.stop>
+                <input
+                  type="checkbox"
+                  :checked="selectedIds.includes(a.id)"
+                  @change="toggleSelect(a.id)"
+                />
+              </td>
+              <td>
+                <div class="acc-name-row">
+                  <span class="acc-name">{{ a.label || a.steamId }}</span>
+                  <span v-if="a.id === activeId" class="current-badge">当前</span>
+                </div>
+              </td>
+              <td><code class="sid">{{ a.steamId }}</code></td>
+              <td><span class="region-badge">{{ regionShort(a.region) }}</span></td>
+              <td class="num">{{ a.cachedAt ? (a.level ?? 0) : '—' }}</td>
+              <td class="num">{{ a.cachedAt ? (a.gameCount ?? 0) : '—' }}</td>
+              <td><span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
+              <td class="cache-time">{{ a.cachedAt ? formatCachedAt(a.cachedAt) : '未缓存' }}</td>
+              <td class="col-actions" @click.stop>
+                <div class="acc-actions">
+                  <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" :disabled="loading" @click="setActive(a.id)">★</button>
+                  <button type="button" class="icon-btn" title="刷新缓存" :disabled="loading" @click="refreshCache(a.id)">↻</button>
+                  <button type="button" class="icon-btn" title="编辑" :disabled="loading" @click="startEdit(a)">✎</button>
+                  <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" :disabled="loading" @click="toggleMonitorAccount(a.id)">％</button>
+                  <button type="button" class="icon-btn danger" title="删除" :disabled="loading" @click="remove(a.id)">✕</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="work-grid">
+      <section ref="formCard" class="card form-card">
+        <header class="card-head">
           <h3>{{ title }}</h3>
           <button v-if="isEditing" type="button" class="link" @click="resetForm">取消编辑</button>
-        </div>
-
+        </header>
         <a class="key-banner" href="#" @click.prevent="openKeyPage">
-          <span class="key-icon">🔑</span>
-          <div>
-            <strong>申请 Steam Web API Key</strong>
-            <p>点击前往 Steam 开发者页面申请 Key（需登录 Steam）</p>
-          </div>
+          <span>申请 Steam Web API Key</span>
           <span class="key-arrow">→</span>
         </a>
-
         <form class="form" @submit.prevent="submit">
           <label>
             备注名称（可选）
@@ -736,75 +796,111 @@ async function onClearCache() {
             {{ loading ? '保存中…' : (isEditing ? '保存修改' : '添加账号') }}
           </button>
         </form>
-        <p class="hint">SteamID 与 Web Key 加密保存在本机。等级与游戏数来自本地缓存，仅点击列表中的刷新按钮才会向 Steam 请求更新。</p>
-        <div class="fx-box">
-          <h4>手动覆盖汇率</h4>
-          <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
-          <div v-if="visibleFxCurrencies.length" class="fx-grid">
-            <label v-for="c in visibleFxCurrencies" :key="c">
-              1 {{ c }} =
-              <input v-model="manualDraft[c]" type="number" min="0" step="0.0001" />
-              CNY
+        <p class="hint">SteamID 与 Web Key 加密保存在本机。等级与游戏数来自本地缓存，点列表中的刷新才会向 Steam 更新。</p>
+      </section>
+
+      <section class="card settings-card">
+        <div class="tabs" role="tablist">
+          <button
+            v-for="t in SETTINGS_TABS"
+            :key="t.id"
+            type="button"
+            class="tab"
+            :class="{ on: settingsTab === t.id }"
+            @click="settingsTab = t.id"
+          >{{ t.label }}</button>
+        </div>
+        <div class="tab-body">
+          <div v-if="settingsTab === 'monitor'" class="stack">
+            <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对点过 ％ 的账号轮询）</label>
+            <div class="inline-fields">
+              <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
+              <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
+            </div>
+            <p class="hint">关闭总开关后不会轮询。降价达阈值时发送 Windows 桌面通知，点击通知可打开商店页。</p>
+          </div>
+          <div v-else-if="settingsTab === 'proxy'" class="stack">
+            <p class="hint">Steam 接口与汇率共用同一出口。默认读 Windows 系统代理，仅保存在本机。</p>
+            <label class="check-row">
+              <input type="checkbox" v-model="net.enabled" @change="saveNetwork({ quiet: true })" />
+              启用代理
             </label>
+            <div class="proxy-modes">
+              <label><input type="radio" value="system" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 使用系统代理</label>
+              <label><input type="radio" value="custom" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 手动自定义代理</label>
+              <label><input type="radio" value="direct" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 不使用代理（直连）</label>
+            </div>
+            <label v-if="net.mode === 'custom'" class="proxy-url-row">
+              代理地址
+              <input
+                v-model="net.proxyUrl"
+                type="text"
+                class="proxy-url"
+                placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
+                @blur="saveNetwork({ quiet: true })"
+              />
+            </label>
+            <span v-if="netError" class="error">{{ netError }}</span>
+            <label class="timeout-row">
+              请求超时
+              <input v-model.number="net.timeoutSec" type="number" min="10" max="60" step="1" @change="saveNetwork({ quiet: true })" />
+              秒（10–60）
+            </label>
+            <div class="fx-actions">
+              <button type="button" class="btn sm" :disabled="netBusy" @click="saveNetwork()">保存代理设置</button>
+              <button type="button" class="btn sm primary" :disabled="netBusy" @click="testProxy">
+                {{ netBusy ? '测试中…' : '测试代理连接' }}
+              </button>
+            </div>
+            <p v-if="netHint" class="cache-time">{{ netHint }}</p>
           </div>
-          <p v-else class="hint">添加外区账号后将显示对应货币汇率</p>
-          <div class="fx-actions">
-            <button type="button" class="btn sm" :disabled="fxBusy" @click="onRefreshFx">刷新公开汇率</button>
-            <button type="button" class="btn sm primary" :disabled="fxBusy" @click="onSaveManual">保存手动汇率</button>
+          <div v-else-if="settingsTab === 'fx'" class="stack">
+            <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
+            <div v-if="visibleFxCurrencies.length" class="fx-grid">
+              <label v-for="c in visibleFxCurrencies" :key="c">
+                1 {{ c }} =
+                <input v-model="manualDraft[c]" type="number" min="0" step="0.0001" />
+                CNY
+              </label>
+            </div>
+            <p v-else class="hint">添加外区账号后将显示对应货币汇率</p>
+            <div class="fx-actions">
+              <button type="button" class="btn sm" :disabled="fxBusy" @click="onRefreshFx">刷新公开汇率</button>
+              <button type="button" class="btn sm primary" :disabled="fxBusy" @click="onSaveManual">保存手动汇率</button>
+            </div>
+            <p class="cache-time">来源 {{ ratesMeta.source || '—' }} · 更新 {{ ratesMeta.updatedAt || '尚未拉取' }}</p>
           </div>
-          <p class="cache-time">来源 {{ ratesMeta.source || '—' }} · 更新 {{ ratesMeta.updatedAt || '尚未拉取' }}</p>
-        </div>
-        <div class="fx-box">
-          <h4>网络代理</h4>
-          <p class="hint">Steam WebAPI、商店价格/评测/标签、榜单、新闻与汇率请求共用同一出口。默认读取 Windows 系统代理。配置仅保存在本机，不上传。「测试代理连接」会同时探测 api.steampowered.com 与 store.steampowered.com。</p>
-          <label class="check-row">
-            <input type="checkbox" v-model="net.enabled" @change="saveNetwork({ quiet: true })" />
-            启用代理
-          </label>
-          <div class="proxy-modes">
-            <label><input type="radio" value="system" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 使用系统代理</label>
-            <label><input type="radio" value="custom" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 手动自定义代理</label>
-            <label><input type="radio" value="direct" v-model="net.mode" @change="saveNetwork({ quiet: true })" /> 不使用代理（直连）</label>
-          </div>
-          <label v-if="net.mode === 'custom'" class="proxy-url-row">
-            代理地址
-            <input
-              v-model="net.proxyUrl"
-              type="text"
-              class="proxy-url"
-              placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
-              @blur="saveNetwork({ quiet: true })"
-            />
-          </label>
-          <span v-if="netError" class="error">{{ netError }}</span>
-          <label class="timeout-row">
-            请求超时
-            <input v-model.number="net.timeoutSec" type="number" min="10" max="60" step="1" @change="saveNetwork({ quiet: true })" />
-            秒（10–60，默认 20）
-          </label>
-          <div class="fx-actions">
-            <button type="button" class="btn sm" :disabled="netBusy" @click="saveNetwork()">保存代理设置</button>
-            <button type="button" class="btn sm primary" :disabled="netBusy" @click="testProxy">
-              {{ netBusy ? '测试中…' : '测试代理连接' }}
-            </button>
-          </div>
-          <p v-if="netHint" class="cache-time">{{ netHint }}</p>
-        </div>
-        <div class="fx-box">
-          <h4>本地缓存</h4>
-          <p class="hint">按类型清理本机缓存。游戏名默认保留。清页面查询后，家庭共享需重新查询各账号库存。</p>
-          <label v-for="k in CACHE_KINDS" :key="k.key" class="check-row">
-            <input v-model="cachePick[k.key]" type="checkbox" />
-            {{ k.label }}（{{ cacheStats[k.key] || 0 }}）
-          </label>
-          <div class="fx-actions">
-            <button type="button" class="btn sm" :disabled="cacheBusy || !canClearCache" @click="onClearCache">
-              {{ cacheBusy ? '清理中…' : '清理所选缓存' }}
-            </button>
+          <div v-else class="stack">
+            <p class="hint">按类型清理本机缓存。游戏名默认保留。清页面查询后，家庭共享需重新查询各账号库存。成人商店计入「商店浏览」。</p>
+            <div class="cache-groups">
+              <div v-for="g in CACHE_GROUPS" :key="g.id" class="cache-group">
+                <h4>{{ g.label }}</h4>
+                <div class="cache-grid">
+                  <label v-for="k in g.kinds" :key="k.key" class="check-row">
+                    <input v-model="cachePick[k.key]" type="checkbox" />
+                    {{ k.label }}（{{ cacheStats[k.key] || 0 }}）
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="fx-actions">
+              <button type="button" class="btn sm" :disabled="cacheBusy || !canClearCache" @click="onClearCache">
+                {{ cacheBusy ? '清理中…' : '清理所选缓存' }}
+              </button>
+            </div>
           </div>
         </div>
       </section>
     </div>
+
+    <section v-if="egg.pinned" class="card egg-dock">
+      <header class="card-head">
+        <h3>本机统计与实验功能</h3>
+        <button type="button" class="link" @click="hideEggDock">从本页隐藏</button>
+      </header>
+      <p class="hint">连点侧栏作者名 10 次可再次打开浮动面板。隐藏后实验菜单开关仍保留。</p>
+      <EggLabPanel embedded :accounts="accounts" />
+    </section>
 
     <Teleport to="body">
       <div v-if="exportOpen" class="modal-backdrop" @click.self="closeExportModal">
@@ -859,88 +955,124 @@ async function onClearCache() {
 </template>
 
 <style scoped>
-.panel {
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: visible;
-  padding: 20px;
+  box-shadow: var(--shadow);
   min-width: 0;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
-  gap: 24px;
-  align-items: start;
-}
-
-.list-section,
-.form-section {
-  min-width: 0;
-}
-
-.section-head {
+.card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
-.section-head h3 { font-size: 15px; font-weight: 700; }
-.head-actions { display: flex; align-items: center; gap: 12px; }
+.card-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card-head h3 { font-size: 14px; font-weight: 700; }
 .count { font-size: 12px; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.acc-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.work-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 
-.acc-item {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+.form-card { padding-bottom: 16px; }
+.form-card .form,
+.form-card .key-banner,
+.form-card > .hint { margin-left: 16px; margin-right: 16px; }
+.form-card .form { margin-top: 14px; }
+
+.list-card { overflow: hidden; }
+.list-card :deep(.empty-state),
+.list-card :deep(.empty) { padding: 28px 16px; }
+
+.table-wrap { overflow: auto; }
+
+.acc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
 }
 
-.acc-item:hover {
-  border-color: var(--accent);
-  background: var(--row-hover);
-  box-shadow: 0 2px 10px rgba(26, 159, 255, 0.08);
+.acc-table th,
+.acc-table td {
+  padding: 7px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
-.acc-item.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px rgba(26, 159, 255, 0.2);
+.acc-table th {
+  background: var(--thead-bg);
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 11px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
-.acc-item.selected {
-  border-color: #7ec4f0;
+.acc-table tbody tr { cursor: pointer; }
+.acc-table tbody tr:hover { background: var(--row-hover); }
+.acc-table tbody tr:nth-child(even) { background: var(--surface-2); }
+.acc-table tbody tr:nth-child(even):hover { background: var(--row-hover); }
+.acc-table tbody tr.active { background: var(--accent-soft); }
+.acc-table tbody tr.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.acc-table tbody tr:last-child td { border-bottom: none; }
+
+.col-check { width: 36px; text-align: center; }
+.col-check input { cursor: pointer; }
+.col-actions { width: 1%; }
+
+.acc-actions { display: flex; align-items: center; gap: 4px; }
+
+.acc-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.acc-name {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
 }
 
-.acc-check { margin-top: 4px; flex-shrink: 0; }
-
-.acc-main { flex: 1; min-width: 0; }
-
-.acc-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+.sid {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
 }
 
-.acc-name { font-weight: 600; font-size: 14px; }
+.num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  text-align: right;
+}
+
+.acc-table th.num { text-align: right; }
 
 .current-badge {
   font-size: 10px;
-  padding: 2px 6px;
+  padding: 1px 6px;
   border-radius: 4px;
   background: var(--accent);
   color: #fff;
@@ -949,57 +1081,27 @@ async function onClearCache() {
 
 .region-badge {
   font-size: 10px;
-  padding: 2px 6px;
+  padding: 1px 6px;
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   font-family: var(--mono);
   color: var(--muted);
   font-weight: 600;
 }
 
-code {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-  display: block;
-  margin-bottom: 6px;
-}
-
-.acc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.meta-chip {
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.cache-time { font-size: 10px; color: var(--muted); }
+.cache-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 .tag {
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--danger-soft);
   color: var(--danger);
+  white-space: nowrap;
 }
 
 .tag.ok { background: var(--success-soft); color: var(--success); }
-
-.acc-actions {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
 
 .icon-btn {
   width: 28px;
@@ -1026,17 +1128,39 @@ code {
 
 .icon-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
-.monitor-box {
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
+.tabs {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0 8px;
 }
-.monitor-box h4 { font-size: 13px; }
+
+.tab {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab.on { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+
+.tab-body { padding: 14px 16px 16px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.cache-groups { display: flex; flex-direction: column; gap: 12px; }
+.cache-group h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.cache-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .min-pt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
@@ -1069,26 +1193,19 @@ code {
 .key-banner {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
-  background: linear-gradient(135deg, var(--accent-soft), var(--surface-2));
-  border: 1px solid #b8dcf5;
-  border-radius: 10px;
+  justify-content: space-between;
+  padding: 8px 12px;
+  margin-top: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
   text-decoration: none;
-  color: inherit;
-  transition: transform 0.1s, box-shadow 0.15s;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.key-banner:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow);
-}
-
-.key-icon { font-size: 24px; }
-.key-banner strong { font-size: 13px; display: block; }
-.key-banner p { font-size: 11px; color: var(--muted); margin-top: 2px; }
-.key-arrow { margin-left: auto; color: var(--accent); font-size: 18px; }
+.key-arrow { color: var(--accent); }
 
 .form { display: flex; flex-direction: column; gap: 12px; }
 
@@ -1123,24 +1240,15 @@ code {
 .error { color: var(--danger); font-size: 12px; }
 
 .hint {
-  margin-top: 14px;
   font-size: 12px;
   color: var(--muted);
   line-height: 1.5;
 }
 
-.fx-box {
-  margin-top: 16px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.fx-box h4 { font-size: 13px; }
-.fx-box .hint { margin-top: 0; }
+.egg-dock { padding: 0 16px 12px; }
+.egg-dock .card-head { margin: 0 -16px 8px; }
+.egg-dock .hint { margin-bottom: 8px; }
+
 .fx-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1160,7 +1268,7 @@ code {
   border-radius: 6px;
   font-size: 12px;
 }
-.fx-actions { display: flex; gap: 8px; }
+.fx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .check-row,
 .timeout-row,
 .proxy-url-row {
@@ -1176,11 +1284,7 @@ code {
   gap: 6px;
   font-size: 12px;
 }
-.proxy-modes label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
+.proxy-modes label { display: flex; align-items: center; gap: 6px; }
 .proxy-url {
   flex: 1;
   min-width: 0;
@@ -1197,12 +1301,6 @@ code {
   border-radius: 6px;
 }
 
-.backup-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
-
 .link {
   font-size: 12px;
   color: var(--accent);
@@ -1210,8 +1308,6 @@ code {
   background: none;
   border: none;
 }
-
-.link.danger { color: var(--danger); }
 
 .btn {
   padding: 9px 14px;
@@ -1221,12 +1317,13 @@ code {
   font-size: 13px;
 }
 
-.btn.sm { padding: 7px 12px; font-size: 12px; }
+.btn.sm { padding: 6px 11px; font-size: 12px; }
+.btn.ghost { color: var(--muted); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.block { width: 100%; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
+@media (max-width: 1100px) {
+  .work-grid { grid-template-columns: 1fr; }
 }
 </style>

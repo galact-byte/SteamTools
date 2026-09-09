@@ -1,6 +1,7 @@
 const ERROR_MAP = [
   [/榜单获取失败/i, '榜单获取失败，请检查代理或稍后重试'],
   [/SteamGalgame 获取失败/i, 'SteamGalgame 获取失败，请检查代理或稍后重试'],
+  [/DLsite 获取失败/i, 'DLsite 获取失败，请检查代理或稍后重试'],
   [/Hikari Field .*获取失败/i, 'Hikari Field 货架获取失败，请检查代理或稍后重试'],
   [/Humble 捆绑获取失败/i, 'Humble 捆绑获取失败，请检查代理或稍后重试'],
   [/新闻获取失败/i, '新闻获取失败，请检查代理或稍后重试'],
