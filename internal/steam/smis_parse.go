@@ -120,15 +120,35 @@ func parseSmisDetailRow(raw json.RawMessage) (smisRow, bool) {
 
 func parseSmisRow(r smisRow, model int) models.SmisExchangeItem {
 	plat := strings.ToLower(strings.TrimSpace(r.Platform))
+	ratio := smisPickRatio(r, model, plat)
+	steam := smisSteamPrice(r, model)
+	platPrice := smisPlatPrice(r, plat, model)
 	return models.SmisExchangeItem{
 		ID: r.ID, AppID: r.AppID, Name: r.CnName, HashName: r.HashName,
 		Cover: safeHTTPURL(r.IconURL), Platform: plat,
-		Ratio: smisPickRatio(r, model, plat), SteamPrice: smisSteamPrice(r, model),
-		PlatPrice: smisPlatPrice(r, plat, model), WeekChange: r.PriceRatio7,
+		Ratio: ratio, SteamPrice: steam, PlatPrice: platPrice,
+		NetPrice: smisNetPrice(platPrice, steam, ratio, model),
+		WeekChange: r.PriceRatio7,
 		SteamQty: r.SteamTransactionQuantity, Updated: r.UpdateTime,
 		SteamURL: smisSteamURL(r.AppID, r.HashName), PlatURL: smisPlatURL(r, plat),
 		Quotes: smisQuotes(r),
 	}
+}
+
+func smisNetPrice(plat, steam, ratio float64, model int) float64 {
+	if ratio <= 0 {
+		return 0
+	}
+	if model <= 1 {
+		if plat > 0 {
+			return plat / ratio
+		}
+		return 0
+	}
+	if steam > 0 {
+		return steam * ratio
+	}
+	return 0
 }
 
 func smisDetailFromRow(r smisRow, model int) models.SmisExchangeDetail {

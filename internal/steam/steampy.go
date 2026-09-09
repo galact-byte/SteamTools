@@ -80,6 +80,13 @@ func (c *Client) pyGET(rawURL string, params url.Values) ([]byte, error) {
 	if err != nil || tok == "" {
 		return nil, ErrSteamPyNoToken
 	}
+	return c.pyGETToken(rawURL, params, tok)
+}
+
+func (c *Client) pyGETToken(rawURL string, params url.Values, tok string) ([]byte, error) {
+	if strings.TrimSpace(tok) == "" {
+		return nil, ErrSteamPyNoToken
+	}
 	dropLegacyPyListCache()
 	waitBrowseKind("steampy")
 	h := http.Header{}

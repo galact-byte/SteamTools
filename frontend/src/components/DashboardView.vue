@@ -37,7 +37,7 @@ function cardClass(row) {
 <template>
   <div class="panel">
     <div class="toolbar">
-      <p class="hint">汇总本地已保存账号。点击卡片将切换该账号并打开用户资料；合计可跳转拥有游戏 / 游戏统计。数据仅本机请求，不会上传。</p>
+      <p class="hint">汇总本地已保存账号。点击卡片将切换该账号并打开用户资料；账号上的款数与时长可打开该号的拥有游戏 / 游戏统计。合计为各号加总，不可点。数据仅本机请求，不会上传。</p>
       <button type="button" class="btn" :disabled="loading || !accounts.length" @click="emit('refresh')">
         {{ loading ? '刷新中…' : '刷新总览' }}
       </button>
@@ -53,10 +53,10 @@ function cardClass(row) {
     <template v-else-if="result">
       <div class="totals">
         <div class="tile"><div class="num">{{ totals.accounts }}</div><div class="lab">账号数</div></div>
-        <div class="tile clickable" role="button" title="打开拥有游戏" @click="emit('navigate', 'owned')">
+        <div class="tile" title="各账号游戏数加总，同款可能重复计">
           <div class="num">{{ totals.games }}</div><div class="lab">游戏数合计</div>
         </div>
-        <div class="tile clickable" role="button" title="打开游戏统计" @click="emit('navigate', 'gamestats')">
+        <div class="tile" title="各账号游玩时长加总">
           <div class="num">{{ formatPlaytime(totals.playtime) }}</div><div class="lab">总游玩时长</div>
         </div>
       </div>
@@ -117,8 +117,6 @@ function cardClass(row) {
 .btn:disabled { opacity: 0.5; }
 .totals { display: flex; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
 .tile { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); min-width: 120px; }
-.tile.clickable { cursor: pointer; }
-.tile.clickable:hover { border-color: var(--accent); }
 .num { font-size: 18px; font-weight: 700; }
 .lab { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; padding: 12px 16px 20px; }

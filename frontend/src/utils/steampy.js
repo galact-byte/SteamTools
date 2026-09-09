@@ -25,8 +25,7 @@ export function pyDetailUrl(gameId) {
 
 export function pyPriceProps(n) {
   const v = Number(n)
-  if (!Number.isFinite(v) || v < 0) return { price: '—', priceCents: 0, currency: 'CNY' }
-  if (v === 0) return { price: '暂无', priceCents: 0, currency: 'CNY' }
+  if (!Number.isFinite(v) || v <= 0) return { price: '—', priceCents: 0, currency: 'CNY' }
   return { price: `¥${v.toFixed(2)}`, priceCents: Math.round(v * 100), currency: 'CNY' }
 }
 
@@ -35,4 +34,23 @@ export function pyOff(it) {
   const key = Number(it?.keyPrice)
   if (!(ori > 0) || !(key > 0) || key >= ori) return 0
   return Math.round((1 - key / ori) * 100)
+}
+
+export function pyLooksLikeGameId(q) {
+  return /^\d{12,32}$/.test(String(q || '').trim())
+}
+
+export function pyLooksLikeAppId(q) {
+  return /^\d{1,11}$/.test(String(q || '').trim())
+}
+
+export function pyMatchesQuery(it, q) {
+  const s = String(q || '').trim().toLowerCase()
+  if (!s) return true
+  const name = String(it?.name || '').toLowerCase()
+  const nameEn = String(it?.nameEn || '').toLowerCase()
+  if (name.includes(s) || nameEn.includes(s)) return true
+  if (String(it?.appId ?? '') === s) return true
+  if (String(it?.gameId ?? '') === s) return true
+  return false
 }

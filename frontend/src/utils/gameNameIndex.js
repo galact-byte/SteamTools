@@ -4,7 +4,7 @@ let persistTimer = 0
 
 function usableName(name) {
   const n = String(name || '').trim()
-  if (!n || /^AppID\s+\d+$/i.test(n)) return ''
+  if (!n || /^AppID\s+\d+$/i.test(n) || /^游戏编号\s+\d+$/.test(n)) return ''
   return n
 }
 

@@ -169,6 +169,7 @@ onMounted(async () => {
     </template>
     <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
       <div class="dlg">
+        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
         <div v-if="detailBusy && !detail?.intro && !detail?.genre" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name || titleOf(detail) }}</h3>
@@ -195,7 +196,7 @@ onMounted(async () => {
 
 <style scoped>
 .tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn:disabled { opacity: 0.55; }
 .muted { font-size: 12px; color: var(--muted); }
@@ -209,7 +210,20 @@ onMounted(async () => {
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
 .meta :deep(.price-text), .muted :deep(.price-text) { display: inline-flex; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg h3 { padding-right: 32px; }
+.dlg-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.dlg-close:hover { background: var(--surface-2); }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

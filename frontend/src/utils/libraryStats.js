@@ -1,4 +1,5 @@
 import { steamAmount, toCNY, formatCNY, ZERO_DEC, rateMissing } from '../composables/useFx.js'
+import { displayAppName } from './storePrices.js'
 
 export const PLAYTIME_BUCKETS = [
   { id: 'pt-0-1', label: '0-1小时', min: 0, max: 60 },
@@ -16,6 +17,8 @@ export const LAST_PLAYED_BUCKETS = [
   { id: 'lp-year', label: '半年以上', minDays: 180, maxDays: Infinity },
   { id: 'lp-never', label: '从未游玩', never: true },
 ]
+
+export const SLEEPING_BUCKET_ID = 'lp-year'
 
 export const REVIEW_TIERS = [
   '好评如潮',
@@ -136,7 +139,7 @@ export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
     .slice(0, 10)
     .map(g => ({
       appId: g.appId,
-      name: g.name || `AppID ${g.appId}`,
+      name: displayAppName(g),
       minutes: g.playtimeForever || 0,
       text: formatPlaytime(g.playtimeForever),
       share: pct(g.playtimeForever || 0, totalMinutes),
@@ -242,15 +245,15 @@ export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
     return { ...b, count, value: count }
   })
 
-  const yearAgo = Date.now() / 1000 - 365 * 86400
+  const sleepBucket = LAST_PLAYED_BUCKETS.find(b => b.id === SLEEPING_BUCKET_ID)
   const sleeping = [...list]
-    .filter(g => (g.playtimeForever || 0) > 0 && (g.rtimeLastPlayed || 0) > 0 && g.rtimeLastPlayed < yearAgo)
+    .filter(g => matchLastPlayed(g, sleepBucket))
     .sort((a, b) => (b.playtimeForever || 0) - (a.playtimeForever || 0))
     .slice(0, 10)
     .map(g => ({
       appId: g.appId,
-      name: g.name || `AppID ${g.appId}`,
-      lastPlayed: g.lastPlayed || '未知',
+      name: displayAppName(g),
+      lastPlayed: lastPlayedText(g),
       minutes: g.playtimeForever || 0,
       text: formatPlaytime(g.playtimeForever),
     }))
@@ -282,7 +285,7 @@ export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
     .slice(0, 10)
     .map(g => ({
       appId: g.appId,
-      name: g.name || `AppID ${g.appId}`,
+      name: displayAppName(g),
       rate: g.reviewRate,
       percent: g.positivePercent || `${g.reviewRate}%`,
       reviews: g.totalReviews || 0,
@@ -293,7 +296,7 @@ export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
     .slice(0, 10)
     .map(g => ({
       appId: g.appId,
-      name: g.name || `AppID ${g.appId}`,
+      name: displayAppName(g),
       reviews: g.totalReviews || 0,
       percent: g.positivePercent || '',
       value: g.totalReviews || 0,
@@ -315,6 +318,13 @@ export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
     reviewRateTop,
     reviewCountTop,
   }
+}
+
+export function lastPlayedText(g) {
+  if (!(g.playtimeForever > 0)) {
+    return LAST_PLAYED_BUCKETS.find(b => b.never)?.label || '从未游玩'
+  }
+  return g.lastPlayed || '未知'
 }
 
 export function matchLastPlayed(g, bucket) {

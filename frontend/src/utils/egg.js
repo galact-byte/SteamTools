@@ -7,8 +7,8 @@ const STAT_KEY = 'steamtools-egg-stats'
 const CLICK_GAP = 1200
 const CLICK_NEED = 10
 
-export const APP_VERSION = '0.1.0'
-export const APP_BUILD_TIME = '2026-09-08'
+export const APP_VERSION = __APP_VERSION__
+export const APP_BUILD_TIME = __APP_BUILD_TIME__
 
 export const LAB_NAV_ITEMS = [
   { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },

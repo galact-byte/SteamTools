@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { ExportAchievementCompareJSON } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { formatAccountCaption, shortAccountLabel } from '../utils/accountCaption.js'
@@ -19,6 +20,8 @@ const search = ref('')
 const sortKey = ref('name')
 const sortDir = ref('asc')
 const tab = ref('common')
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 
 const job = computed(() => compareState.achievement)
 const result = computed(() => job.value.result)
@@ -64,6 +67,27 @@ const filteredRows = computed(() => {
     return String(a.displayName || a.apiName || '').localeCompare(String(b.displayName || b.apiName || ''), 'zh-CN') * dir
   })
 })
+
+const visibleRows = computed(() => filteredRows.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredRows.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortKey, sortDir, tab], () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+watch(
+  () => [!!result.value, tabs.value.map(t => t.id).join('\0')],
+  ([hasResult, joined]) => {
+    if (!hasResult) return
+    const ids = joined ? String(joined).split('\0') : []
+    if (!ids.includes(tab.value)) tab.value = ids[0] || 'common'
+  },
+)
 
 const rates = computed(() => okAccounts.value.map(a => {
   const pct = a.totalCount ? Math.round((a.unlockedCount / a.totalCount) * 100) : 0
@@ -162,7 +186,7 @@ async function exportJSON() {
         >{{ t.label }} <span class="badge">{{ t.count }}</span></button>
       </div>
       <div class="export-actions">
-        <input v-model="search" type="search" class="search" placeholder="搜索成就名称" />
+        <input v-model="search" type="search" class="search" placeholder="搜索名称 / API / 描述" />
         <button class="btn" :disabled="!validIds.length" @click="exportJSON">导出 JSON</button>
         <button class="btn" :disabled="!filteredRows.length" @click="exportOpen = true">导出 CSV / Excel</button>
       </div>
@@ -180,7 +204,7 @@ async function exportJSON() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in filteredRows" :key="row.apiName">
+          <tr v-for="row in visibleRows" :key="row.apiName">
             <td>
               <img v-if="iconOf(row)" class="icon" :src="iconOf(row)" alt="" loading="lazy" />
             </td>
@@ -191,6 +215,7 @@ async function exportJSON() {
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredRows.length - visibleLimit }} 项</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -220,4 +245,5 @@ async function exportJSON() {
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .icon { width: 32px; height: 32px; border-radius: 4px; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { readAppIdHistory } from '../utils/appIdHistory.js'
+import { displayAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
 const props = defineProps({
   modelValue: { type: [Number, String], default: '' },
@@ -14,7 +15,7 @@ const games = computed(() => {
   for (const acc of props.accounts || []) {
     for (const g of ownedGamesFromCache(acc.steamId)) {
       const id = Number(g.appId)
-      if (id > 0 && !map.has(id)) map.set(id, g.name || `AppID ${id}`)
+      if (id > 0 && !map.has(id)) map.set(id, displayAppName({ name: g.name, appId: id }))
     }
   }
   return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
@@ -22,7 +23,7 @@ const games = computed(() => {
 
 const recent = computed(() => {
   const byId = new Map(games.value.map(g => [g.id, g.name]))
-  return readAppIdHistory().map(id => ({ id, name: byId.get(id) || `AppID ${id}` }))
+  return readAppIdHistory().map(id => ({ id, name: byId.get(id) || unnamedAppLabel(id) }))
 })
 
 function onInput(e) {
@@ -37,7 +38,7 @@ function onPick(e) {
 <template>
   <div class="game-pick">
     <label>
-      游戏 AppID
+      游戏编号
       <input :value="modelValue" type="number" min="1" placeholder="例如 570" @input="onInput" />
     </label>
     <label v-if="games.length">
@@ -54,7 +55,7 @@ function onPick(e) {
         <option v-for="g in recent" :key="'r'+g.id" :value="String(g.id)">{{ g.name }} ({{ g.id }})</option>
       </select>
     </label>
-    <p v-if="!games.length" class="hint">查询过拥有游戏后，可在此下拉选择。也可直接填 AppID。</p>
+    <p v-if="!games.length" class="hint">查询过拥有游戏后，可在此下拉选择。也可直接填游戏编号。</p>
   </div>
 </template>
 

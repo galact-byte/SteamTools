@@ -15,6 +15,8 @@ import {
 } from './genreCache.js'
 import { notifyTaskProgress, notifyTaskFinished } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
+import { FETCH_FAIL_LABEL } from './failKind.js'
+import { unnamedAppLabel } from './storePrices.js'
 
 export const ownedGenreJob = reactive({
   busy: false,
@@ -58,7 +60,7 @@ export function genreMapFromItems(items) {
           tags: [],
           genres: [],
           failed: !!it.failed,
-          failReason: it.failReason || (it.failed ? '获取失败' : ''),
+          failReason: it.failReason || (it.failed ? FETCH_FAIL_LABEL : ''),
           failKind: it.failKind || '',
           name: it.name || '',
           updateTime: Date.now(),
@@ -90,7 +92,7 @@ function applyGenreItems(items, logFails = false) {
       const key = String(it.appId)
       if (loggedFails.has(key)) continue
       loggedFails.add(key)
-      logApp('warn', 'owned', '游戏标签', `AppID ${it.appId} ${it.failReason || '获取失败'}`)
+      logApp('warn', 'owned', '游戏标签', `AppID ${it.appId} ${it.failReason || FETCH_FAIL_LABEL}`)
     }
   }
   const mapped = genreMapFromItems(items)
@@ -213,7 +215,7 @@ function finishGenreJob(appIds, data) {
       success: 0,
       failed: appIds.length,
       failedList: appIds,
-      failedItems: (appIds || []).map(id => ({ appId: id, name: `AppID ${id}`, reason: ownedGenreJob.summary })),
+      failedItems: (appIds || []).map(id => ({ appId: id, name: unnamedAppLabel(id), reason: ownedGenreJob.summary })),
       canceled: false,
     })
     return
@@ -221,7 +223,7 @@ function finishGenreJob(appIds, data) {
   if (!canceled) {
     for (const id of appIds || []) {
       if (!recOf(id)) {
-        applyGenreItems([{ appId: id, failed: true, failReason: '获取失败', tags: [], genres: [] }])
+        applyGenreItems([{ appId: id, failed: true, failReason: FETCH_FAIL_LABEL, tags: [], genres: [] }])
       }
     }
   }
@@ -262,7 +264,7 @@ export function failedGenreItems(ids) {
     return {
       appId: id,
       name: rec.name || '',
-      reason: rec.failReason || '获取失败',
+      reason: rec.failReason || FETCH_FAIL_LABEL,
       failKind: rec.failKind || '',
     }
   })

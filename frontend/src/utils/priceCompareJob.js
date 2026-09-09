@@ -105,7 +105,7 @@ function beginJob(games, regions) {
   priceCompareJob.ccs = regions
   priceCompareJob.rows = (games || []).map(g => ({
     appId: Number(g.appId),
-    name: displayAppName(g) || `AppID ${g.appId}`,
+    name: displayAppName(g),
     byCc: {},
   }))
 }

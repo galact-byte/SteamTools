@@ -1,9 +1,9 @@
 import { storeCC, regionShort } from './regions.js'
-import { toCNY, rateMissing, fxEnabled } from '../composables/useFx.js'
-import { isRegionFail, isNoDataFail, REGION_LABEL, NODATA_LABEL } from './failKind.js'
+import { toCNY, rateMissing, fxEnabled, steamAmount, ZERO_DEC } from '../composables/useFx.js'
+import { isRegionFail, isNoDataFail, REGION_LABEL, NODATA_LABEL, REQUEST_LABEL } from './failKind.js'
 
 export const PRICE_COMPARE_MAX = 20
-export const PRICE_COMPARE_CC_MAX = 8
+export const PRICE_COMPARE_CC_MAX = 12
 export const EXTRA_COMPARE_CCS = ['HK', 'US', 'JP']
 const EXTRA_KEY = 'steamtools-price-compare-extra-ccs'
 const EXTRA_SHORT = { HK: '港区', US: '美区', JP: '日区' }
@@ -36,26 +36,59 @@ export function headerSelected(selected, items) {
   return ids.length > 0 && ids.every(id => selected.has(id))
 }
 
-export function priceComparable(cell) {
+export function headerSelectTitle(items, max = PRICE_COMPARE_MAX) {
+  const n = (items || []).filter(it => Number(it.appId) > 0).length
+  if (n > max) return `选满 ${max} 款`
+  return '全选当前列表'
+}
+
+export function priceComparable(cell, useFx = fxEnabled.value) {
   if (!cell || cell.pending || cell.priceFailed || cell.unsupported) return false
   if (cell.isFree || isRegionFail(cell) || isNoDataFail(cell)) return false
   if (!(Number(cell.priceCents) > 0)) return false
-  if (rateMissing(cell.currency)) return false
-  return toCNY(cell.priceCents, cell.currency) > 0
+  if (useFx) {
+    if (rateMissing(cell.currency)) return false
+    return toCNY(cell.priceCents, cell.currency) > 0
+  }
+  return true
+}
+
+function currencyGroup(cell, useFx) {
+  if (useFx) return 'CNY'
+  const cur = String(cell.currency || '').toUpperCase()
+  if (cur === 'RMB') return 'CNY'
+  return cur
+}
+
+function cellAmount(cell, useFx) {
+  if (useFx) return toCNY(cell.priceCents, cell.currency)
+  return steamAmount(cell.priceCents, cell.currency)
 }
 
 export function cheapestCCs(byCc) {
-  if (!fxEnabled.value) return new Set()
-  const vals = []
+  const useFx = fxEnabled.value
+  const groups = new Map()
   for (const [cc, cell] of Object.entries(byCc || {})) {
-    if (!priceComparable(cell)) continue
-    vals.push({ cc, cny: toCNY(cell.priceCents, cell.currency) })
+    if (!priceComparable(cell, useFx)) continue
+    const g = currencyGroup(cell, useFx)
+    if (!g) continue
+    const v = cellAmount(cell, useFx)
+    if (!(v > 0)) continue
+    if (!groups.has(g)) groups.set(g, [])
+    groups.get(g).push({ cc, v })
   }
-  if (vals.length < 2) return new Set()
-  const min = Math.min(...vals.map(v => v.cny))
-  const max = Math.max(...vals.map(v => v.cny))
-  if (max - min < 0.05) return new Set()
-  return new Set(vals.filter(v => Math.abs(v.cny - min) < 0.05).map(v => v.cc))
+  const out = new Set()
+  for (const [g, vals] of groups) {
+    if (vals.length < 2) continue
+    const min = Math.min(...vals.map(x => x.v))
+    const max = Math.max(...vals.map(x => x.v))
+    const eps = (!useFx && ZERO_DEC.has(g)) ? 1 : 0.05
+    if (max - min < eps) continue
+    for (const x of vals) {
+      if (Math.abs(x.v - min) < eps) out.add(x.cc)
+    }
+  }
+  return out
 }
 
 export function compareRegionShort(cc) {
@@ -97,6 +130,16 @@ export function mergeCompareCcs(accountCcs, extraCcs, max = PRICE_COMPARE_CC_MAX
   return out
 }
 
+export function extraCcFits(accountCcs, extraCcs, cc, max = PRICE_COMPARE_CC_MAX) {
+  const k = storeCC(cc)
+  if ((extraCcs || []).map(storeCC).includes(k)) return true
+  return mergeCompareCcs(accountCcs, [...(extraCcs || []), k], max).includes(k)
+}
+
+export function extraCcSlots(accountCcs, max = PRICE_COMPARE_CC_MAX) {
+  return Math.max(0, max - new Set((accountCcs || []).map(storeCC).filter(Boolean)).size)
+}
+
 export function accountsOfCc(accounts, cc) {
   const key = storeCC(cc)
   return (accounts || []).filter(a => storeCC(a.region || 'CN') === key)
@@ -108,6 +151,7 @@ export function ccHeaderText(cc, accounts) {
   const short = compareRegionShort(cc)
   if (!names.length) return `${short}（${storeCC(cc)}）`
   const acc = names.length > 2 ? `${names[0]} 等${names.length}个` : names.join('、')
+  if (names.length === 1 && (acc === short || acc === `${short}号`)) return short
   return `${short} · ${acc}`
 }
 
@@ -126,7 +170,7 @@ export function exportPriceText(cell) {
   if (!cell) return ''
   if (isRegionFail(cell)) return REGION_LABEL
   if (isNoDataFail(cell)) return NODATA_LABEL
-  if (cell.priceFailed || cell.unsupported) return '获取失败'
+  if (cell.priceFailed || cell.unsupported) return REQUEST_LABEL
   if (cell.isFree) return '免费'
   return cell.price || ''
 }

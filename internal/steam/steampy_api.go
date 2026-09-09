@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"SteamTools/internal/models"
+	"SteamTools/internal/settings"
 )
 
 func (c *Client) GetSteamPyList(page int, query string) (models.SteamPyListResult, error) {
@@ -44,12 +45,38 @@ func parsePyListResult(env pyEnvelope, page int, query string) (models.SteamPyLi
 	}, nil
 }
 
-func (c *Client) TestSteamPyToken() models.SteamPyTestResult {
-	_, err := c.pyCall(pyKeyHot, pyListParams(1, 1, "createTime", "desc", ""))
+func (c *Client) TestSteamPyToken(token string) models.SteamPyTestResult {
+	tok := strings.TrimSpace(token)
+	if tok == "" {
+		saved, err := settings.LoadSteamPyToken()
+		if err != nil || saved == "" {
+			return models.SteamPyTestResult{OK: false, Message: ErrSteamPyNoToken.Error()}
+		}
+		tok = saved
+	} else {
+		norm, err := settings.NormalizeSteamPyToken(tok)
+		if err != nil {
+			return models.SteamPyTestResult{OK: false, Message: err.Error()}
+		}
+		tok = norm
+	}
+	_, err := c.pyCallToken(pyKeyHot, pyListParams(1, 1, "createTime", "desc", ""), tok)
 	if err != nil {
 		return models.SteamPyTestResult{OK: false, Message: err.Error()}
 	}
 	return models.SteamPyTestResult{OK: true, Message: "SteamPy token 可用"}
+}
+
+func (c *Client) pyCallToken(rawURL string, params url.Values, tok string) (pyEnvelope, error) {
+	body, err := c.pyGETToken(rawURL, params, tok)
+	if err != nil {
+		return pyEnvelope{}, err
+	}
+	env, err := parsePyEnvelope(body)
+	if err != nil {
+		return env, err
+	}
+	return env, pyEnvelopeErr(env)
 }
 
 func (c *Client) GetSteamPyDetail(gameID string) (models.SteamPyDetailResult, error) {

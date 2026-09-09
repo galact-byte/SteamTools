@@ -44,7 +44,7 @@ const tableRows = computed(() => {
       href: badgeHref(b, props.steamId),
       tags: badgeTags(b),
       subtitle: isGameBadge(b)
-        ? `AppID ${b.appId}`
+        ? `游戏编号 ${b.appId}`
         : (b.badgeId ? `徽章 ID ${b.badgeId}` : ''),
     }
   })

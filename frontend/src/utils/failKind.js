@@ -4,6 +4,8 @@ export const FAIL_KIND_REQUEST = 'request'
 
 export const REGION_LABEL = '本区未上架'
 export const NODATA_LABEL = '无数据'
+export const REQUEST_LABEL = '该区服价格获取失败'
+export const FETCH_FAIL_LABEL = '获取失败'
 export const REGION_TIP = '该游戏未在本区服商店上架，切换其他区服可获取数据'
 export const NODATA_TIP = '该游戏编号无对应商店数据，可能为已下架、追加内容、非游戏类应用'
 

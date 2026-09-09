@@ -653,14 +653,20 @@ async function testPyToken() {
   pyBusy.value = true
   pyHint.value = ''
   try {
-    if (pyToken.value.trim()) {
-      await SaveSteamPyToken(pyToken.value)
-      pyToken.value = ''
-      await loadPyStatus()
+    const typed = pyToken.value.trim()
+    if (!typed && !pyHas.value) {
+      pyHint.value = '请先粘贴 token'
+      emit('toast', '请先粘贴 token')
+      return
     }
-    const r = await TestSteamPyToken()
-    pyHint.value = r.message || ''
-    emit('toast', r.message || (r.ok ? '可用' : '不可用'))
+    const r = await TestSteamPyToken(typed)
+    if (r.ok && typed) {
+      pyHint.value = '可用，尚未写入本机，请点保存'
+      emit('toast', '可用，请点保存')
+    } else {
+      pyHint.value = r.message || ''
+      emit('toast', r.message || (r.ok ? '可用' : '不可用'))
+    }
   } catch (e) {
     emit('toast', mapSteamError(e))
   } finally {
@@ -930,7 +936,7 @@ async function onClearCache() {
             <p v-if="netHint" class="cache-time">{{ netHint }}</p>
           </div>
           <div v-else-if="settingsTab === 'steampy'" class="stack">
-            <p class="hint">从 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）粘贴到此处。明文不会落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显已存 token。货架与详情每次实时请求，不缓存。</p>
+            <p class="hint">从 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）粘贴到此处。测试只验证、不会保存；通过后再点保存。明文不会落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显已存 token。货架与详情每次实时请求，不缓存。</p>
             <p class="cache-time">{{ pyHas ? '本机已保存 token' : '尚未填写 token' }}</p>
             <label>
               SteamPy token
@@ -938,12 +944,14 @@ async function onClearCache() {
                 v-model="pyToken"
                 type="password"
                 autocomplete="off"
-                :placeholder="pyHas ? '留空则不修改，输入新值后保存' : '粘贴 bbsToken / accesstoken'"
+                :placeholder="pyHas ? '留空则测试已保存的 token；输入新值后可先测试再保存' : '粘贴 bbsToken / accesstoken'"
               />
             </label>
             <div class="fx-actions">
-              <button type="button" class="btn sm primary" :disabled="pyBusy" @click="savePyToken">保存</button>
-              <button type="button" class="btn sm" :disabled="pyBusy" @click="testPyToken">测试连接</button>
+              <button type="button" class="btn sm primary" :disabled="pyBusy || !pyToken.trim()" @click="savePyToken">保存</button>
+              <button type="button" class="btn sm" :disabled="pyBusy || (!pyToken.trim() && !pyHas)" @click="testPyToken">
+                {{ pyBusy ? '测试中…' : '测试连接' }}
+              </button>
               <button type="button" class="btn sm" :disabled="pyBusy || !pyHas" @click="clearPyToken">清除</button>
             </div>
             <p v-if="pyHint" class="cache-time">{{ pyHint }}</p>

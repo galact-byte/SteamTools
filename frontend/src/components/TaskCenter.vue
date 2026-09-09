@@ -20,6 +20,7 @@ import {
   statusLabel,
 } from '../utils/taskCenter.js'
 import { gameNameOf } from '../utils/gameNameIndex.js'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 import { formatAccountSelectLabel } from '../utils/accountCaption.js'
 import {
   enrichIgnore,
@@ -122,7 +123,7 @@ function failRows(t) {
     .filter(f => !isIgnored(t.type, f.appId, t.accountId))
     .map(f => ({
       ...f,
-      name: gameNameOf(f.appId) || f.name || '',
+      name: gameNameOf(f.appId) || realAppName(f.name) || unnamedAppLabel(f.appId),
     }))
 }
 

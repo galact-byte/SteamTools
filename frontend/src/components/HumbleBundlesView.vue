@@ -105,6 +105,7 @@ async function openDetail(item) {
     </template>
     <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
       <div class="dlg">
+        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
         <div v-if="detailBusy && !detail?.tiers?.length" class="muted">加载档位…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
@@ -132,7 +133,7 @@ async function openDetail(item) {
 
 <style scoped>
 .tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn:disabled { opacity: 0.55; }
 .muted { font-size: 12px; color: var(--muted); }
@@ -150,7 +151,20 @@ async function openDetail(item) {
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
 .blurb { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg h3 { padding-right: 32px; }
+.dlg-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.dlg-close:hover { background: var(--surface-2); }
 .tier h4 { margin: 0 0 6px; font-size: 13px; }
 .tier ul { margin: 0; padding-left: 18px; font-size: 13px; }
 </style>

@@ -22,6 +22,7 @@ import {
   runWishlistStoreEnrich,
   ensureWishlistEnrichHooks,
 } from '../utils/wishlistEnrich.js'
+import { REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP, failKindOf, isClassifiedFail } from '../utils/failKind.js'
 import { storeCC } from '../utils/regions.js'
 import {
   PRICE_COMPARE_MAX,
@@ -29,11 +30,14 @@ import {
   accountRegions,
   selectFiltered,
   headerSelected,
+  headerSelectTitle,
   readExtraCcs,
   writeExtraCcs,
   availableExtraCcs,
   mergeCompareCcs,
   compareRegionShort,
+  extraCcFits,
+  extraCcSlots,
 } from '../utils/priceCompare.js'
 import {
   runPriceCompare,
@@ -46,7 +50,7 @@ import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
 import ProgressBar from './ProgressBar.vue'
 import PriceComparePanel from './PriceComparePanel.vue'
-import { steampyMatchJob, runSteampyMatch, cancelSteampyMatch } from '../utils/steampyMatch.js'
+import { steampyMatchJob, runSteampyMatch, cancelSteampyMatch, steampyHasToken, refreshSteampyToken } from '../utils/steampyMatch.js'
 import { pyOff, pyPriceProps } from '../utils/steampy.js'
 
 const props = defineProps({
@@ -87,9 +91,6 @@ const items = computed(() => {
   return rawItems.value.map(it => {
     const overlay = sameCC ? wishlistStoreJob.map[it.appId] : null
     if (overlay) return mergePriceFields(it, overlay)
-    if (fetchPrices.value && wishlistStoreJob.busy && sameCC) {
-      return { ...it, price: '', priceCents: 0, currency: '', priceFailed: false, isFree: it.isFree }
-    }
     return it
   })
 })
@@ -131,7 +132,12 @@ const extraChoices = computed(() => availableExtraCcs(accountCcs.value))
 const compareCcs = computed(() => mergeCompareCcs(accountCcs.value, extraCcs.value))
 const headerOn = computed(() => headerSelected(selected.value, filteredItems.value))
 const headerIndet = computed(() => selectedCount.value > 0 && !headerOn.value)
+const headerTitle = computed(() => headerSelectTitle(filteredItems.value))
 const compareHint = computed(() => compareBlockReason(selectedCount.value, compareCcs.value.length))
+const failedStoreCount = computed(() => {
+  void wishlistStoreJob.map
+  return failedWishlistStoreIds(rawItems.value.map(it => it.appId)).length
+})
 const selectedGames = computed(() => {
   const ids = selected.value
   const list = []
@@ -158,42 +164,47 @@ function clearSelected() {
   selected.value = new Set()
 }
 
-function onToggleRow(id) {
+function onRowCheck(id, ev) {
   const n = Number(id)
+  const on = !!ev?.target?.checked
   const next = new Set(selected.value)
-  if (next.has(n)) {
+  if (on) {
+    if (next.size >= PRICE_COMPARE_MAX && !next.has(n)) {
+      ev.target.checked = false
+      emit('toast', `最多对照 ${PRICE_COMPARE_MAX} 款`)
+      return
+    }
+    next.add(n)
+  } else {
     next.delete(n)
-    selected.value = next
-    return
   }
-  if (next.size >= PRICE_COMPARE_MAX) {
-    emit('toast', '最多对照 20 款')
-    return
-  }
-  next.add(n)
   selected.value = next
 }
 
-function onToggleHeader() {
-  if (headerOn.value) {
-    clearSelected()
-    return
-  }
-  selected.value = selectFiltered(filteredItems.value)
+function onHeaderCheck(ev) {
+  if (ev?.target?.checked) selected.value = selectFiltered(filteredItems.value)
+  else clearSelected()
 }
 
 function extraOn(cc) {
   return extraCcs.value.includes(cc)
 }
 
-function toggleExtra(cc) {
-  if (extraOn(cc)) {
+function extraBlocked(cc) {
+  return !extraCcFits(accountCcs.value, extraCcs.value, cc)
+}
+
+const extraSlotLeft = computed(() => extraCcSlots(accountCcs.value))
+
+function onExtraCheck(cc, ev) {
+  const on = !!ev?.target?.checked
+  if (!on) {
     extraCcs.value = writeExtraCcs(extraCcs.value.filter(c => c !== cc))
     return
   }
-  const next = mergeCompareCcs(accountCcs.value, [...extraCcs.value, cc])
-  if (!next.includes(cc) || next.length > PRICE_COMPARE_CC_MAX) {
-    emit('toast', '最多对照 8 个区服')
+  if (!extraCcFits(accountCcs.value, extraCcs.value, cc)) {
+    ev.target.checked = false
+    emit('toast', `最多对照 ${PRICE_COMPARE_CC_MAX} 个区服（账号区已占 ${accountCcs.value.length} 个）`)
     return
   }
   extraCcs.value = writeExtraCcs([...extraCcs.value, cc])
@@ -225,6 +236,32 @@ async function startCdkMatch() {
 
 function cdkOf(item) {
   return steampyMatchJob.map[Number(item.appId)]
+}
+
+function storeKind(item) {
+  return failKindOf({
+    failKind: item?.storeFailKind || item?.failKind,
+    failReason: item?.storeFailReason || item?.failReason,
+    unsupported: item?.unsupported,
+  })
+}
+
+function priceBlocked(item) {
+  return !!item?.priceFailed || !!item?.unsupported || !!storeKind(item)
+}
+
+function hasLastPrice(item) {
+  return !!(item?.isFree || item?.price || item?.priceFailed || item?.unsupported || storeKind(item))
+}
+
+function pricePending(item) {
+  return !!(
+    fetchPrices.value
+    && wishlistStoreJob.busy
+    && wishlistStoreJob.cc === accountCC.value
+    && !wishlistStoreJob.map[item.appId]
+    && !hasLastPrice(item)
+  )
 }
 
 function formatDate(ts) {
@@ -282,9 +319,11 @@ async function startEnrich(opts = {}) {
   const all = rawItems.value.map(it => it.appId)
   if (!all.length) return
   const cc = accountCC.value
+  wishlistStoreJob.summary = ''
   await peekWishlistCache(all, cc)
   const ids = opts.failedOnly ? failedWishlistStoreIds(all) : all.filter(id => {
     const it = wishlistStoreJob.cc === cc ? wishlistStoreJob.map[id] : null
+    if (isClassifiedFail(it)) return false
     return !it || it.priceFailed || it.pending || it.unsupported
   })
   if (!ids.length) return
@@ -302,6 +341,7 @@ watch(() => [props.result, props.accountId, accountCC.value], () => {
 
 onMounted(() => {
   ensureWishlistEnrichHooks()
+  refreshSteampyToken()
 })
 
 function exportPayload() {
@@ -368,14 +408,15 @@ async function exportCSV() {
 
     <template v-else>
       <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
-      <div v-if="fetchPrices && wishlistStoreJob.progress" class="price-progress">
+      <div v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.progress" class="price-progress">
         <ProgressBar
           :current="wishlistStoreJob.progress.current || 0"
           :total="wishlistStoreJob.progress.total || 0"
           :message="wishlistStoreJob.progress.message || '正在补全愿望单价格…'"
         />
       </div>
-      <div v-if="steampyMatchJob.progress" class="price-progress">
+      <p v-else-if="fetchPrices && wishlistStoreJob.summary" class="done-hint">{{ wishlistStoreJob.summary }}</p>
+      <div v-if="steampyMatchJob.busy && steampyMatchJob.progress" class="price-progress">
         <ProgressBar
           :current="steampyMatchJob.progress.current || 0"
           :total="steampyMatchJob.progress.total || 0"
@@ -391,6 +432,12 @@ async function exportCSV() {
           <input v-model="fetchPrices" type="checkbox" />
           补全商店价格
         </label>
+        <button
+          v-if="fetchPrices && failedStoreCount && !wishlistStoreJob.busy"
+          type="button"
+          class="btn"
+          @click="startEnrich({ failedOnly: true })"
+        >重试失败项</button>
         <div class="export-actions">
           <button class="btn" :disabled="!filteredItems.length" @click="exportJSON">导出 JSON</button>
           <button class="btn" :disabled="!filteredItems.length" @click="exportCSV">导出 CSV</button>
@@ -414,21 +461,39 @@ async function exportCSV() {
             @click="startCompare"
           >跨区对照</button>
           <button
+            v-if="steampyHasToken"
             type="button"
             class="btn"
             :disabled="!selectedCount || steampyMatchJob.busy"
+            title="勾选游戏后查询 SteamPy CDK 价"
             @click="startCdkMatch"
           >查 CDK 价</button>
+          <span v-else class="toolbar-note" title="在账号管理填写 SteamPy token 后可查 CDK 价">CDK 需在账号管理填写 token</span>
           <button
             v-if="steampyMatchJob.busy"
             type="button"
             class="btn"
             @click="cancelSteampyMatch"
           >取消</button>
-          <label v-for="cc in extraChoices" :key="cc" class="check extra">
-            <input type="checkbox" :checked="extraOn(cc)" @click.prevent="toggleExtra(cc)" />
+          <div class="extra-group">
+          <span class="extra-label" title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</span>
+          <label
+            v-for="cc in extraChoices"
+            :key="cc"
+            class="check extra"
+            :class="{ dim: extraBlocked(cc) }"
+            :title="extraBlocked(cc) ? `已满 ${PRICE_COMPARE_CC_MAX} 个区服，先取消其它加区` : `加入${compareRegionShort(cc)}对照`"
+          >
+            <input
+              type="checkbox"
+              :checked="extraOn(cc)"
+              :disabled="extraBlocked(cc)"
+              @change="onExtraCheck(cc, $event)"
+            />
             {{ compareRegionShort(cc) }}
           </label>
+          <span v-if="extraChoices.length && extraSlotLeft === 0" class="toolbar-note">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
+          </div>
         </div>
         <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
         <div v-if="!filteredItems.length" class="empty-state">
@@ -445,21 +510,22 @@ async function exportCSV() {
                     :checked="headerOn"
                     :indeterminate.prop="headerIndet"
                     :disabled="!filteredItems.length"
-                    @click.prevent="onToggleHeader"
+                    :title="headerTitle"
+                    @change="onHeaderCheck"
                   />
                 </th>
                 <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
                 <th style="width:80px" class="sortable" @click="toggleSort('priority')">优先级{{ sortMark('priority') }}</th>
                 <th style="width:160px">价格</th>
-                <th style="width:110px">CDK</th>
+                <th v-if="steampyHasToken" style="width:110px">CDK</th>
                 <th style="width:88px" class="sortable" @click="toggleSort('discountPercent')">折扣{{ sortMark('discountPercent') }}</th>
                 <th style="width:120px" class="sortable" @click="toggleSort('dateAdded')">添加日期{{ sortMark('dateAdded') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in visibleItems" :key="item.appId">
-                <td class="col-check">
-                  <input type="checkbox" :checked="isPicked(item.appId)" @click.prevent="onToggleRow(item.appId)" />
+                <td class="col-check" @click.stop>
+                  <input type="checkbox" :checked="isPicked(item.appId)" @change="onRowCheck(item.appId, $event)" />
                 </td>
                 <td class="name-cell" :title="displayAppName(item)">
                   <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
@@ -468,8 +534,12 @@ async function exportCSV() {
                 </td>
                 <td>{{ item.priority }}</td>
                 <td>
-                  <span v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.cc === accountCC && !wishlistStoreJob.map[item.appId]" class="muted">补全中</span>
+                  <span v-if="pricePending(item)" class="muted">补全中</span>
+                  <span v-else-if="storeKind(item) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                  <span v-else-if="storeKind(item) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                  <span v-else-if="item.unsupported" class="muted" :title="item.storeFailReason || item.failReason || '该区服暂不支持'">该区服暂不支持</span>
                   <PriceText
+                    v-else
                     :price="item.price"
                     :price-cents="item.priceCents"
                     :currency="item.currency"
@@ -478,7 +548,7 @@ async function exportCSV() {
                     :unqueried="!fetchPrices"
                   />
                 </td>
-                <td>
+                <td v-if="steampyHasToken">
                   <span v-if="steampyMatchJob.busy && !cdkOf(item)" class="muted">匹配中</span>
                   <template v-else-if="cdkOf(item)?.found">
                     <PriceText v-bind="pyPriceProps(cdkOf(item).game.keyPrice)" />
@@ -486,9 +556,9 @@ async function exportCSV() {
                   </template>
                   <span v-else-if="cdkOf(item)?.warning" class="muted">失败</span>
                   <span v-else-if="cdkOf(item)" class="muted">未找到</span>
-                  <span v-else class="muted">未查询</span>
+                  <span v-else class="muted" title="勾选后点「查 CDK 价」">—</span>
                 </td>
-                <td>{{ item.discountPercent ? `-${item.discountPercent}%` : '—' }}</td>
+                <td>{{ !priceBlocked(item) && item.discountPercent ? `-${item.discountPercent}%` : '—' }}</td>
                 <td>{{ formatDate(item.dateAdded) }}</td>
               </tr>
             </tbody>
@@ -558,7 +628,7 @@ async function exportCSV() {
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   flex-wrap: wrap;
@@ -567,16 +637,28 @@ async function exportCSV() {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
+  font-size: 12px;
 }
 
-.pick-count {
+.pick-count,
+.extra-label,
+.toolbar-note {
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.extra-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
 }
 
 .col-check {
@@ -594,7 +676,12 @@ async function exportCSV() {
   font-size: 12px;
 }
 
-.muted { font-size: 12px; color: var(--muted); }
+.muted { color: var(--muted); }
+.done-hint {
+  margin: 8px 16px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
 .sortable { cursor: pointer; user-select: none; }
 .sortable:hover { color: var(--accent); }
 
@@ -607,18 +694,24 @@ async function exportCSV() {
 }
 
 .check {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 12px;
   font-weight: 400;
+  color: var(--muted);
   cursor: pointer;
+  line-height: 1.2;
 }
 
-.check.extra {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
+.check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
 }
+
+.check.extra.dim { opacity: 0.55; cursor: not-allowed; }
 
 .export-actions {
   display: flex;

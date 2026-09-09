@@ -28,10 +28,10 @@ const KINDS = [
   { id: 'lookup', label: '查号' },
 ]
 const RANKS = [
-  { id: 'day', label: '日' },
-  { id: 'week', label: '周' },
-  { id: 'month', label: '月' },
-  { id: 'total', label: '总' },
+  { id: 'day', label: '日榜' },
+  { id: 'week', label: '周榜' },
+  { id: 'month', label: '月榜' },
+  { id: 'total', label: '总榜' },
 ]
 const ORDERS = [
   { id: 'release', label: '发售' },
@@ -58,9 +58,12 @@ const listSeq = ref(0)
 const detailSeq = ref(0)
 
 const items = computed(() => result.value?.items || [])
+const kindTabs = computed(() => circleId.value
+  ? [...KINDS, { id: 'circle', label: '社团' }]
+  : KINDS)
 const hasMore = computed(() => {
   if (!result.value) return false
-  if (kind.value === 'lookup' || kind.value === 'ranking') return false
+  if (kind.value === 'lookup') return false
   return (result.value.page || 1) < (result.value.pages || 1)
 })
 
@@ -265,7 +268,7 @@ onMounted(async () => {
         </select>
         <div class="tabs">
           <button
-            v-for="k in KINDS"
+            v-for="k in kindTabs"
             :key="k.id"
             type="button"
             class="tab"
@@ -334,6 +337,7 @@ onMounted(async () => {
     </template>
     <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
       <div class="dlg">
+        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
         <div v-if="detailBusy && !detail?.intro && !detail?.price" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <img v-if="detail.image" class="cover" :src="detail.image" :alt="detail.name" />
@@ -374,12 +378,12 @@ onMounted(async () => {
 .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 4px; }
 .tabs { display: flex; gap: 6px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn:disabled, .tab:disabled, .sel:disabled { opacity: 0.55; }
-.sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text); }
+.sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
 .inp { min-width: 180px; }
 .muted { font-size: 12px; color: var(--muted); }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
@@ -397,7 +401,20 @@ onMounted(async () => {
 .sale { color: var(--danger); font-weight: 600; }
 .more { padding: 8px 16px 16px; text-align: center; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.dlg h3 { padding-right: 32px; }
+.dlg-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.dlg-close:hover { background: var(--surface-2); }
 .cover { width: 160px; height: 160px; object-fit: cover; border-radius: 8px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -20,7 +20,7 @@ import {
 import { ensureGenreHooks, isGenreFailed, genresOf, ownedGenreJob, peekGenreCache, failedGenreIds, failedGenreItems } from './genreEnrich.js'
 import { notifyTaskProgress, notifyTaskFinished } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
-import { isClassifiedFail } from './failKind.js'
+import { isClassifiedFail, FAIL_KIND_REQUEST, REQUEST_LABEL, FETCH_FAIL_LABEL } from './failKind.js'
 
 export const ownedStoreJob = reactive({
   busy: false,
@@ -302,7 +302,7 @@ function finishStoreJob(ids, data) {
   if (!canceled) {
     for (const id of ids || []) {
       if (!next[id] || next[id].pending) {
-        next[id] = { appId: id, priceFailed: true, failReason: '获取失败' }
+        next[id] = { appId: id, priceFailed: true, failReason: REQUEST_LABEL, failKind: FAIL_KIND_REQUEST }
       }
     }
   }
@@ -361,7 +361,7 @@ function finishReviewJob(ids, data) {
   if (!canceled) {
     for (const id of ids || []) {
       if (!next[id] || next[id].pending) {
-        next[id] = { appId: id, reviewFailed: true, failReason: '获取失败' }
+        next[id] = { appId: id, reviewFailed: true, failReason: FETCH_FAIL_LABEL }
       }
     }
   }
@@ -406,7 +406,7 @@ export function failedStoreItems(ids) {
     return {
       appId: id,
       name: it.name || '',
-      reason: it.failReason || '获取失败',
+      reason: it.failReason || REQUEST_LABEL,
       failKind: it.failKind || '',
     }
   })
@@ -425,7 +425,7 @@ export function failedReviewItems(ids) {
     return {
       appId: id,
       name: it.name || '',
-      reason: it.failReason || '获取失败',
+      reason: it.failReason || FETCH_FAIL_LABEL,
       failKind: it.failKind || '',
     }
   })

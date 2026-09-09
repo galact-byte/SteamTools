@@ -1,7 +1,9 @@
-import { reactive } from 'vue'
-import { MatchSteamPyByApp } from '../../wailsjs/go/main/App'
+import { reactive, ref } from 'vue'
+import { MatchSteamPyByApp, GetSteamPyStatus } from '../../wailsjs/go/main/App'
 import { PRICE_COMPARE_MAX } from './priceCompare.js'
 import { realAppName } from './storePrices.js'
+
+export const steampyHasToken = ref(false)
 
 export const steampyMatchJob = reactive({
   busy: false,
@@ -11,6 +13,15 @@ export const steampyMatchJob = reactive({
   error: '',
 })
 
+export async function refreshSteampyToken() {
+  try {
+    steampyHasToken.value = !!(await GetSteamPyStatus())?.hasToken
+  } catch {
+    steampyHasToken.value = false
+  }
+  return steampyHasToken.value
+}
+
 export function cancelSteampyMatch() {
   steampyMatchJob.cancelRequested = true
 }
@@ -18,6 +29,10 @@ export function cancelSteampyMatch() {
 export async function runSteampyMatch(games) {
   const list = (games || []).slice(0, PRICE_COMPARE_MAX)
   if (!list.length || steampyMatchJob.busy) return
+  if (!(await refreshSteampyToken())) {
+    steampyMatchJob.error = '请先在账号管理填写 SteamPy token'
+    return
+  }
   steampyMatchJob.cancelRequested = false
   steampyMatchJob.busy = true
   steampyMatchJob.error = ''

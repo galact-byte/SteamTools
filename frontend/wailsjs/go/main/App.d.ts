@@ -226,7 +226,7 @@ export function SetActiveAccount(arg1:string):Promise<void>;
 
 export function ShowDesktopNotification(arg1:string,arg2:string,arg3:string):Promise<void>;
 
-export function TestSteamPyToken():Promise<{ok:boolean,message:string}>;
+export function TestSteamPyToken(arg1:string):Promise<{ok:boolean,message:string}>;
 
 export function TestProxyConnection():Promise<models.ProxyTestResult>;
 

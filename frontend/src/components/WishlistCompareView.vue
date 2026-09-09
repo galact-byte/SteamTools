@@ -15,6 +15,7 @@ import StoreGameName from './StoreGameName.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
 import OwnersCountCell from './OwnersCountCell.vue'
+import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
 import { fxEnabled, fxUnify, toCNY, formatCNY } from '../composables/useFx.js'
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -180,6 +181,27 @@ function toggleSort(key) {
   }
 }
 
+function storeKind(row) {
+  const k = failKindOf({
+    failKind: row?.storeFailKind || row?.failKind,
+    failReason: row?.storeFailReason || row?.failReason,
+    unsupported: row?.unsupported,
+  })
+  if (k) return k
+  for (const cell of row?.cells || []) {
+    const ck = failKindOf(cell)
+    if (ck) return ck
+  }
+  return ''
+}
+
+function rowPriceFailed(row) {
+  if (row?.isFree) return false
+  if (row?.priceFailed || row?.unsupported) return true
+  if (row?.price || Number(row?.priceCents) > 0) return false
+  return (row?.cells || []).some(c => c.priceFailed)
+}
+
 function sortMark(key) {
   if (sortKey.value !== key) return ''
   return sortDir.value === 'asc' ? ' ↑' : ' ↓'
@@ -262,33 +284,38 @@ async function exportCSV() {
             <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" @copied="emit('toast', `已复制游戏编号 ${$event}`)" /></td>
             <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
+              <span v-if="storeKind(row) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+              <span v-else-if="storeKind(row) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
               <PriceText
+                v-else
                 :price="row.price"
                 :price-cents="row.priceCents"
                 :currency="row.currency"
                 :is-free="row.isFree"
-                :failed="row.priceFailed"
+                :failed="rowPriceFailed(row)"
               />
             </td>
             <td>{{ row.discountPercent ? `-${row.discountPercent}%` : '—' }}</td>
             <td>
+              <span v-if="storeKind(row)" class="muted">—</span>
               <PriceText
-                v-if="initialCentsOf(row)"
+                v-else-if="initialCentsOf(row)"
                 :price="formatCents(initialCentsOf(row), row.currency)"
                 :price-cents="initialCentsOf(row)"
                 :currency="row.currency"
                 :is-free="row.isFree"
-                :failed="row.priceFailed"
+                :failed="rowPriceFailed(row)"
               />
               <template v-else>—</template>
             </td>
             <td>
+              <span v-if="storeKind(row)" class="muted">—</span>
               <PriceText
-                v-if="saveCentsOf(row)"
+                v-else-if="saveCentsOf(row)"
                 :price="formatCents(saveCentsOf(row), row.currency)"
                 :price-cents="saveCentsOf(row)"
                 :currency="row.currency"
-                :failed="row.priceFailed"
+                :failed="rowPriceFailed(row)"
               />
               <template v-else>—</template>
             </td>
@@ -322,6 +349,7 @@ async function exportCSV() {
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
+.muted { color: var(--muted); }
 .hot :deep(.now), .hot :deep(.price-text) { color: var(--danger); font-weight: 700; }
 .load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

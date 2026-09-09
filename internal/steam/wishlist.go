@@ -156,6 +156,9 @@ func applyWishlistDetail(item *models.WishlistItem, d models.AppDetailItem) {
 	item.IsDiscounted = d.IsDiscounted
 	item.IsFree = d.IsFree
 	item.PriceFailed = d.PriceFailed
+	item.Unsupported = d.Unsupported
+	item.FailReason = d.FailReason
+	item.FailKind = d.FailKind
 }
 
 func missingWishlistNames(items []models.WishlistItem) []int {

@@ -231,6 +231,9 @@ type WishlistItem struct {
 	IsDiscounted    bool   `json:"isDiscounted"`
 	IsFree          bool   `json:"isFree"`
 	PriceFailed     bool   `json:"priceFailed"`
+	Unsupported     bool   `json:"unsupported"`
+	FailReason      string `json:"failReason,omitempty"`
+	FailKind        string `json:"failKind,omitempty"`
 }
 
 type WishlistResult struct {
@@ -1004,6 +1007,7 @@ type SmisExchangeItem struct {
 	Ratio      float64         `json:"ratio"`
 	SteamPrice float64         `json:"steamPrice"`
 	PlatPrice  float64         `json:"platPrice"`
+	NetPrice   float64         `json:"netPrice"`
 	WeekChange float64         `json:"weekChange"`
 	SteamQty   int             `json:"steamQty"`
 	Updated    string          `json:"updated"`

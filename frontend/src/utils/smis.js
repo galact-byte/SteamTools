@@ -48,7 +48,8 @@ export function smisWeek(n) {
 }
 
 export function smisPlatName(p) {
-  return ({ buff: 'Buff', uuyp: '悠悠有品', c5: 'C5', igxe: 'IGXE', eco: 'ECO' })[p] || p || '—'
+  const hit = SMIS_PLATS.find(x => x.id === p)
+  return hit?.label || p || '—'
 }
 
 export function smisGameName(appId) {
@@ -58,11 +59,11 @@ export function smisGameName(appId) {
 }
 
 export const SMIS_PLATS = [
-  { id: 'buff', label: 'Buff' },
-  { id: 'uuyp', label: '悠悠有品' },
-  { id: 'c5', label: 'C5' },
-  { id: 'igxe', label: 'IGXE' },
-  { id: 'eco', label: 'ECO' },
+  { id: 'buff', label: '网易 Buff', title: '网易 Buff' },
+  { id: 'uuyp', label: '悠悠有品', title: '悠悠有品' },
+  { id: 'c5', label: 'C5GAME', title: 'C5GAME' },
+  { id: 'igxe', label: 'IGXE', title: 'IGXE' },
+  { id: 'eco', label: 'ECOSteam', title: 'ECOSteam' },
 ]
 
 export function smisModelOf(kind, quote) {
@@ -71,16 +72,44 @@ export function smisModelOf(kind, quote) {
 }
 
 export function smisSteamCol(model) {
-  return Number(model) === 1 ? 'Steam 求购' : 'Steam 卖一'
+  return Number(model) === 1 ? 'Steam 最高求购价' : 'Steam 最低卖价'
+}
+
+export function smisSteamOtherCol(model) {
+  return Number(model) === 1 ? 'Steam 最低卖价' : 'Steam 最高求购价'
+}
+
+export function smisPriceFilterLabel() {
+  return 'Steam 价'
+}
+
+export function smisMatchName(it, q) {
+  const s = String(q || '').trim().toLowerCase()
+  if (!s) return true
+  return String(it?.name || '').toLowerCase().includes(s)
+    || String(it?.hashName || '').toLowerCase().includes(s)
 }
 
 export function smisPlatCol(model) {
-  return Number(model) === 3 ? '平台求购' : '平台卖一'
+  return Number(model) === 3 ? '平台最高求购价' : '平台最低卖价'
+}
+
+export function smisRatioCol(model) {
+  return Number(model) <= 1 ? '挂刀比例' : '套现比例'
+}
+
+export function smisNetCol(model) {
+  return Number(model) <= 1 ? '到手 Steam 余额' : '到手平台余额'
+}
+
+export function smisNetTip(model) {
+  if (Number(model) <= 1) return '按平台价 ÷ 挂刀比例估算，已扣除 Steam 市场手续费，仅供参考'
+  return '按 Steam 价 × 套现比例估算，已扣除相关手续费，仅供参考'
 }
 
 export function smisHint(model) {
-  if (Number(model) <= 1) return '非正式接口。挂刀比例越小越划算。新获得饰品有 7 天交易冷却，不要按即时比例下单。'
-  return '非正式接口。套现比例是 Steam 钱包能换回的平台余额。新获得饰品有 7 天交易冷却。'
+  if (Number(model) <= 1) return '非正式接口。挂刀比例越小越划算。到手 Steam 余额已扣除交易手续费。新获得饰品有 7 天交易冷却，不要按即时比例下单。'
+  return '非正式接口。套现比例表示 Steam 钱包能换回的平台资金。到手平台余额已扣除相关手续费。新获得饰品有 7 天交易冷却。'
 }
 
 export function defaultSmisQuery() {
@@ -88,48 +117,6 @@ export function defaultSmisQuery() {
     page: 1,
     appId: '',
     model: 0,
-    platforms: SMIS_PLATS.map(p => p.id),
-    minPrice: 30,
-    maxPrice: 5000,
-    minQty: 50,
-    minRate: 0,
-    maxRate: 1.5,
-    minutes: 120,
-  }
-}
-
-export const SMIS_PLATS = [
-  { id: 'buff', label: 'Buff' },
-  { id: 'uuyp', label: '悠悠有品' },
-  { id: 'c5', label: 'C5' },
-  { id: 'igxe', label: 'IGXE' },
-  { id: 'eco', label: 'ECO' },
-]
-
-export function smisModelOf(kind, quote) {
-  if (kind === 'cash') return quote === 'buy' ? 3 : 2
-  return quote === 'buy' ? 1 : 0
-}
-
-export function smisSteamCol(model) {
-  return Number(model) === 1 ? 'Steam 求购' : 'Steam 卖一'
-}
-
-export function smisPlatCol(model) {
-  return Number(model) === 3 ? '平台求购' : '平台卖一'
-}
-
-export function smisKindHint(model) {
-  const m = Number(model)
-  if (m >= 2) return '套现：Steam 钱包能换回多少平台余额。新饰品有 7 天冷却，不要按即时比例下单。'
-  return '挂刀比例越小越划算。新获得饰品有 7 天交易冷却，不要按即时比例下单。'
-}
-
-export function defaultSmisQuery() {
-  return {
-    kind: 'hang',
-    quote: 'sell',
-    appId: '',
     platforms: SMIS_PLATS.map(p => p.id),
     minPrice: 30,
     maxPrice: 5000,

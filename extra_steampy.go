@@ -17,9 +17,9 @@ func (a *App) ClearSteamPyToken() error {
 	return settings.ClearSteamPyToken()
 }
 
-func (a *App) TestSteamPyToken() models.SteamPyTestResult {
+func (a *App) TestSteamPyToken(token string) models.SteamPyTestResult {
 	a.logProxy("SteamPy探测")
-	return a.steam.TestSteamPyToken()
+	return a.steam.TestSteamPyToken(token)
 }
 
 func (a *App) GetSteamPyList(page int, query string) (models.SteamPyListResult, error) {

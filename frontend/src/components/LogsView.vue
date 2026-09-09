@@ -18,8 +18,10 @@ const filters = [
   { id: 'error', label: '错误' },
 ]
 
+const LOG_VIEW_LIMIT = 500
+
 const hasAny = computed(() => { appLogTick.value; return readAppLog().length > 0 })
-const rows = computed(() => {
+const filteredRows = computed(() => {
   appLogTick.value
   let list = readAppLog().slice().reverse()
   if (level.value !== 'all') list = list.filter(e => e.level === level.value)
@@ -29,6 +31,8 @@ const rows = computed(() => {
     [pageLabel(e.page), e.page, e.action, e.summary].join(' ').toLowerCase().includes(s)
   )
 })
+const rows = computed(() => filteredRows.value.slice(0, LOG_VIEW_LIMIT))
+const truncated = computed(() => filteredRows.value.length > LOG_VIEW_LIMIT)
 
 function fmtTime(at) {
   try {
@@ -96,6 +100,7 @@ async function onExport() {
     />
 
     <ul v-else class="log-list">
+      <li v-if="truncated" class="cap-hint">仅显示最近 {{ LOG_VIEW_LIMIT }} 条，共 {{ filteredRows.length }} 条匹配；搜索与筛选仍覆盖全部日志</li>
       <li v-for="(e, i) in rows" :key="e.at + i" class="log-row">
         <time>{{ fmtTime(e.at) }}</time>
         <span class="lvl" :class="e.level">{{ levelText(e.level) }}</span>
@@ -144,6 +149,12 @@ async function onExport() {
 .btn.sm { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; }
 .btn.sm:disabled { opacity: 0.5; }
 .log-list { list-style: none; padding: 0 0 12px; }
+.cap-hint {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
 .log-row {
   display: grid;
   grid-template-columns: 132px 52px 88px 1fr;

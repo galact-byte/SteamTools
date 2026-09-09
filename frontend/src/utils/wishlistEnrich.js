@@ -11,6 +11,7 @@ import { priceMapFromItems, logPriceEnrichStart } from './storePrices.js'
 import { rememberGameNames } from './gameNameIndex.js'
 import { logProxyUsage } from './ownedEnrich.js'
 import { storeCC } from './regions.js'
+import { isClassifiedFail, FAIL_KIND_REQUEST, REQUEST_LABEL } from './failKind.js'
 
 export const wishlistStoreJob = reactive({
   busy: false,
@@ -58,7 +59,8 @@ export async function peekWishlistCache(ids, cc) {
 export function failedWishlistStoreIds(ids) {
   return (ids || []).filter(id => {
     const it = wishlistStoreJob.map[id]
-    return !!(it && (it.priceFailed || it.unsupported))
+    if (!it || isClassifiedFail(it)) return false
+    return !!(it.priceFailed || it.unsupported)
   })
 }
 
@@ -72,12 +74,6 @@ export async function runWishlistStoreEnrich(ids, cc) {
   wishlistStoreJob.summary = ''
   wishlistStoreJob.kind = ''
   wishlistStoreJob.cancelRequested = false
-  const nextMap = { ...wishlistStoreJob.map }
-  for (const id of target) {
-    const cur = nextMap[id]
-    if (!cur || cur.priceFailed || cur.pending || cur.unsupported) delete nextMap[id]
-  }
-  wishlistStoreJob.map = nextMap
   wishlistStoreJob.busy = true
   wishlistStoreJob.progress = {
     current: 0,
@@ -112,13 +108,19 @@ function finishWishlistJob(ids, data) {
   if (!canceled) {
     for (const id of ids || []) {
       if (!next[id] || next[id].pending) {
-        next[id] = { appId: id, priceFailed: true, failReason: '获取失败' }
+        next[id] = { appId: id, priceFailed: true, failReason: REQUEST_LABEL, failKind: FAIL_KIND_REQUEST }
       }
     }
   }
   wishlistStoreJob.map = next
-  const fail = (ids || []).filter(id => wishlistStoreJob.map[id]?.priceFailed).length
-  const ok = (ids || []).filter(id => wishlistStoreJob.map[id] && !wishlistStoreJob.map[id].priceFailed && !wishlistStoreJob.map[id].pending).length
+  const fail = (ids || []).filter(id => {
+    const it = wishlistStoreJob.map[id]
+    return it?.priceFailed && !isClassifiedFail(it)
+  }).length
+  const ok = (ids || []).filter(id => {
+    const it = wishlistStoreJob.map[id]
+    return it && !it.pending && !it.priceFailed && !it.unsupported
+  }).length
   wishlistStoreJob.busy = false
   wishlistStoreJob.kind = canceled ? '' : (data?.kind || '')
   wishlistStoreJob.summary = canceled

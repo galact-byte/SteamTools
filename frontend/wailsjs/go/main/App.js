@@ -450,8 +450,8 @@ export function ShowDesktopNotification(arg1, arg2, arg3) {
   return window['go']['main']['App']['ShowDesktopNotification'](arg1, arg2, arg3);
 }
 
-export function TestSteamPyToken() {
-  return window['go']['main']['App']['TestSteamPyToken']();
+export function TestSteamPyToken(arg1) {
+  return window['go']['main']['App']['TestSteamPyToken'](arg1);
 }
 
 export function TestProxyConnection() {

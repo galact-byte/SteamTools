@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { isPrivateError } from '../utils/errorMapper.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -52,7 +53,7 @@ function iconURL(appId, hash) {
               <td><img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" alt="" /></td>
               <td>
                 <AppIdLink plain :id="g.appId">
-                  {{ g.name || `游戏编号 ${g.appId}` }}
+                  {{ realAppName(g.name) || unnamedAppLabel(g.appId) }}
                 </AppIdLink>
               </td>
               <td>{{ formatPlaytime(g.playtime2Weeks) }}</td>

@@ -182,6 +182,8 @@ const lastAppIdMap = ref({})
 const autoRefreshOnce = new Set()
 const queryTick = ref(0)
 const escapeTick = ref(0)
+const steampyView = ref(null)
+const smisView = ref(null)
 let offBatchProgress = null
 const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = createConfirmState()
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
@@ -534,8 +536,8 @@ async function handleQuery(background) {
   }
   if (selfQueryPages.includes(page.value)) {
     if (!background) {
-      logApp('warn', page.value, '查询', '未输入 AppID，已取消')
-      showToast('请在本页输入 AppID 后查询')
+      logApp('warn', page.value, '查询', '未输入游戏编号，已取消')
+      showToast('请在本页输入游戏编号后查询')
     }
     return
   }
@@ -830,6 +832,21 @@ async function openDashboardNav(target, accountId) {
   page.value = target
 }
 
+async function openProfileNav(target, extra) {
+  if (!target) return
+  if (target === 'achievements') {
+    const n = parseInt(extra, 10)
+    if (n > 0) {
+      lastAppIdMap.value = { ...lastAppIdMap.value, achievements: String(n) }
+      writeLastAppId('achievements', currentSteamId(), n)
+      page.value = 'achievements'
+      await handleAchievementsQuery(n)
+      return
+    }
+  }
+  page.value = target
+}
+
 function refreshCurrentPage() {
   const id = page.value
   if (id === 'players') {
@@ -848,7 +865,19 @@ function refreshCurrentPage() {
     queryTick.value += 1
     return
   }
-  if (id === 'accounts' || id === 'logs' || id === 'steampy' || id === 'smis') return
+  if (id === 'steampy') {
+    steampyView.value?.loadList?.(1)
+    return
+  }
+  if (id === 'smis') {
+    smisView.value?.loadList?.(1)
+    return
+  }
+  if (id === 'accounts') {
+    loadAccounts()
+    return
+  }
+  if (id === 'logs') return
   handleQuery()
 }
 
@@ -861,6 +890,7 @@ function onKeydown(e) {
   if (!(e.ctrlKey || e.metaKey)) return
   if (e.key === 'r' || e.key === 'R') {
     e.preventDefault()
+    refreshCurrentPage()
     return
   }
   if (e.key === 'f' || e.key === 'F') {
@@ -1027,8 +1057,8 @@ onUnmounted(() => {
               <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
               <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
               <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
-              <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入 AppID</template>
-              <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入 AppID 查询</template>
+              <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入游戏编号。游戏未开放成就接口时会失败。</template>
+              <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入游戏编号查询</template>
               <template v-else>选择账号后点击「查询」</template>
             </p>
           </div>
@@ -1117,7 +1147,7 @@ onUnmounted(() => {
             :loading="loading.profile"
             :error="errors.profile"
             @toast="showToast"
-            @navigate="page = $event"
+            @navigate="openProfileNav"
           />
           <OwnedGamesView
             v-else-if="page === 'owned'"
@@ -1240,10 +1270,12 @@ onUnmounted(() => {
           />
           <SteampyCdkView
             v-else-if="page === 'steampy'"
+            ref="steampyView"
             @toast="showToast"
           />
           <SmisExchangeView
             v-else-if="page === 'smis'"
+            ref="smisView"
             @toast="showToast"
           />
           <HikariFieldView

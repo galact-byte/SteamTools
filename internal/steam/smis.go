@@ -28,8 +28,14 @@ func (c *Client) GetSmisExchange(q models.SmisExchangeQuery) (models.SmisExchang
 	items := parseSmisRows(env.Data, q.Model)
 	return models.SmisExchangeResult{
 		Items: items, Page: q.Page, PageSize: smisPageSize,
-		LastPage: len(items) < smisPageSize, AppID: q.AppID, Model: q.Model,
+		LastPage: smisLastPage(len(items)), AppID: q.AppID, Model: q.Model,
 	}, nil
+}
+
+// smisLastPage is true only when this page is short. A full page (exactly
+// pageSize) is treated as "maybe more", not the last page.
+func smisLastPage(n int) bool {
+	return n < smisPageSize
 }
 
 func (c *Client) GetSmisDetail(id, model int) (models.SmisExchangeDetail, error) {

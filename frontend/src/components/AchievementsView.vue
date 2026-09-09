@@ -6,6 +6,7 @@ import AppIdInput from './AppIdInput.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
 import { ownedGamesOf } from '../utils/profileBoard.js'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -97,7 +98,7 @@ function onPickGame() {
 }
 
 async function copySummary() {
-  const name = props.result?.gameName || `AppID ${props.result?.appId}`
+  const name = realAppName(props.result?.gameName) || unnamedAppLabel(props.result?.appId) || '游戏成就'
   const text = `${name}\n总成就 ${total.value} · 已解锁 ${unlocked.value} · 解锁率 ${rate.value} · 最近解锁 ${latestUnlock.value}`
   try {
     await ClipboardSetText(text)
@@ -114,9 +115,7 @@ async function copySummary() {
     :error="error"
     :has-result="!!result"
     empty-icon="🏆"
-    empty-title="从游戏库选择或输入 AppID"
-    empty-description="优先使用当前账号已缓存的拥有游戏。没有缓存时可手动输入 AppID；游戏未开放成就 API 时会失败。"
-    hint="优先读取本账号「拥有游戏」本地缓存。合并 Schema 与玩家解锁状态；游戏不开放成就 API 会返回失败。"
+    empty-title="从游戏库选择或输入游戏编号"
   >
     <template #toolbar>
       <div class="lib-pick">
@@ -125,10 +124,10 @@ async function copySummary() {
           <input v-if="games.length > 80" v-model="libQ" type="search" placeholder="筛选游戏名 / 游戏编号" />
           <select v-model="pickedId" :disabled="!games.length || loading" @change="onPickGame">
             <option value="">{{ games.length ? `已缓存 ${games.length} 款，按时长排序` : '暂无本账号游戏库缓存' }}</option>
-            <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ g.name || ('AppID ' + g.appId) }} ({{ g.appId }})</option>
+            <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ realAppName(g.name) || unnamedAppLabel(g.appId) }} ({{ g.appId }})</option>
           </select>
         </label>
-        <p v-if="!games.length" class="lib-hint">请先在「拥有游戏」查询以缓存游戏库，或在下方手动输入 AppID。</p>
+        <p v-if="!games.length" class="lib-hint">请先在「拥有游戏」查询以缓存游戏库，或在下方手动输入游戏编号。</p>
         <p v-else-if="libQ && !filteredGames.length" class="lib-hint">没有匹配的缓存游戏。</p>
       </div>
       <AppIdInput
@@ -137,7 +136,7 @@ async function copySummary() {
         :initial-text="initialAppId"
         :external-text="fillId"
         button-text="查询成就"
-        placeholder="也可手动输入 AppID，例如 730"
+        placeholder="也可手动输入游戏编号，例如 730"
         @submit="onSubmit"
         @toast="(msg, ms) => emit('toast', msg, ms)"
       />

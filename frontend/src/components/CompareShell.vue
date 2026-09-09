@@ -265,9 +265,6 @@ function submit(force) {
       <p v-else-if="fromCache" class="run-hint">来自 {{ cacheAgeText(cachedAt) || '1 小时内' }}缓存，短时间重复查看未请求 Steam。</p>
       <p v-else-if="error" class="run-hint err">{{ error }}</p>
       <ErrorSummary :items="failures" :accounts="accounts" />
-      <div class="result-slot">
-        <slot />
-      </div>
     </template>
 
     <EmptyState
@@ -277,6 +274,10 @@ function submit(force) {
       :description="config.emptyDescription"
       hint="勾选上方已保存账号即可开始，无需手动输入 SteamID。"
     />
+
+    <div v-show="hasResult" class="result-slot">
+      <slot />
+    </div>
   </div>
 </template>
 

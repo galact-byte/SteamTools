@@ -73,15 +73,18 @@ async function onRefresh() {
 
 <template>
   <div v-if="job.rows.length || job.busy" class="compare">
-    <p class="hint">商店区服价目仅供参考，不保证能购买。未上架显示「本区未上架」。有号只表示本机保存了该区账号。{{ fxOn ? '' : '开启汇率后可比较折合人民币。' }}</p>
-    <div v-if="job.progress" class="bar">
+    <p class="hint">商店区服价目仅供参考，不保证能购买。未上架显示「本区未上架」。有号只表示本机保存了该区账号。{{ fxOn ? '' : '同币种已标出最低价。开启汇率后可比较折合人民币。' }}</p>
+    <div v-if="job.busy && job.progress" class="bar">
       <ProgressBar
         :current="job.progress.current || 0"
         :total="job.progress.total || 0"
         :message="job.progress.message || ''"
       />
-      <button v-if="job.busy" type="button" class="btn" @click="onCancel">取消</button>
-      <button v-else type="button" class="btn" :disabled="occupied" @click="onRefresh">刷新对照</button>
+      <button type="button" class="btn" @click="onCancel">取消</button>
+    </div>
+    <div v-else-if="job.rows.length" class="bar">
+      <span class="muted">对照完成</span>
+      <button type="button" class="btn" :disabled="occupied" @click="onRefresh">刷新对照</button>
       <button type="button" class="btn" :disabled="!canExport" @click="exportOpen = true">导出 Excel</button>
     </div>
     <p v-if="job.error" class="err">{{ job.error }}</p>
@@ -137,9 +140,12 @@ async function onRefresh() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  flex: 0 1 auto;
+  max-height: min(52vh, 640px);
 }
 .hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
 .bar :deep(.progress-wrap) { flex: 1; margin-bottom: 0; min-width: 160px; }
 .btn {
   padding: 6px 12px;
@@ -149,9 +155,11 @@ async function onRefresh() {
   font-size: 12px;
 }
 .err { margin: 0; font-size: 12px; color: var(--danger); }
-.table-wrap { overflow: auto; max-height: 280px; }
+.table-wrap { overflow: auto; flex: 1 1 auto; min-height: 0; }
 .name-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.muted { font-size: 12px; color: var(--muted); }
+.data-table { font-size: 13px; }
+.data-table th { white-space: nowrap; font-size: 12px; }
+.muted { color: var(--muted); }
 .cell { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.tag { font-size: 11px; color: var(--success); font-weight: 600; }
+.tag { font-size: 12px; color: var(--success); font-weight: 600; }
 </style>

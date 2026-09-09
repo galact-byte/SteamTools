@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
+import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -68,7 +69,7 @@ const daysText = computed(() => {
 
         <div class="info-grid">
           <div class="info-tile">
-            <span class="tile-label">Steam昵称</span>
+            <span class="tile-label">昵称</span>
             <span class="tile-value">{{ personaName || '—' }}</span>
           </div>
           <div class="info-tile">
@@ -98,7 +99,7 @@ const daysText = computed(() => {
           <ul>
             <li v-for="g in gameBans" :key="g.appId">
               <strong>
-                <AppIdLink plain :id="g.appId">{{ g.name || `AppID ${g.appId}` }}</AppIdLink>
+                <AppIdLink plain :id="g.appId">{{ realAppName(g.name) || unnamedAppLabel(g.appId) }}</AppIdLink>
               </strong>
               <span class="meta"><template v-if="g.banType">{{ g.banType }}</template><template v-if="g.banStart"> · {{ g.banStart }}</template></span>
             </li>

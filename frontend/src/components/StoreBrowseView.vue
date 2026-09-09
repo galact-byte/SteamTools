@@ -9,7 +9,7 @@ import {
 import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { currencyForRegion } from '../utils/regions.js'
-import { fxEnabled } from '../composables/useFx.js'
+import { fxEnabled, fxUnify } from '../composables/useFx.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
 import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import PriceText from './PriceText.vue'
@@ -24,6 +24,9 @@ import {
   formatNativePrice,
   formatCapCNY,
   parseDisplayCents,
+  parseGameNumber,
+  cardFromBrowseDetails,
+  passesPriceCap,
   TAB_FILTER,
 } from '../utils/storeBrowseFilter.js'
 
@@ -74,6 +77,7 @@ const tagCSV = ref('')
 const catalog = ref([])
 const featured = ref(null)
 const featuredHold = ref(null)
+const appIdLookup = ref(null)
 const priceValue = ref(sliderMaxOf(cc.value))
 const onlyDiscount = ref(false)
 const hideFree = ref(false)
@@ -105,6 +109,7 @@ const priceCap = computed(() => priceCapOf(cc.value))
 const priceStep = computed(() => priceStepOf(cc.value))
 const sliderMax = computed(() => sliderMaxOf(cc.value))
 const anyPrice = computed(() => isAnyPrice(priceValue.value, cc.value))
+const unifyOn = computed(() => fxEnabled.value && fxUnify.value)
 const priceLabel = computed(() => anyPrice.value ? '任意价格' : formatNativePrice(priceValue.value, cc.value))
 const priceCnyHint = computed(() => {
   void fxEnabled.value
@@ -125,15 +130,12 @@ const cards = computed(() => {
   if (onlyDiscountOn.value) rows = rows.filter(g => g.discountPercent > 0)
   if (!anyPrice.value) {
     const cap = Number(priceValue.value) || 0
-    rows = rows.filter(g => {
-      if (freeOf(g)) return !hideFree.value
-      const cents = centsOf(g, false)
-      if (!(cents > 0)) return true
-      const cur = curOf(g)
-      const zero = /^(JPY|KRW|VND|CLP|ISK)$/.test(cur)
-      const amount = zero ? cents : cents / 100
-      return amount <= cap
-    })
+    const unify = unifyOn.value
+    rows = rows.filter(g => passesPriceCap({
+      isFree: freeOf(g),
+      cents: centsOf(g, false),
+      currency: curOf(g),
+    }, { cap, cc: cc.value, unify }))
   }
   const q = search.value.trim().toLowerCase()
   if (q) {
@@ -147,8 +149,13 @@ const cards = computed(() => {
 })
 const emptyText = computed(() => {
   if (error.value) return ''
-  if (!category1.value) return '没有找到符合条件的游戏'
-  if (tagCSV.value) return '没有找到符合条件的游戏'
+  const id = parseGameNumber(search.value)
+  const looked = appIdLookup.value
+  const rawEmpty = !(rawCards.value || []).length
+  if (id && rawEmpty && looked?.id === id) {
+    if (looked.status === 'miss') return `未找到游戏编号 ${id}（已查询商店详情）`
+    if (looked.status === 'error') return `未能查询游戏编号 ${id} 的商店详情`
+  }
   return '没有找到符合条件的游戏'
 })
 
@@ -206,15 +213,41 @@ function featuredItems() {
   return ['topSellers', 'newReleases', 'comingSoon', 'specials'].flatMap(k => hold[k] || [])
 }
 
-function mergeAppIdHits(items, term) {
-  const raw = String(term || '').trim()
-  const id = Number(raw)
-  if (!(id > 0) || String(id) !== raw) return items || []
+function lookupMissStatus(err) {
+  const msg = err?.message || String(err || '')
+  if (/parse|无效|AppID/i.test(msg)) return 'miss'
+  return 'error'
+}
+
+async function mergeAppIdHits(items, term) {
+  const id = parseGameNumber(term)
+  if (!id) {
+    appIdLookup.value = null
+    return items || []
+  }
   const list = items || []
-  const have = new Set(list.map(g => g.appId))
-  if (have.has(id)) return list
-  const extra = featuredItems().filter(g => g.appId === id)
-  return extra.length ? [...extra, ...list] : list
+  if (list.some(g => g.appId === id)) {
+    appIdLookup.value = { id, status: 'ok' }
+    return list
+  }
+  const cached = featuredItems().find(g => g.appId === id)
+  if (cached) {
+    appIdLookup.value = { id, status: 'ok' }
+    return [cached, ...list]
+  }
+  try {
+    const detail = await GetStoreBrowseDetails(id, cc.value, lang.value)
+    const card = cardFromBrowseDetails(detail, cc.value)
+    if (card) {
+      appIdLookup.value = { id, status: 'ok' }
+      return [card, ...list]
+    }
+    appIdLookup.value = { id, status: 'miss' }
+    return list
+  } catch (e) {
+    appIdLookup.value = { id, status: lookupMissStatus(e) }
+    return list
+  }
 }
 
 async function loadFeatured() {
@@ -251,6 +284,7 @@ async function runSearch(reset, force) {
   if (reset) {
     start.value = 0
     list.value = []
+    if (!parseGameNumber(search.value.trim())) appIdLookup.value = null
   }
   const busy = reset ? loading : loadingMore
   busy.value = true
@@ -276,9 +310,10 @@ async function runSearch(reset, force) {
     got = (data.items || []).length
     warning.value = data.warning || (data.fromCache ? cacheAgeText(data.cachedAt) : '')
     let items = data.items || []
-    if (reset && search.value.trim()) items = mergeAppIdHits(items, search.value.trim())
+    if (reset && search.value.trim()) items = await mergeAppIdHits(items, search.value.trim())
+    if (my !== reqSeq) return
     list.value = reset ? items : [...list.value, ...(data.items || [])]
-    total.value = data.total || list.value.length
+    total.value = Math.max(data.total || 0, list.value.length)
     start.value = list.value.length
     if (!search.value.trim()) {
       featuredHold.value = { ...(featuredHold.value || {}), [tab.value]: data.items || [] }
@@ -286,6 +321,18 @@ async function runSearch(reset, force) {
     if (!listMode.value) featured.value = null
   } catch (e) {
     if (my !== reqSeq) return
+    if (reset && parseGameNumber(search.value.trim())) {
+      const items = await mergeAppIdHits([], search.value.trim())
+      if (my !== reqSeq) return
+      if (items.length) {
+        list.value = items
+        total.value = items.length
+        start.value = items.length
+        error.value = ''
+        got = items.length
+        return
+      }
+    }
     if (!list.value.length) error.value = e?.message || String(e)
   } finally {
     if (my === reqSeq) {
@@ -431,6 +478,7 @@ watch(() => props.region, (r) => {
 watch(() => props.mode, () => {
   featured.value = null
   featuredHold.value = null
+  appIdLookup.value = null
 })
 watch(cc, (now, prev) => {
   syncPriceSlider(prev)
