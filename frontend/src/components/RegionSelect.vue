@@ -56,7 +56,8 @@ function onCustom(e) {
 </template>
 
 <style scoped>
-.region-select { display: flex; flex-direction: column; gap: 6px; }
+/* 与全局 .field 保持同一排版，插入表单时不会出现间距参差 */
+.region-select { display: flex; flex-direction: column; gap: var(--sp-2); }
 .region-select.compact { min-width: 160px; }
 label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: center; }

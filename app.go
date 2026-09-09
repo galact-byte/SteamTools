@@ -362,13 +362,19 @@ func (a *App) ResolveVanityURL(vanity, webKey string) (models.ResolveVanityResul
 	vanity = strings.TrimSpace(vanity)
 	webKey = strings.TrimSpace(webKey)
 	if webKey == "" {
+		// 首次添加账号时还没有任何账号，因此先用全局 key，再回落到活动账号
+		var kerr error
+		if webKey, kerr = settings.GlobalWebKey(a.config); kerr != nil {
+			return models.ResolveVanityResult{}, kerr
+		}
+	}
+	if webKey == "" {
 		acc, err := a.activeAccount()
 		if err != nil {
-			return models.ResolveVanityResult{}, err
+			return models.ResolveVanityResult{}, settings.ErrNoWebKey
 		}
 		var kerr error
-		webKey, kerr = settings.GetWebKey(acc)
-		if kerr != nil {
+		if webKey, kerr = settings.ResolveWebKey(a.config, acc); kerr != nil {
 			return models.ResolveVanityResult{}, kerr
 		}
 	}

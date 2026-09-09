@@ -176,6 +176,45 @@ input.sm,
 select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
 
 /* ---------------------------------------------------------------
+   表单字段：标签在上、控件在下的统一排版。
+   设置项与弹窗表单一律用 .field 包裹，不要再在组件里写
+   “.容器 label { flex-direction: column }”——那种写法一旦字段被移到
+   另一个容器就静默失效，退化成浏览器默认的 inline label。
+   --------------------------------------------------------------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* 标签与控件同行，用于数值、开关等短输入 */
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* 字段内的补充说明：跟随字段但不参与标签的加粗层级 */
+.field-hint {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 一组字段的垂直间距 */
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* ---------------------------------------------------------------
    按钮：全项目唯一定义。组件内不得再写 .btn 的尺寸与配色声明，
    只允许保留 align-self / grid-area 一类布局特例。
    用 height + inline-flex 居中而非 padding 撑高，保证含图标的
