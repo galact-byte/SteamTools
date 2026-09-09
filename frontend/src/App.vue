@@ -798,6 +798,11 @@ async function openDashboardProfile(accountId) {
   page.value = 'profile'
   await handleQuery()
 }
+async function openDashboardNav(target, accountId) {
+  if (!target) return
+  if (accountId && accountId !== activeAccountId.value) await handleAccountChange(accountId)
+  page.value = target
+}
 
 function refreshCurrentPage() {
   const id = page.value
@@ -1068,6 +1073,7 @@ onUnmounted(() => {
             :loading="loading.dashboard"
             :error="errors.dashboard"
             @open-profile="openDashboardProfile"
+            @navigate="openDashboardNav"
             @refresh="() => handleQuery(false)"
             @cancel="() => invalidateQuery('dashboard')"
           />
@@ -1082,6 +1088,7 @@ onUnmounted(() => {
             :loading="loading.profile"
             :error="errors.profile"
             @toast="showToast"
+            @navigate="page = $event"
           />
           <OwnedGamesView
             v-else-if="page === 'owned'"

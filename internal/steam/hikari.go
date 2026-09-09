@@ -55,6 +55,7 @@ func (c *Client) PeekHikariShops() models.HikariShopListResult {
 	if !ok {
 		return models.HikariShopListResult{}
 	}
+	cached.Items = mergeHikariNames(cached.Items)
 	return stampHikariList(cached, at, true)
 }
 
@@ -86,14 +87,17 @@ func (c *Client) fetchHikariList() (models.HikariShopListResult, error) {
 }
 
 func mergeHikariNames(items []models.HikariShopItem) []models.HikariShopItem {
-	old, _, ok := loadHikariListCache()
-	if !ok {
-		return items
-	}
 	m := map[string]string{}
-	for _, it := range old.Items {
-		if it.Name != "" {
-			m[it.Slug] = it.Name
+	if old, _, ok := loadHikariListCache(); ok {
+		for _, it := range old.Items {
+			if it.Name != "" {
+				m[it.Slug] = it.Name
+			}
+		}
+	}
+	for slug, name := range hikariDetailNames() {
+		if name != "" && m[slug] == "" {
+			m[slug] = name
 		}
 	}
 	for i, it := range items {

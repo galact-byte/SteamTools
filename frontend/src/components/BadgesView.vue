@@ -111,7 +111,7 @@ function formatXPCell(n) {
             <div class="hint">已解锁徽章总个数</div>
           </div>
           <div class="tile">
-            <div class="lab">总XP值</div>
+            <div class="lab">总经验</div>
             <div class="num">{{ formatXP(progress.totalXP) }}</div>
             <div class="hint">全部徽章累计经验值</div>
           </div>
@@ -131,10 +131,10 @@ function formatXPCell(n) {
               <div class="bar-fill" :style="{ width: progress.pct + '%' }" />
             </div>
             <p class="lv-meta">
-              当前总XP：{{ formatXP(progress.totalXP) }}
+              当前总经验：{{ formatXP(progress.totalXP) }}
               <span class="sep">/</span>
               下一等级所需：{{ formatXP(progress.nextNeed) }}
-              <span class="remain">（还差 {{ formatXP(progress.remain) }} XP 升级）</span>
+              <span class="remain">（还差 {{ formatXP(progress.remain) }} 经验升级）</span>
             </p>
           </div>
         </div>

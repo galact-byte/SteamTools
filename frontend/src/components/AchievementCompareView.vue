@@ -146,7 +146,7 @@ async function exportJSON() {
   <div>
     <p v-if="result?.skipped" class="skip">{{ result.skipReason }}</p>
     <div v-if="result?.gameName" class="game-title">
-      <StoreGameName :app-id="result.appId" :name="result.gameName" />
+      <StoreGameName :app-id="result.appId" :name="result.gameName" @copied="emit('toast', `已复制游戏编号 ${$event}`)" />
     </div>
     <CompareSummary :items="summaryItems" :breakdown="breakdown" breakdown-title="各账号解锁 / 完成率" />
     <div class="toolbar">

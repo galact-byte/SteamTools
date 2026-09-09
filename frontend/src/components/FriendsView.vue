@@ -108,7 +108,6 @@ const noFriends = computed(() => !props.result?.friends?.length)
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 code { font-family: var(--mono); font-size: 12px; }
-.cache-banner, .info-banner { margin: 12px 16px 0; font-size: 12px; }
-.cache-banner { color: var(--warn); }
+.info-banner { margin: 12px 16px 0; font-size: 12px; }
 .data-table tbody tr:nth-child(even) { background: var(--surface-2); }
 </style>

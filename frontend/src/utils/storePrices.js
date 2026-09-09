@@ -1,4 +1,6 @@
 import { logApp } from './errorLog.js'
+import { inferPriceCurrency } from '../composables/useFx.js'
+import { parseDisplayCents } from './storeBrowseFilter.js'
 
 const FETCH_PRICES_KEY = 'steamtools-owned-fetch-prices'
 const SHOW_STORE_KEY = 'steamtools-owned-show-store'
@@ -14,6 +16,18 @@ export function realAppName(name) {
 
 export function displayAppName(item) {
   return realAppName(item?.name) || (item?.appId ? `AppID ${item.appId}` : '')
+}
+
+export function fxPriceProps(text, currency) {
+  const price = String(text || '').trim()
+  const isFree = /免费|free to play|^free$/i.test(price)
+  const cur = inferPriceCurrency(price, currency)
+  return {
+    price,
+    priceCents: isFree ? 0 : parseDisplayCents(price, cur),
+    currency: cur,
+    isFree,
+  }
 }
 
 export function readFetchPricesPref(page = 'owned') {

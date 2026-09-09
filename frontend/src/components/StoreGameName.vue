@@ -1,17 +1,13 @@
 <script setup>
-import { openStoreApp } from '../utils/compareFormat.js'
+import AppIdLink from './AppIdLink.vue'
 
 defineProps({
   appId: { type: [Number, String], default: 0 },
   name: { type: String, default: '' },
 })
+defineEmits(['copied'])
 </script>
 
 <template>
-  <a href="#" class="gname" @click.prevent="openStoreApp(appId)">{{ name || `AppID ${appId}` }}</a>
+  <AppIdLink plain :id="appId" @copied="$emit('copied', $event)">{{ name || `AppID ${appId}` }}</AppIdLink>
 </template>
-
-<style scoped>
-.gname { color: var(--accent); text-decoration: none; cursor: pointer; }
-.gname:hover { text-decoration: underline; }
-</style>

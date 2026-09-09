@@ -3,6 +3,8 @@ import { computed, ref, onMounted } from 'vue'
 import { GetHikariShopDetail, GetHikariShops, PeekHikariShopDetail, PeekHikariShops } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import ToolShell from './ToolShell.vue'
+import PriceText from './PriceText.vue'
+import { fxPriceProps } from '../utils/storePrices.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
 import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
@@ -19,7 +21,16 @@ const detailSeq = ref(0)
 const names = ref({})
 
 const items = computed(() => result.value?.items || [])
-const BRAND = { 'hikari-field': 'Field', 'hikari-pulse': 'Pulse', 'hikari-spark': 'Spark' }
+const BRAND = {
+  'hikari-field': 'Hikari Field',
+  'hikari-pulse': 'Hikari Pulse',
+  'hikari-spark': 'Hikari Spark',
+}
+const BRAND_TIP = {
+  'hikari-field': 'Hikari Field 主品牌货架',
+  'hikari-pulse': 'Hikari Pulse 厂牌货架',
+  'hikari-spark': 'Hikari Spark 厂牌货架',
+}
 
 function cacheHint() {
   return formatUpdatedAgo(result.value?.cachedAt)
@@ -27,8 +38,11 @@ function cacheHint() {
 function brandOf(it) {
   return BRAND[it?.brand] || ''
 }
+function brandTip(it) {
+  return BRAND_TIP[it?.brand] || ''
+}
 function titleOf(it) {
-  return it?.name || names.value[it?.slug] || it?.status || it?.slug || ''
+  return (it?.name || names.value[it?.slug] || '').trim()
 }
 function openUrl(url) {
   if (url) BrowserOpenURL(url)
@@ -91,7 +105,11 @@ async function openDetail(item) {
 
 function applyDetail(data) {
   detail.value = data
-  if (data?.slug && data?.name) names.value = { ...names.value, [data.slug]: data.name }
+  if (data?.slug && data?.name) {
+    names.value = { ...names.value, [data.slug]: data.name }
+    const row = result.value?.items?.find(x => x.slug === data.slug)
+    if (row) row.name = data.name
+  }
 }
 
 onMounted(async () => {
@@ -138,13 +156,12 @@ onMounted(async () => {
       <div v-if="!items.length" class="empty">暂无货架</div>
       <div v-else class="grid">
         <article v-for="it in items" :key="it.slug" class="card" @click="openDetail(it)">
-          <img v-if="it.image" :src="it.image" :alt="titleOf(it)" loading="lazy" />
+          <img v-if="it.image" :src="it.image" :alt="it.status || brandOf(it) || '游戏'" loading="lazy" />
           <div class="body">
-            <div class="name">{{ titleOf(it) }}</div>
             <div class="meta">
               <span v-if="it.status">{{ it.status }}</span>
-              <span v-if="it.price">{{ it.price }}</span>
-              <span v-if="brandOf(it)">{{ brandOf(it) }}</span>
+              <span v-if="it.price"><PriceText v-bind="fxPriceProps(it.price, 'CNY')" /></span>
+              <span v-if="brandOf(it)" :title="brandTip(it)">{{ brandOf(it) }}</span>
             </div>
           </div>
         </article>
@@ -157,7 +174,7 @@ onMounted(async () => {
           <h3>{{ detail.name || titleOf(detail) }}</h3>
           <p class="muted">
             <span v-if="detail.status">{{ detail.status }}</span>
-            <span v-if="detail.price"> · {{ detail.price }}</span>
+            <span v-if="detail.price"> · <PriceText v-bind="fxPriceProps(detail.price, 'CNY')" /></span>
             <span v-if="detail.release"> · {{ detail.release }}</span>
           </p>
           <p v-if="detail.genre || detail.maker" class="muted">
@@ -189,8 +206,8 @@ onMounted(async () => {
 .card:hover { box-shadow: var(--shadow); }
 .card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--surface-2); }
 .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.name { font-size: 14px; font-weight: 600; }
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.meta :deep(.price-text), .muted :deep(.price-text) { display: inline-flex; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .dlg { width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }

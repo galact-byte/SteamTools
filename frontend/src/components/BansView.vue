@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import EmptyState from './EmptyState.vue'
+import AppIdLink from './AppIdLink.vue'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -96,8 +97,10 @@ const daysText = computed(() => {
           <h4>受封禁的游戏</h4>
           <ul>
             <li v-for="g in gameBans" :key="g.appId">
-              <strong>{{ g.name || `AppID ${g.appId}` }}</strong>
-              <span class="meta">AppID {{ g.appId }}<template v-if="g.banType"> · {{ g.banType }}</template><template v-if="g.banStart"> · {{ g.banStart }}</template></span>
+              <strong>
+                <AppIdLink plain :id="g.appId">{{ g.name || `AppID ${g.appId}` }}</AppIdLink>
+              </strong>
+              <span class="meta"><template v-if="g.banType">{{ g.banType }}</template><template v-if="g.banStart"> · {{ g.banStart }}</template></span>
             </li>
           </ul>
         </div>

@@ -31,6 +31,17 @@ export function playtimeOf(row, steamId) {
   return cellOf(row, steamId)?.playtimeForever || 0
 }
 
+export function hasGameOf(row, steamId) {
+  const cell = cellOf(row, steamId)
+  if (cell) return !!cell.hasGame
+  return ownerSteamIdsOf(row).includes(String(steamId))
+}
+
+export function formatOwnedPlaytime(row, steamId) {
+  if (!hasGameOf(row, steamId)) return '—'
+  return formatPlaytime(playtimeOf(row, steamId))
+}
+
 export function ownerSteamIdsOf(row) {
   const cells = row?.cells || []
   if (cells.length) return cells.filter(c => c.hasGame).map(c => String(c.steamId || '')).filter(Boolean)

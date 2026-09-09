@@ -35,7 +35,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
         v-model="search"
         type="search"
         class="search-input"
-        placeholder="本地搜索…"
+        placeholder="搜索"
       />
       <div v-if="exportName" class="export-btns">
         <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportCSV(exportName)">导出 CSV</button>

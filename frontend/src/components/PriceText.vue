@@ -14,7 +14,7 @@ const props = defineProps({
 })
 
 const cur = computed(() => String(props.currency || '').toUpperCase())
-const alreadyCny = computed(() => !cur.value || cur.value === 'CNY')
+const alreadyCny = computed(() => !cur.value || cur.value === 'CNY' || cur.value === 'RMB')
 const cny = computed(() => toCNY(props.priceCents, props.currency))
 const fxMissing = computed(() => fxEnabled.value && !props.isFree && !props.unqueried && !props.failed && rateMissing(props.currency))
 const showFx = computed(() => fxEnabled.value && !props.isFree && !props.unqueried && !fxMissing.value && !alreadyCny.value && cny.value > 0)

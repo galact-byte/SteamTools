@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import {
   ExportWishlistFromResultJSON,
   ExportWishlistFromResultCSV,
@@ -40,6 +41,11 @@ const props = defineProps({
 const emit = defineEmits(['toast'])
 const exportOpen = ref(false)
 const fetchPrices = ref(readFetchPricesPref('wishlist'))
+const search = ref('')
+const sortKey = ref('')
+const sortDir = ref('desc')
+const visibleLimit = ref(200)
+const PAGE_SIZE = 200
 
 const exportFields = [
   { key: 'name', label: '游戏名', accessor: r => realAppName(r.name) },
@@ -65,7 +71,31 @@ const items = computed(() => {
     return it
   })
 })
-const exportRows = computed(() => gamesForPriceExport(items.value, fetchPrices.value))
+const filteredItems = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  let list = items.value
+  if (q) {
+    list = list.filter(it => {
+      const name = String(displayAppName(it) || it.name || '').toLowerCase()
+      return name.includes(q) || String(it.appId).includes(q)
+    })
+  }
+  const key = sortKey.value
+  if (!key) return list
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...list].sort((a, b) => {
+    const va = sortValue(a, key)
+    const vb = sortValue(b, key)
+    if (va == null && vb == null) return 0
+    if (va == null) return 1
+    if (vb == null) return -1
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir
+    return String(va).localeCompare(String(vb), 'zh-CN') * dir
+  })
+})
+const visibleItems = computed(() => filteredItems.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredItems.value.length > visibleLimit.value)
+const exportRows = computed(() => gamesForPriceExport(filteredItems.value, fetchPrices.value))
 const currentAccount = computed(() => props.accounts.find(a => a.isActive) || props.accounts[0] || null)
 const currentTokens = computed(() => {
   const a = currentAccount.value
@@ -78,6 +108,43 @@ function formatDate(ts) {
   const d = new Date(ts * 1000)
   return d.toLocaleDateString('zh-CN')
 }
+
+function sortValue(it, key) {
+  if (key === 'discountPercent') return Number(it.discountPercent) || 0
+  if (key === 'dateAdded') return Number(it.dateAdded) || 0
+  if (key === 'priority') return Number(it.priority) || 0
+  if (key === 'name') return displayAppName(it) || it.name || ''
+  return it[key]
+}
+
+function toggleSort(key) {
+  if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  else {
+    sortKey.value = key
+    sortDir.value = ['discountPercent', 'dateAdded', 'priority'].includes(key) ? 'desc' : 'asc'
+  }
+}
+
+function sortMark(key) {
+  if (sortKey.value !== key) return ''
+  return sortDir.value === 'asc' ? ' ↑' : ' ↓'
+}
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortKey, sortDir], () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+watch(() => props.result, () => {
+  search.value = ''
+  sortKey.value = ''
+  sortDir.value = 'desc'
+  visibleLimit.value = PAGE_SIZE
+})
 
 async function startEnrich(opts = {}) {
   if (!fetchPrices.value) return
@@ -178,56 +245,70 @@ async function exportCSV() {
         />
       </div>
       <div class="panel-head">
-        <span>共 {{ result.count }} 款愿望单游戏</span>
+        <span>
+          共 {{ result.count }} 款愿望单游戏
+          <template v-if="items.length && filteredItems.length !== items.length">，筛选后 {{ filteredItems.length }} 款</template>
+        </span>
         <label class="check">
           <input v-model="fetchPrices" type="checkbox" />
           补全商店价格
         </label>
         <div class="export-actions">
-          <button class="btn" @click="exportJSON">导出 JSON</button>
-          <button class="btn" @click="exportCSV">导出 CSV</button>
-          <button class="btn" @click="exportOpen = true">导出 Excel</button>
+          <button class="btn" :disabled="!filteredItems.length" @click="exportJSON">导出 JSON</button>
+          <button class="btn" :disabled="!filteredItems.length" @click="exportCSV">导出 CSV</button>
+          <button class="btn" :disabled="!filteredItems.length" @click="exportOpen = true">导出 Excel</button>
         </div>
       </div>
       <div v-if="items.length === 0" class="empty-state">
         <strong>无愿望单数据</strong>
         <p>{{ result.warning || '该账号愿望单可能未公开' }}</p>
       </div>
-      <div v-else class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>名称</th>
-              <th style="width:80px">优先级</th>
-              <th style="width:160px">价格</th>
-              <th style="width:120px">添加日期</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in items" :key="item.appId">
-              <td class="name-cell" :title="displayAppName(item)">
-                <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
-                  {{ displayAppName(item) }}
-                </AppIdLink>
-              </td>
-              <td>{{ item.priority }}</td>
-              <td>
-                <span v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.cc === accountCC && !wishlistStoreJob.map[item.appId]" class="muted">补全中</span>
-                <span v-else-if="item.priceFailed" class="fail-cell" :title="item.storeFailReason || item.failReason || '获取失败'">获取失败</span>
-                <PriceText
-                  v-else
-                  :price="item.price"
-                  :price-cents="item.priceCents"
-                  :currency="item.currency"
-                  :is-free="item.isFree"
-                  :unqueried="!fetchPrices"
-                />
-              </td>
-              <td>{{ formatDate(item.dateAdded) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template v-else>
+        <div class="toolbar">
+          <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / 游戏编号" />
+        </div>
+        <div v-if="!filteredItems.length" class="empty-state">
+          <strong>无匹配游戏</strong>
+          <p>尝试调整搜索条件</p>
+        </div>
+        <div v-else class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
+                <th style="width:80px" class="sortable" @click="toggleSort('priority')">优先级{{ sortMark('priority') }}</th>
+                <th style="width:160px">价格</th>
+                <th style="width:88px" class="sortable" @click="toggleSort('discountPercent')">折扣{{ sortMark('discountPercent') }}</th>
+                <th style="width:120px" class="sortable" @click="toggleSort('dateAdded')">添加日期{{ sortMark('dateAdded') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in visibleItems" :key="item.appId">
+                <td class="name-cell" :title="displayAppName(item)">
+                  <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
+                    {{ displayAppName(item) }}
+                  </AppIdLink>
+                </td>
+                <td>{{ item.priority }}</td>
+                <td>
+                  <span v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.cc === accountCC && !wishlistStoreJob.map[item.appId]" class="muted">补全中</span>
+                  <PriceText
+                    :price="item.price"
+                    :price-cents="item.priceCents"
+                    :currency="item.currency"
+                    :is-free="item.isFree"
+                    :failed="!!item.priceFailed"
+                    :unqueried="!fetchPrices"
+                  />
+                </td>
+                <td>{{ item.discountPercent ? `-${item.discountPercent}%` : '—' }}</td>
+                <td>{{ formatDate(item.dateAdded) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredItems.length - visibleLimit }} 款</div>
+        </div>
+      </template>
     </template>
     <ExportPicker
       :open="exportOpen"
@@ -296,6 +377,35 @@ async function exportCSV() {
   flex-wrap: wrap;
 }
 
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-input {
+  min-width: 180px;
+  flex: 1;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.sortable { cursor: pointer; user-select: none; }
+.sortable:hover { color: var(--accent); }
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .check {
   display: flex;
   align-items: center;
@@ -331,12 +441,6 @@ async function exportCSV() {
   flex: 1;
 }
 
-.fail-cell {
-  color: var(--muted);
-  font-size: 12px;
-  cursor: help;
-}
-
 .warn-banner.enrich-banner {
   margin: 8px 16px 0;
   display: flex;
@@ -346,7 +450,7 @@ async function exportCSV() {
 }
 .warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 
 .table-wrap {
   flex: 1;
@@ -378,10 +482,4 @@ code {
   font-size: 12px;
 }
 .copy-id { cursor: copy; }
-
-.cache-banner {
-  padding: 8px 16px 0;
-  font-size: 12px;
-  color: var(--warn);
-}
 </style>

@@ -34,7 +34,7 @@ export function steamAmount(cents, currency) {
 export function toCNY(cents, currency) {
   const cur = String(currency || 'CNY').toUpperCase()
   const amount = steamAmount(cents, cur)
-  if (cur === 'CNY') return amount
+  if (cur === 'CNY' || cur === 'RMB') return amount
   const rate = mergedRates.value[cur]
   if (!rate || rate <= 0) return 0
   return amount * rate
@@ -42,7 +42,25 @@ export function toCNY(cents, currency) {
 
 export function formatCNY(n) {
   if (!n || n <= 0) return ''
-  return `¥${n.toFixed(1)}`
+  return `¥${n.toFixed(2)}`
+}
+
+export function inferPriceCurrency(text, explicit) {
+  const ex = String(explicit || '').toUpperCase()
+  if (ex) return ex
+  const s = String(text || '')
+  if (/HK\$|HKD/i.test(s)) return 'HKD'
+  if (/NT\$|TWD/i.test(s)) return 'TWD'
+  if (/€|EUR/i.test(s)) return 'EUR'
+  if (/£|GBP/i.test(s)) return 'GBP'
+  if (/₽|RUB/i.test(s)) return 'RUB'
+  if (/₹|INR/i.test(s)) return 'INR'
+  if (/₩|KRW/i.test(s)) return 'KRW'
+  if (/₺|TRY/i.test(s)) return 'TRY'
+  if (/₴|UAH/i.test(s)) return 'UAH'
+  if (/\$|USD/i.test(s)) return 'USD'
+  if (/¥|￥|元|CNY|RMB/i.test(s)) return 'CNY'
+  return ''
 }
 
 export function applyRatesDTO(dto) {
@@ -69,7 +87,7 @@ function logFxPull(dto) {
 
 export function rateMissing(currency) {
   const cur = String(currency || '').toUpperCase()
-  if (!cur || cur === 'CNY') return false
+  if (!cur || cur === 'CNY' || cur === 'RMB') return false
   const rate = mergedRates.value[cur]
   return !rate || rate <= 0
 }

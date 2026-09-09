@@ -17,7 +17,7 @@ import {
   recOf,
 } from '../utils/genreEnrich.js'
 import { readSnapshots, diffSnapshots } from '../utils/librarySnapshots.js'
-import { LAST_PLAYED_BUCKETS, PLAYTIME_BUCKETS, matchLastPlayed } from '../utils/libraryStats.js'
+import { LAST_PLAYED_BUCKETS, PLAYTIME_BUCKETS, matchLastPlayed, matchUnplayedFree, matchUnplayedPaid, matchReviewTier } from '../utils/libraryStats.js'
 import {
   readShowStorePref,
   writeShowStorePref,
@@ -40,6 +40,7 @@ import { formatAccountSelectLabel } from '../utils/accountCaption.js'
 import { regionShort } from '../utils/regions.js'
 import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
 import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP } from '../utils/failKind.js'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -74,6 +75,9 @@ const search = ref('')
 const sortKey = ref('playtimeForever')
 const sortDir = ref('desc')
 const genreFilter = ref('')
+const unplayedFree = ref(false)
+const unplayedPaid = ref(false)
+const reviewTierFilter = ref('')
 const exportOpen = ref(false)
 const histExportOpen = ref(false)
 const histOpen = ref(false)
@@ -112,6 +116,9 @@ const allGenres = computed(() => {
 
 const filteredGames = computed(() => {
   let list = games.value
+  if (unplayedFree.value) list = list.filter(matchUnplayedFree)
+  if (unplayedPaid.value) list = list.filter(matchUnplayedPaid)
+  if (reviewTierFilter.value) list = list.filter(g => matchReviewTier(g, reviewTierFilter.value))
   if (onlyDLC.value) list = list.filter(g => !!g.parentAppId)
   else if (hideDLC.value) list = list.filter(g => !g.parentAppId)
   if (hideZeroFree.value) list = list.filter(g => !(g.isFree && !(g.playtimeForever > 0)))
@@ -155,6 +162,7 @@ const filteredGames = computed(() => {
 })
 
 const visibleGames = computed(() => filteredGames.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredGames.value.length > visibleLimit.value)
 
 function sortValue(g, key) {
   if (key === 'reviewRate') return Number.isFinite(g.reviewRate) ? g.reviewRate : -1
@@ -217,6 +225,7 @@ watch(() => [
   search.value, sortKey.value, sortDir.value, hideDLC.value, onlyDLC.value, hideZeroFree.value,
   minPlaytime.value, maxPlaytime.value, recentlyPlayedDays.value, lastPlayedBucket.value,
   genreFilter.value, onlyDiscounted.value, onlyHighReviews.value, libTab.value,
+  unplayedFree.value, unplayedPaid.value, reviewTierFilter.value,
 ], () => {
   visibleLimit.value = PAGE_SIZE
 })
@@ -350,10 +359,13 @@ function applyFocus(f) {
   recentlyPlayedDays.value = 0
   lastPlayedBucket.value = f.lastPlayedBucket || ''
   genreFilter.value = f.genre || ''
+  unplayedFree.value = !!f.unplayedFree
+  unplayedPaid.value = !!f.unplayedPaid
+  reviewTierFilter.value = f.reviewTier || ''
   search.value = f.search || (f.appId ? String(f.appId) : '')
   highlightAppId.value = f.appId || 0
-  if (f.showStore || f.discountOnly) showStore.value = true
-  if (f.showReviews) showReviews.value = true
+  if (f.showStore || f.discountOnly || f.unplayedFree || f.unplayedPaid) showStore.value = true
+  if (f.showReviews || f.reviewTier) showReviews.value = true
   nextTick(() => {
     if (f.appId) {
       const idx = filteredGames.value.findIndex(g => g.appId === f.appId)
@@ -388,7 +400,9 @@ const filterChips = computed(() => {
   if (bucket) {
     chips.push({ id: 'playtimeBucket', label: `时长 ${bucket.label}` })
   } else if (!(minPlaytime.value > 0) && maxPlaytime.value === 1) {
-    chips.push({ id: 'maxPlaytime', label: '未玩过' })
+    if (!unplayedFree.value && !unplayedPaid.value) {
+      chips.push({ id: 'maxPlaytime', label: '未玩过' })
+    }
   } else {
     if (minPlaytime.value > 0) chips.push({ id: 'minPlaytime', label: `最低时长 ${minPlaytime.value} 分钟` })
     if (maxPlaytime.value != null && maxPlaytime.value > 0) {
@@ -402,6 +416,9 @@ const filterChips = computed(() => {
     chips.push({ id: 'recentlyPlayedDays', label: `最近 ${recentlyPlayedDays.value} 天游玩` })
   }
   if (genreFilter.value) chips.push({ id: 'genre', label: `标签：${genreFilter.value}` })
+  if (unplayedFree.value) chips.push({ id: 'unplayedFree', label: '未玩过的免费游戏' })
+  if (unplayedPaid.value) chips.push({ id: 'unplayedPaid', label: '未玩过的付费游戏' })
+  if (reviewTierFilter.value) chips.push({ id: 'reviewTier', label: `评测：${reviewTierFilter.value}` })
   if (onlyDiscounted.value) chips.push({ id: 'discount', label: '仅折扣' })
   if (onlyHighReviews.value) chips.push({ id: 'highReviews', label: '好评率≥80%' })
   const q = search.value.trim()
@@ -421,6 +438,9 @@ function clearChip(id) {
   else if (id === 'lastPlayedBucket') lastPlayedBucket.value = ''
   else if (id === 'recentlyPlayedDays') recentlyPlayedDays.value = 0
   else if (id === 'genre') genreFilter.value = ''
+  else if (id === 'unplayedFree') unplayedFree.value = false
+  else if (id === 'unplayedPaid') unplayedPaid.value = false
+  else if (id === 'reviewTier') reviewTierFilter.value = ''
   else if (id === 'discount') onlyDiscounted.value = false
   else if (id === 'highReviews') onlyHighReviews.value = false
   else if (id === 'search') {
@@ -440,6 +460,9 @@ function clearFilters() {
   recentlyPlayedDays.value = 0
   lastPlayedBucket.value = ''
   genreFilter.value = ''
+  unplayedFree.value = false
+  unplayedPaid.value = false
+  reviewTierFilter.value = ''
   search.value = ''
   highlightAppId.value = 0
 }
@@ -447,6 +470,7 @@ function clearFilters() {
 function loadMore() {
   visibleLimit.value += PAGE_SIZE
 }
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
 
 function toggleSort(key) {
   if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
@@ -737,7 +761,9 @@ async function exportCSV() {
                 <span v-else-if="storeKind(g) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
                 <span v-else-if="storeKind(g) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
                 <span v-else-if="g.unsupported" class="muted" :title="g.storeFailReason || '该区服暂不支持'">该区服暂不支持</span>
-                <span v-else-if="g.priceFailed" class="fail-cell" :title="g.storeFailReason || '获取失败'">获取失败</span>
+                <span v-else-if="g.priceFailed">
+                  <PriceText failed :price="g.price" :price-cents="g.priceCents" :currency="g.currency" :is-free="g.isFree" />
+                </span>
                 <span v-else class="price-cell">
                   <PriceText
                     :price="g.price"
@@ -746,7 +772,13 @@ async function exportCSV() {
                     :is-free="g.isFree"
                     :low="!!g.isDiscounted"
                   />
-                  <span v-if="g.isDiscounted && g.initialPrice && !g.isFree" class="strike">{{ g.initialPrice }}</span>
+                  <span v-if="g.isDiscounted && g.initialPrice && !g.isFree" class="strike">
+                    <PriceText
+                      :price="g.initialPrice"
+                      :price-cents="g.initialCents"
+                      :currency="g.currency"
+                    />
+                  </span>
                   <span v-if="g.isDiscounted && !g.priceFailed && !g.unsupported && !storeIgnored(g) && !storeKind(g)" class="disc-tag">-{{ g.discountPercent }}%</span>
                   <span v-if="g.storeFallback && g.storeCacheCc" class="tag cc" :title="'来自' + regionShort(g.storeCacheCc) + '缓存，非当前区服实时价'">{{ regionShort(g.storeCacheCc) }}</span>
                 </span>
@@ -774,11 +806,7 @@ async function exportCSV() {
             </tr>
           </tbody>
         </table>
-        <div v-if="filteredGames.length > visibleLimit" class="load-more">
-          <button type="button" class="btn" @click="loadMore">
-            加载更多（还有 {{ filteredGames.length - visibleLimit }} 款）
-          </button>
-        </div>
+        <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredGames.length - visibleLimit }} 款</div>
       </div>
     </template>
 
@@ -888,7 +916,7 @@ async function exportCSV() {
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
 .table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 .data-table { min-width: 100%; }
 .data-table th,
 .data-table td { vertical-align: middle; }
@@ -920,6 +948,7 @@ async function exportCSV() {
 .tag.lock { background: var(--surface-2); color: var(--muted); }
 .disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
 .strike { color: var(--muted); text-decoration: line-through; font-size: 12px; }
+.strike :deep(.now) { font-weight: 400; }
 .fail-cell { color: var(--muted); font-size: 12px; cursor: help; }
 .rate { font-weight: 700; }
 .rate.good { color: var(--success); }
@@ -933,7 +962,7 @@ async function exportCSV() {
 .warn-banner.enrich-banner { margin: 8px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .empty-state { padding: 32px; text-align: center; color: var(--muted); }
 .muted { color: var(--muted); font-size: 12px; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110; }

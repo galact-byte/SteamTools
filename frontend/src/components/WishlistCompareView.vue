@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { ExportWishlistCompareCSV } from '../../wailsjs/go/main/App'
 import { logExport } from '../utils/errorLog.js'
 import { collectFailedPriceItems, logPriceEnrichFailures, logNameFailures, realAppName } from '../utils/storePrices.js'
@@ -24,6 +25,8 @@ const search = ref('')
 const sortKey = ref('discount')
 const sortDir = ref('desc')
 const tab = ref('intersection')
+const PAGE_SIZE = 200
+const visibleLimit = ref(PAGE_SIZE)
 
 const job = computed(() => compareState.wishlist)
 const result = computed(() => job.value.result)
@@ -87,6 +90,27 @@ const filteredRows = computed(() => {
     return (va - vb) * dir
   })
 })
+
+const visibleRows = computed(() => filteredRows.value.slice(0, visibleLimit.value))
+const hasMore = computed(() => filteredRows.value.length > visibleLimit.value)
+
+function loadMore() {
+  visibleLimit.value += PAGE_SIZE
+}
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
+
+watch([search, sortKey, sortDir, tab], () => {
+  visibleLimit.value = PAGE_SIZE
+})
+
+watch(
+  () => [!!result.value, tabs.value.map(t => t.id).join('\0')],
+  ([hasResult, joined]) => {
+    if (!hasResult) return
+    const ids = joined ? String(joined).split('\0') : []
+    if (!ids.includes(tab.value)) tab.value = ids[0] || 'intersection'
+  },
+)
 
 const deals = computed(() => discountedRows(intersection.value, 1))
 const hotDeals = computed(() => discountedRows(intersection.value, 50))
@@ -234,8 +258,8 @@ async function exportCSV() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in filteredRows" :key="row.appId">
-            <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" /></td>
+          <tr v-for="row in visibleRows" :key="row.appId">
+            <td><StoreGameName :app-id="row.appId" :name="realAppName(row.name)" @copied="emit('toast', `已复制游戏编号 ${$event}`)" /></td>
             <OwnersCountCell :row="row" :accounts="accounts" :total="validIds.length" />
             <td :class="{ hot: (row.discountPercent || 0) >= 50 }">
               <PriceText
@@ -271,6 +295,7 @@ async function exportCSV() {
           </tr>
         </tbody>
       </table>
+      <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredRows.length - visibleLimit }} 款</div>
     </div>
     <ExportPicker
       :open="exportOpen"
@@ -298,4 +323,5 @@ async function exportCSV() {
 .sortable { cursor: pointer; user-select: none; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .hot :deep(.now), .hot :deep(.price-text) { color: var(--danger); font-weight: 700; }
+.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 </style>

@@ -171,9 +171,9 @@ async function copySummary() {
       </div>
       <div class="tools">
         <div class="tabs">
-          <button type="button" :class="{ active: tab === 'all' }" @click="tab = 'all'">全部成就</button>
+          <button type="button" :class="{ active: tab === 'all' }" @click="tab = 'all'">全部</button>
           <button type="button" :class="{ active: tab === 'unlocked' }" @click="tab = 'unlocked'">已解锁</button>
-          <button type="button" :class="{ active: tab === 'locked' }" @click="tab = 'locked'">未解锁成就</button>
+          <button type="button" :class="{ active: tab === 'locked' }" @click="tab = 'locked'">未解锁</button>
         </div>
         <input v-model="search" type="search" class="search-input" placeholder="按名称 / 描述搜索" />
       </div>
@@ -204,11 +204,11 @@ async function copySummary() {
                 <strong>{{ a.displayName || a.apiName }}</strong>
                 <div v-if="a.hidden && !a.achieved" class="hidden-tag">隐藏</div>
               </td>
-              <td class="desc">{{ a.description || '-' }}</td>
+              <td class="desc">{{ a.description || '—' }}</td>
               <td>
                 <span class="st" :class="a.achieved ? 'ok' : 'off'">{{ a.achieved ? '已解锁' : '未解锁' }}</span>
               </td>
-              <td>{{ a.unlockTime || '-' }}</td>
+              <td>{{ a.unlockTime || '—' }}</td>
             </tr>
           </tbody>
         </table>

@@ -58,7 +58,6 @@ function validAppId(appId) {
     empty-icon="📊"
     empty-title="Steam 官方公开榜单"
     empty-description="无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。"
-    hint="无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。"
   >
     <template #toolbar>
       <div class="chart-tools">
@@ -143,7 +142,7 @@ function validAppId(appId) {
   color: var(--muted);
 }
 .tab.active {
-  background: rgba(26, 159, 255, 0.12);
+  background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
   font-weight: 600;

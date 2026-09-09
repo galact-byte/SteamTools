@@ -10,7 +10,7 @@ import {
   peekGenreCache,
   failedGenreIds,
 } from '../utils/genreEnrich.js'
-import { fxEnabled } from '../composables/useFx.js'
+import { fxEnabled, fxUnify } from '../composables/useFx.js'
 import { logExport } from '../utils/errorLog.js'
 import {
   ownedStoreJob,
@@ -75,7 +75,10 @@ const cachedOwned = computed(() => {
 })
 const rawGames = computed(() => props.ownedResult?.games || cachedOwned.value?.games || [])
 const games = computed(() => rawGames.value.map(g => overlayOwnedGame(g, true, true)))
-const stats = computed(() => computeLibraryStats(games.value, ownedGenreJob.map, { fxOn: fxEnabled.value }))
+const stats = computed(() => computeLibraryStats(games.value, ownedGenreJob.map, {
+  fxOn: fxEnabled.value,
+  unify: fxUnify.value,
+}))
 const missingTags = computed(() => missingGenreIdsFromMap(rawGames.value.map(g => g.appId), ownedGenreJob.map))
 const storeCoverage = computed(() => {
   return rawGames.value.filter(g => {
@@ -183,6 +186,18 @@ function openLastPlayed(item) {
 
 function openGenre(item) {
   openOwned({ genre: item.label || item.id })
+}
+
+function openReviewTier(item) {
+  openOwned({ reviewTier: item.label || item.id, showReviews: true })
+}
+
+function openUnplayedFree() {
+  openOwned({ unplayedFree: true, showStore: true })
+}
+
+function openUnplayedPaid() {
+  openOwned({ unplayedPaid: true, showStore: true })
 }
 
 async function exportReport() {
@@ -365,17 +380,17 @@ function submitSingle() {
               <div class="tile">
                 <div class="num">{{ stats.value.initialText }}</div>
                 <div class="lab">原价总估值</div>
-                <div v-if="stats.value.initialCny" class="hint">≈ {{ stats.value.initialCny }}</div>
+                <div v-if="stats.value.initialHint" class="hint">{{ stats.value.initialHint }}</div>
               </div>
               <div class="tile">
                 <div class="num">{{ stats.value.currentText }}</div>
                 <div class="lab">当前价总估值</div>
-                <div v-if="stats.value.currentCny" class="hint">≈ {{ stats.value.currentCny }}</div>
+                <div v-if="stats.value.currentHint" class="hint">{{ stats.value.currentHint }}</div>
               </div>
               <div class="tile">
                 <div class="num">{{ stats.value.avgText }}</div>
                 <div class="lab">平均单款价格</div>
-                <div class="hint">按已补全条目计算</div>
+                <div class="hint">{{ stats.value.avgHint || '按已补全条目计算' }}</div>
               </div>
               <div class="tile clickable" role="button" @click="openOwned({ discountOnly: true, showStore: true })">
                 <div class="num">{{ stats.value.discountCount }}</div>
@@ -407,7 +422,9 @@ function submitSingle() {
                 </thead>
                 <tbody>
                   <tr v-for="g in stats.sleeping" :key="g.appId" class="clickable" @click="openGame(g.appId)">
-                    <td>{{ g.name }}</td>
+                    <td @click.stop>
+                      <AppIdLink plain :id="g.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">{{ g.name }}</AppIdLink>
+                    </td>
                     <td>{{ g.lastPlayed }}</td>
                     <td>{{ g.text }}</td>
                   </tr>
@@ -417,17 +434,17 @@ function submitSingle() {
             </div>
           </div>
           <div class="cards three">
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openUnplayedFree">
               <div class="num">{{ stats.gifts.zeroFree }}</div>
               <div class="lab">未玩过的免费游戏</div>
               <div class="hint">喜加一（需商店信息识别免费）</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openUnplayedPaid">
               <div class="num">{{ stats.gifts.zeroPaid }}</div>
               <div class="lab">未玩过的付费游戏</div>
               <div class="hint">买了还没玩</div>
             </div>
-            <div class="tile">
+            <div class="tile clickable" role="button" @click="openOwned({ maxPlaytime: 1 })">
               <div class="num">{{ stats.gifts.zeroPct }}</div>
               <div class="lab">未玩过占比</div>
               <div class="hint">共 {{ stats.gifts.zeroCount }} 款</div>
@@ -451,7 +468,7 @@ function submitSingle() {
             </div>
             <div class="box">
               <h4>好评等级分布</h4>
-              <StatsVBarChart :items="stats.reviewTiers" />
+              <StatsVBarChart :items="stats.reviewTiers" @select="openReviewTier" />
             </div>
             <div class="split">
               <div class="box">
@@ -550,7 +567,7 @@ function submitSingle() {
 .warn-banner.enrich-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 .warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: #b8dcf5; color: #1a5a8a; }
+.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .appid-bar { display:flex; align-items:center; gap:10px; padding:8px 0 12px; flex-wrap:wrap; }
 .appid-bar label { font-size:12px; font-weight:600; color:var(--muted); }
 .appid-bar input { width:120px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-family:var(--mono); }

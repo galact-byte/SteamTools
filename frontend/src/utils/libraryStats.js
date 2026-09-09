@@ -1,4 +1,4 @@
-import { steamAmount, toCNY, formatCNY, ZERO_DEC } from '../composables/useFx.js'
+import { steamAmount, toCNY, formatCNY, ZERO_DEC, rateMissing } from '../composables/useFx.js'
 
 export const PLAYTIME_BUCKETS = [
   { id: 'pt-0-1', label: '0-1小时', min: 0, max: 60 },
@@ -10,10 +10,10 @@ export const PLAYTIME_BUCKETS = [
 
 export const LAST_PLAYED_BUCKETS = [
   { id: 'lp-7d', label: '近7天', minDays: 0, maxDays: 7 },
-  { id: 'lp-30d', label: '近30天', minDays: 7, maxDays: 30 },
-  { id: 'lp-90d', label: '近90天', minDays: 30, maxDays: 90 },
-  { id: 'lp-180d', label: '近半年', minDays: 90, maxDays: 180 },
-  { id: 'lp-year', label: '1年以上', minDays: 180, maxDays: Infinity },
+  { id: 'lp-30d', label: '近7–30天', minDays: 7, maxDays: 30 },
+  { id: 'lp-90d', label: '近30–90天', minDays: 30, maxDays: 90 },
+  { id: 'lp-180d', label: '近90天–半年', minDays: 90, maxDays: 180 },
+  { id: 'lp-year', label: '半年以上', minDays: 180, maxDays: Infinity },
   { id: 'lp-never', label: '从未游玩', never: true },
 ]
 
@@ -77,14 +77,47 @@ export function reviewTier(rate, scoreDesc) {
   return '差评如潮'
 }
 
-export function computeLibraryStats(games, genreMap, { fxOn } = {}) {
+function rowPriceAmounts(g) {
+  const current = g.isFree ? 0 : (g.priceCents || 0)
+  let init = g.initialCents || 0
+  if (!init && g.isDiscounted && g.discountPercent > 0 && current > 0) {
+    init = Math.round(current / (1 - g.discountPercent / 100))
+  }
+  if (!init) init = current
+  if (g.isFree) init = 0
+  return { init, current, currency: String(g.currency || '').toUpperCase() }
+}
+
+function addCents(by, currency, cents) {
+  const cur = currency || '—'
+  by[cur] = (by[cur] || 0) + (cents || 0)
+}
+
+function formatGrouped(by) {
+  const parts = Object.entries(by)
+    .filter(([, v]) => v > 0)
+    .map(([c, v]) => formatMoney(v, c === '—' ? '' : c))
+  return parts.join(' · ')
+}
+
+function formatCnyTotal(n) {
+  return n > 0 ? formatCNY(n) : '¥0.00'
+}
+
+function canConvert(currency) {
+  const cur = String(currency || '').toUpperCase()
+  if (!cur || cur === 'CNY' || cur === 'RMB') return true
+  return !rateMissing(cur)
+}
+
+export function computeLibraryStats(games, genreMap, { fxOn, unify } = {}) {
   const list = games || []
   const total = list.length
   const totalMinutes = list.reduce((s, g) => s + (g.playtimeForever || 0), 0)
   const dlcCount = list.filter(g => g.parentAppId > 0).length
   const zeroCount = list.filter(g => !(g.playtimeForever > 0)).length
-  const weekAgo = Date.now() / 1000 - 7 * 86400
-  const recent7 = list.filter(g => g.rtimeLastPlayed >= weekAgo).length
+  const lp7 = LAST_PLAYED_BUCKETS.find(b => b.id === 'lp-7d')
+  const recent7 = list.filter(g => matchLastPlayed(g, lp7)).length
 
   const overview = {
     total,
@@ -141,36 +174,65 @@ export function computeLibraryStats(games, genreMap, { fxOn } = {}) {
 
   const priced = list.filter(g => !g.priceFailed && !g.unsupported && (g.isFree || g.priceCents > 0 || g.currency))
   const storeReady = priced.length
-  let initialSum = 0
-  let currentSum = 0
+  const byInit = {}
+  const byCurrent = {}
+  let initialCnySum = 0
+  let currentCnySum = 0
   let currency = ''
   let discountCount = 0
+  let convertible = 0
   for (const g of priced) {
-    if (!g.isFree && g.currency) currency = currency || g.currency
-    const cur = g.priceCents || 0
-    let init = g.initialCents || 0
-    if (!init && g.isDiscounted && g.discountPercent > 0 && cur > 0) {
-      init = Math.round(cur / (1 - g.discountPercent / 100))
-    }
-    if (!init) init = cur
-    if (g.isFree) {
-      init = 0
-    }
-    initialSum += init
-    currentSum += g.isFree ? 0 : cur
+    const amt = rowPriceAmounts(g)
+    if (!g.isFree && amt.currency) currency = currency || amt.currency
+    addCents(byInit, amt.currency, amt.init)
+    addCents(byCurrent, amt.currency, amt.current)
     if (g.isDiscounted) discountCount += 1
+    if (fxOn && canConvert(amt.currency)) {
+      initialCnySum += toCNY(amt.init, amt.currency || 'CNY')
+      currentCnySum += toCNY(amt.current, amt.currency || 'CNY')
+      convertible += 1
+    }
   }
-  const avgCents = storeReady ? Math.round(currentSum / storeReady) : 0
+  const nativeInit = formatGrouped(byInit)
+  const nativeCurrent = formatGrouped(byCurrent)
+  const currencyKeys = Object.keys(byCurrent).filter(c => c && c !== '—')
+  const singleCur = currencyKeys.length <= 1
+  const showUnify = !!(fxOn && unify && convertible)
+  const cnyInit = fxOn && convertible ? formatCnyTotal(initialCnySum) : ''
+  const cnyCurrent = fxOn && convertible ? formatCnyTotal(currentCnySum) : ''
+  let avgText = '—'
+  let avgHint = ''
+  if (storeReady) {
+    if (showUnify) {
+      avgText = formatCnyTotal(currentCnySum / storeReady)
+      avgHint = singleCur ? formatMoney(Math.round((byCurrent[currencyKeys[0] || currency] || 0) / storeReady), currency) : ''
+    } else if (singleCur) {
+      avgText = formatMoney(Math.round((byCurrent[currencyKeys[0] || currency] || 0) / storeReady), currency)
+      avgHint = fxOn && convertible ? `≈ ${formatCnyTotal(currentCnySum / storeReady)}` : ''
+    } else if (fxOn && convertible) {
+      avgText = '多种货币'
+      avgHint = `≈ ${formatCnyTotal(currentCnySum / storeReady)}`
+    } else {
+      avgText = '多种货币'
+    }
+  }
   const value = {
     storeReady,
     currency,
-    initialSum,
-    currentSum,
-    initialText: formatMoney(initialSum, currency),
-    currentText: formatMoney(currentSum, currency),
-    avgText: formatMoney(avgCents, currency),
-    initialCny: fxOn ? formatCNY(toCNY(initialSum, currency)) : '',
-    currentCny: fxOn ? formatCNY(toCNY(currentSum, currency)) : '',
+    initialSum: Object.values(byInit).reduce((s, n) => s + n, 0),
+    currentSum: Object.values(byCurrent).reduce((s, n) => s + n, 0),
+    initialText: showUnify ? cnyInit : (nativeInit || formatMoney(0, currency)),
+    currentText: showUnify ? cnyCurrent : (nativeCurrent || formatMoney(0, currency)),
+    avgText,
+    initialHint: showUnify
+      ? (nativeInit && nativeInit !== cnyInit ? nativeInit : '')
+      : (cnyInit && nativeInit !== cnyInit ? `≈ ${cnyInit}` : ''),
+    currentHint: showUnify
+      ? (nativeCurrent && nativeCurrent !== cnyCurrent ? nativeCurrent : '')
+      : (cnyCurrent && nativeCurrent !== cnyCurrent ? `≈ ${cnyCurrent}` : ''),
+    avgHint,
+    initialCny: cnyInit,
+    currentCny: cnyCurrent,
     discountCount,
     discountPct: pct(discountCount, storeReady || total),
   }
@@ -193,8 +255,8 @@ export function computeLibraryStats(games, genreMap, { fxOn } = {}) {
       text: formatPlaytime(g.playtimeForever),
     }))
 
-  const zeroFree = list.filter(g => !(g.playtimeForever > 0) && g.isFree).length
-  const zeroPaid = list.filter(g => !(g.playtimeForever > 0) && !g.isFree && (g.currency || g.priceCents > 0 || g.unsupported)).length
+  const zeroFree = list.filter(matchUnplayedFree).length
+  const zeroPaid = list.filter(matchUnplayedPaid).length
   const gifts = {
     zeroFree,
     zeroPaid,
@@ -256,10 +318,25 @@ export function computeLibraryStats(games, genreMap, { fxOn } = {}) {
 }
 
 export function matchLastPlayed(g, bucket) {
+  if (!bucket) return false
   if (bucket.never) return !(g.playtimeForever > 0)
   if (!(g.playtimeForever > 0)) return false
   const d = daysSince(g.rtimeLastPlayed)
   return d >= bucket.minDays && d < bucket.maxDays
+}
+
+export function matchUnplayedFree(g) {
+  return !(g.playtimeForever > 0) && !!g.isFree
+}
+
+export function matchUnplayedPaid(g) {
+  return !(g.playtimeForever > 0) && !g.isFree && !!(g.currency || g.priceCents > 0 || g.unsupported)
+}
+
+export function matchReviewTier(g, label) {
+  if (!label || g.reviewFailed) return false
+  if (!(g.reviewRate >= 0 || g.totalReviews > 0 || g.reviewScore)) return false
+  return reviewTier(g.reviewRate, g.reviewScore) === label
 }
 
 export function buildStatsSheets(stats, extra = {}) {

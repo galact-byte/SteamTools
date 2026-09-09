@@ -29,7 +29,7 @@ const props = defineProps({
   ownedResult: { type: Object, default: null },
   wishlistResult: { type: Object, default: null },
 })
-const emit = defineEmits(['toast'])
+const emit = defineEmits(['toast', 'navigate'])
 
 const profile = computed(() => props.result?.profile || null)
 const games = computed(() => ownedGamesOf(props.steamId, props.ownedResult))
@@ -129,12 +129,12 @@ onMounted(() => ensureGenreHooks())
       </div>
 
       <div v-if="showOverview" class="cards">
-        <div class="tile">
+        <div class="tile clickable" role="button" title="打开拥有游戏" @click="emit('navigate', 'owned')">
           <div class="num">{{ hasOwned ? games.length + ' 款' : '—' }}</div>
           <div class="lab">拥有游戏</div>
           <div v-if="!hasOwned" class="hint">暂无游戏库缓存</div>
         </div>
-        <div class="tile">
+        <div class="tile clickable" role="button" title="打开游戏统计" @click="emit('navigate', 'gamestats')">
           <div class="num">{{ hasOwned ? hoursCardText(totalMinutes) : '—' }}</div>
           <div class="lab">总游戏时长</div>
           <div v-if="!hasOwned" class="hint">暂无游戏库缓存</div>
@@ -144,7 +144,7 @@ onMounted(() => ensureGenreHooks())
           <div class="lab">已解锁成就</div>
           <div class="hint">完成率 {{ ach.rate }}% · 已查询 {{ ach.gameCount }} 款</div>
         </div>
-        <div class="tile">
+        <div class="tile clickable" role="button" title="打开愿望单" @click="emit('navigate', 'wishlist')">
           <div class="num">{{ wishCount == null ? '—' : wishCount + ' 款' }}</div>
           <div class="lab">愿望单</div>
           <div v-if="wishCount == null" class="hint">暂无愿望单缓存</div>
@@ -157,7 +157,7 @@ onMounted(() => ensureGenreHooks())
           <ol v-if="topPlay.length" class="rank">
             <li v-for="(g, i) in topPlay" :key="g.appId">
               <span class="idx">{{ i + 1 }}</span>
-              <StoreGameName :app-id="g.appId" :name="g.name" />
+              <StoreGameName :app-id="g.appId" :name="g.name" @copied="emit('toast', `已复制游戏编号 ${$event}`)" />
               <span class="val">{{ g.text }}</span>
             </li>
           </ol>
@@ -182,7 +182,7 @@ onMounted(() => ensureGenreHooks())
             <li v-for="(a, i) in ach.recent" :key="i">
               <div class="t">{{ a.name }}</div>
               <div class="s">
-                <StoreGameName :app-id="a.appId" :name="a.game" />
+                <StoreGameName :app-id="a.appId" :name="a.game" @copied="emit('toast', `已复制游戏编号 ${$event}`)" />
                 · {{ a.at }}
               </div>
             </li>
@@ -193,7 +193,7 @@ onMounted(() => ensureGenreHooks())
           <h3>最近活动</h3>
           <ul class="list">
             <li v-for="g in recent" :key="g.appId">
-              <StoreGameName :app-id="g.appId" :name="g.name || `AppID ${g.appId}`" />
+              <StoreGameName :app-id="g.appId" :name="g.name || `AppID ${g.appId}`" @copied="emit('toast', `已复制游戏编号 ${$event}`)" />
               <div class="s">上次游玩 {{ g.lastPlayed || '—' }}</div>
             </li>
           </ul>
@@ -286,6 +286,8 @@ onMounted(() => ensureGenreHooks())
   border-radius: 10px;
   background: var(--surface-2);
 }
+.tile.clickable { cursor: pointer; }
+.tile.clickable:hover { border-color: var(--accent); }
 .num { font-size: 22px; font-weight: 700; line-height: 1.3; }
 .lab { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .hint { font-size: 11px; color: var(--muted); margin-top: 2px; }

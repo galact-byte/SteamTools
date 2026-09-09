@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { GetHumbleBundleDetail, PeekHumbleBundleDetail } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import ToolShell from './ToolShell.vue'
+import PriceText from './PriceText.vue'
+import { fxPriceProps } from '../utils/storePrices.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
 
 const props = defineProps({
@@ -19,6 +21,10 @@ const detailSeq = ref(0)
 
 function cacheHint() {
   return formatUpdatedAgo(props.result?.cachedAt)
+}
+
+function humbleCurrency(detail) {
+  return (detail?.tiers || []).find(t => t.currency)?.currency || ''
 }
 
 function fmtWhen(s) {
@@ -70,7 +76,6 @@ async function openDetail(item) {
     empty-icon="🎁"
     empty-title="Humble 游戏捆绑"
     empty-description="无需账号与 Web API Key。读取 Humble 当前 /games 捆绑，价格跟随站点地区。"
-    hint="数据来自 Humble 站点前端，无官方文档，可能变更或限流。"
   >
     <template #toolbar>
       <div class="tools">
@@ -104,12 +109,16 @@ async function openDetail(item) {
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
           <p class="muted">
-            <span v-if="detail.minPrice">最低 {{ detail.minPrice }}</span>
-            <span v-if="detail.msrp"> · 总值 {{ detail.msrp }}</span>
+            <span v-if="detail.minPrice">最低 <PriceText v-bind="fxPriceProps(detail.minPrice, humbleCurrency(detail))" /></span>
+            <span v-if="detail.msrp"> · 总值 <PriceText v-bind="fxPriceProps(detail.msrp, humbleCurrency(detail))" /></span>
             <span v-if="detail.endAt"> · 截止 {{ fmtWhen(detail.endAt) }}</span>
           </p>
           <section v-for="t in detail.tiers" :key="t.id" class="tier">
-            <h4>{{ t.price || t.header }} <span v-if="t.header && t.price" class="muted">{{ t.header }}</span></h4>
+            <h4>
+              <PriceText v-if="t.price" v-bind="fxPriceProps(t.price, t.currency || humbleCurrency(detail))" />
+              <template v-else>{{ t.header }}</template>
+              <span v-if="t.header && t.price" class="muted"> {{ t.header }}</span>
+            </h4>
             <ul>
               <li v-for="g in t.items" :key="g.machineName">{{ g.name }}</li>
             </ul>
@@ -127,6 +136,7 @@ async function openDetail(item) {
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn:disabled { opacity: 0.55; }
 .muted { font-size: 12px; color: var(--muted); }
+.muted :deep(.price-text), h4 :deep(.price-text) { display: inline-flex; }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 .grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }

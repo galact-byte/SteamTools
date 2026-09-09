@@ -20,6 +20,8 @@ var (
 	hikariHPRe     = regexp.MustCompile(`(?s)class="game-hp"[\s\S]{0,500}?href="(https://[^"]+)"`)
 )
 
+const hikariDetailCacheVersion = 2
+
 type hikariDetailCacheFile struct {
 	Version int                             `json:"version"`
 	Items   map[string]hikariDetailCacheRec `json:"items"`
@@ -126,14 +128,28 @@ func hikariIntro(body string) string {
 		return ""
 	}
 	rest := body[i:]
-	w, pic, end := strings.Index(rest, `class="wrap"`), strings.Index(rest, `class="intro-pic"`), strings.Index(rest, "</section>")
-	if w < 0 || end < 0 {
+	w := strings.Index(rest, `class="wrap"`)
+	if w < 0 {
 		return ""
 	}
-	if pic > w && pic < end {
+	rest = rest[w:]
+	gt := strings.Index(rest, ">")
+	if gt < 0 {
+		return ""
+	}
+	rest = rest[gt+1:]
+	end := len(rest)
+	if pic := strings.Index(rest, `class="intro-pic"`); pic >= 0 {
 		end = pic
 	}
-	return stripHikariHTML(rest[w:end])
+	if sec := strings.Index(rest, "</section>"); sec >= 0 && sec < end {
+		end = sec
+	}
+	chunk := rest[:end]
+	if lt := strings.LastIndex(chunk, "<"); lt >= 0 && !strings.Contains(chunk[lt:], ">") {
+		chunk = chunk[:lt]
+	}
+	return stripHikariHTML(chunk)
 }
 
 func stripHikariHTML(s string) string {
@@ -182,7 +198,7 @@ func loadHikariDetailCache(slug string) (models.HikariShopDetailResult, time.Tim
 		return models.HikariShopDetailResult{}, time.Time{}, false
 	}
 	var d hikariDetailCacheFile
-	if json.Unmarshal(raw, &d) != nil || d.Items == nil {
+	if json.Unmarshal(raw, &d) != nil || d.Items == nil || d.Version < hikariDetailCacheVersion {
 		return models.HikariShopDetailResult{}, time.Time{}, false
 	}
 	rec, ok := d.Items[slug]
@@ -196,15 +212,38 @@ func loadHikariDetailCache(slug string) (models.HikariShopDetailResult, time.Tim
 	return rec.Result, at, true
 }
 
+func hikariDetailNames() map[string]string {
+	hikariDetailMu.Lock()
+	defer hikariDetailMu.Unlock()
+	out := map[string]string{}
+	raw, err := os.ReadFile(hikariDetailPath())
+	if err != nil {
+		return out
+	}
+	var d hikariDetailCacheFile
+	if json.Unmarshal(raw, &d) != nil || d.Items == nil {
+		return out
+	}
+	for slug, rec := range d.Items {
+		if rec.Result.Name != "" {
+			out[slug] = rec.Result.Name
+		}
+	}
+	return out
+}
+
 func saveHikariDetailCache(slug string, result models.HikariShopDetailResult) {
 	hikariDetailMu.Lock()
 	defer hikariDetailMu.Unlock()
 	if os.MkdirAll(settings.ConfigDir(), 0o755) != nil {
 		return
 	}
-	d := hikariDetailCacheFile{Version: 1, Items: map[string]hikariDetailCacheRec{}}
+	d := hikariDetailCacheFile{Version: hikariDetailCacheVersion, Items: map[string]hikariDetailCacheRec{}}
 	if raw, err := os.ReadFile(hikariDetailPath()); err == nil {
-		_ = json.Unmarshal(raw, &d)
+		var old hikariDetailCacheFile
+		if json.Unmarshal(raw, &old) == nil && old.Version >= hikariDetailCacheVersion && old.Items != nil {
+			d.Items = old.Items
+		}
 	}
 	if d.Items == nil {
 		d.Items = map[string]hikariDetailCacheRec{}

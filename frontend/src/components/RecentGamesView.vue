@@ -74,6 +74,5 @@ function iconURL(appId, hash) {
 .game-icon { width:32px; height:32px; border-radius:4px; }
 code { font-family:var(--mono); font-size:12px; }
 .info-banner { margin:12px 16px 0; }
-.cache-banner { padding:8px 16px 0; font-size:12px; color:var(--warn); }
 .data-table tbody tr:nth-child(even) { background: var(--surface-2); }
 </style>

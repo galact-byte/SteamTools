@@ -1,8 +1,11 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { GetSteamGalDetail, GetSteamGalList, PeekSteamGalDetail, PeekSteamGalList } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import ToolShell from './ToolShell.vue'
+import PriceText from './PriceText.vue'
+import { fxPriceProps } from '../utils/storePrices.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
 import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
@@ -111,6 +114,12 @@ async function enterKind(nextKind, page, append) {
   }
 }
 
+function loadNextPage() {
+  if (!hasMore.value || loading.value || moreBusy.value) return
+  return enterKind(kind.value, (result.value?.page || 1) + 1, true)
+}
+const { sentinel } = useInfiniteScroll(loadNextPage, { hasMore, busy: moreBusy, disabled: loading })
+
 async function openDetail(item) {
   const slug = item?.slug
   if (!slug) return
@@ -197,16 +206,18 @@ onMounted(async () => {
             <div class="name">{{ it.name }}</div>
             <div class="meta">
               <span v-if="it.discount">{{ it.discount }}</span>
-              <span v-if="it.price">{{ it.price }}</span>
-              <span v-if="it.original && it.discount" class="orig">{{ it.original }}</span>
+              <span v-if="it.price"><PriceText v-bind="fxPriceProps(it.price)" /></span>
+              <span v-if="it.original && it.discount" class="orig">
+                <PriceText v-bind="fxPriceProps(it.original)" />
+              </span>
               <span v-if="showReview(it.review)">好评 {{ it.review }}</span>
               <span v-if="it.maker">{{ it.maker }}</span>
             </div>
           </div>
         </article>
       </div>
-      <div v-if="hasMore" class="more">
-        <button type="button" class="btn" :disabled="loading || moreBusy" @click="enterKind(kind, (result.page || 1) + 1, true)">加载更多</button>
+      <div v-if="hasMore" ref="sentinel" class="more">
+        <span class="muted">{{ moreBusy ? '加载更多…' : '还有更多' }}</span>
       </div>
     </template>
     <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
@@ -215,8 +226,8 @@ onMounted(async () => {
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
           <p class="muted">
-            <span v-if="detail.price">当前 {{ detail.price }}</span>
-            <span v-if="detail.lowest"> · 史低 {{ detail.lowest }}</span>
+            <span v-if="detail.price">当前 <PriceText v-bind="fxPriceProps(detail.price)" /></span>
+            <span v-if="detail.lowest"> · 史低 <PriceText v-bind="fxPriceProps(detail.lowest)" /></span>
             <span v-if="showReview(detail.review)"> · 好评 {{ detail.review }}</span>
           </p>
           <p v-if="detail.maker || detail.alias" class="muted">
@@ -252,8 +263,10 @@ onMounted(async () => {
 .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .name { font-size: 14px; font-weight: 600; }
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.meta :deep(.price-text), .muted :deep(.price-text) { display: inline-flex; }
 .orig { text-decoration: line-through; }
-.more { padding: 0 16px 16px; }
+.orig :deep(.now) { font-weight: 400; }
+.more { padding: 8px 16px 16px; text-align: center; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .dlg { width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }

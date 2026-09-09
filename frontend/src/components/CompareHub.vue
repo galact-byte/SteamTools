@@ -23,7 +23,12 @@ function hubKind(id) {
 
 const kind = ref(hubKind(props.initialKind))
 const revealed = ref(!!(compareState[hubKind(props.initialKind)]?.result))
-const runSeq = ref(0)
+const viewGen = ref(Object.fromEntries(COMPARE_HUB_KINDS.map(k => [k.id, 0])))
+
+function payloadKey(p) {
+  if (!p) return ''
+  return `${p.steamIds || ''}|${p.includeZero ? 1 : 0}|${p.appId || 0}`
+}
 
 watch(() => props.initialKind, (v) => { kind.value = hubKind(v) })
 watch(kind, (k) => {
@@ -31,6 +36,15 @@ watch(kind, (k) => {
   revealed.value = !!(compareState[k]?.result)
   emit('update:kind', k)
 }, { immediate: true })
+
+const VIEW_BY_KIND = {
+  library: LibraryCompareView,
+  wishlist: WishlistCompareView,
+  achievement: AchievementCompareView,
+  friends: FriendsCompareView,
+  playtime: PlaytimeStatsView,
+}
+const resultView = computed(() => VIEW_BY_KIND[kind.value] || LibraryCompareView)
 
 const config = computed(() => COMPARE_CONFIGS[kind.value])
 const job = computed(() => compareState[kind.value] || {})
@@ -42,10 +56,14 @@ const restoreAppId = computed(() => {
 
 async function onSubmit(payload) {
   const k = kind.value
+  const prevKey = payloadKey(comparePayloadOf(k))
   const mode = await replaceCompare(k, payload)
   if (kind.value !== k) return
-  if (mode !== 'cache') runSeq.value += 1
   revealed.value = true
+  const nextKey = payloadKey(comparePayloadOf(k))
+  if (mode === 'run' || prevKey !== nextKey) {
+    viewGen.value = { ...viewGen.value, [k]: (viewGen.value[k] || 0) + 1 }
+  }
   if (mode === 'cache') emit('toast', '已使用 1 小时内缓存')
 }
 </script>
@@ -70,36 +88,14 @@ async function onSubmit(payload) {
     @cancel="cancelCompare(kind)"
     @toast="emit('toast', $event)"
   >
-    <LibraryCompareView
-      v-if="kind === 'library'"
-      :key="'library-' + runSeq"
-      :accounts="accounts"
-      @toast="emit('toast', $event)"
-    />
-    <WishlistCompareView
-      v-else-if="kind === 'wishlist'"
-      :key="'wishlist-' + runSeq"
-      :accounts="accounts"
-      @toast="emit('toast', $event)"
-    />
-    <AchievementCompareView
-      v-else-if="kind === 'achievement'"
-      :key="'achievement-' + runSeq"
-      :accounts="accounts"
-      @toast="emit('toast', $event)"
-    />
-    <FriendsCompareView
-      v-else-if="kind === 'friends'"
-      :key="'friends-' + runSeq"
-      :accounts="accounts"
-      @toast="emit('toast', $event)"
-    />
-    <PlaytimeStatsView
-      v-else-if="kind === 'playtime'"
-      :key="'playtime-' + runSeq"
-      :accounts="accounts"
-      @toast="emit('toast', $event)"
-      @navigate="emit('navigate', $event)"
-    />
+    <KeepAlive :max="5">
+      <component
+        :is="resultView"
+        :key="kind + '-' + (viewGen[kind] || 0)"
+        :accounts="accounts"
+        @toast="emit('toast', $event)"
+        @navigate="emit('navigate', $event)"
+      />
+    </KeepAlive>
   </CompareShell>
 </template>
