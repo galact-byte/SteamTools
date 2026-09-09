@@ -21,8 +21,8 @@ import (
 const (
 	userAgent       = "SteamTools/1.0"
 	storeBrowserUA  = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
-	minRequestGap   = 250 * time.Millisecond
-	appDetailsBatch = 1 // Steam appdetails 拒绝多个 appids；并发由 enrichWorkers 承担
+	minRequestGap   = 400 * time.Millisecond
+	appDetailsBatch = 1 // Steam appdetails 拒绝多个 appids；商店补全串行，评测/其它走 enrichWorkers
 	summariesBatch  = 100
 	reviewsBatch    = enrichBatchSize
 )
@@ -30,6 +30,8 @@ const (
 type Client struct {
 	reqMu          sync.Mutex
 	lastReq        time.Time
+	lastStoreReq   time.Time
+	storeSlowUntil atomic.Int64
 	detailMu       sync.Mutex
 	details        map[string]models.AppDetailItem
 	reviewMu       sync.Mutex
@@ -88,15 +90,49 @@ func (c *Client) throttle() {
 	_ = c.throttleCtx(context.Background())
 }
 
+func (c *Client) noteStoreHTTP429() {
+	c.storeSlowUntil.Store(time.Now().Add(storeSlowGap).UnixNano())
+}
+
+func (c *Client) storeHTTPGap() time.Duration {
+	if time.Now().UnixNano() < c.storeSlowUntil.Load() {
+		return storeSlowGap
+	}
+	return storeWorkerGap
+}
+
+func isStoreHost(host string) bool {
+	return strings.Contains(strings.ToLower(host), "store.steampowered.com")
+}
+
 func (c *Client) throttleCtx(ctx context.Context) error {
+	return c.throttleGapCtx(ctx, minRequestGap, false)
+}
+
+func (c *Client) throttleStoreHTTP(ctx context.Context) error {
+	return c.throttleGapCtx(ctx, c.storeHTTPGap(), true)
+}
+
+func (c *Client) throttleGapCtx(ctx context.Context, gap time.Duration, store bool) error {
 	c.reqMu.Lock()
 	defer c.reqMu.Unlock()
+	if store && !c.lastStoreReq.IsZero() {
+		if wait := gap - time.Since(c.lastStoreReq); wait > 0 {
+			if err := sleepCtx(ctx, wait); err != nil {
+				return err
+			}
+		}
+	}
 	if wait := minRequestGap - time.Since(c.lastReq); wait > 0 {
 		if err := sleepCtx(ctx, wait); err != nil {
 			return err
 		}
 	}
-	c.lastReq = time.Now()
+	now := time.Now()
+	c.lastReq = now
+	if store {
+		c.lastStoreReq = now
+	}
 	return nil
 }
 
@@ -131,7 +167,11 @@ func (c *Client) postJSONExtra(ctx context.Context, rawURL string, payload []byt
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := c.throttleCtx(ctx); err != nil {
+	if isStoreHost(rawURL) {
+		if err := c.throttleStoreHTTP(ctx); err != nil {
+			return nil, 0, err
+		}
+	} else if err := c.throttleCtx(ctx); err != nil {
 		return nil, 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawURL, bytes.NewReader(payload))
@@ -174,6 +214,7 @@ func (c *Client) finishHTTP(req *http.Request) ([]byte, int, error) {
 		return nil, resp.StatusCode, wrapNet(err)
 	}
 	if resp.StatusCode == 429 {
+		c.noteStoreHTTP429()
 		return body, resp.StatusCode, ErrRateLimited
 	}
 	return body, resp.StatusCode, nil
@@ -198,14 +239,20 @@ func (c *Client) doGETExtra(ctx context.Context, rawURL string, params url.Value
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if throttle {
-		if err := c.throttleCtx(ctx); err != nil {
-			return nil, 0, err
-		}
-	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, 0, wrapNet(err)
+	}
+	if throttle {
+		var terr error
+		if isStoreHost(u.Host) {
+			terr = c.throttleStoreHTTP(ctx)
+		} else {
+			terr = c.throttleCtx(ctx)
+		}
+		if terr != nil {
+			return nil, 0, terr
+		}
 	}
 	if len(params) > 0 {
 		u.RawQuery = params.Encode()
@@ -254,6 +301,7 @@ func (c *Client) doGETExtra(ctx context.Context, rawURL string, params url.Value
 		return nil, resp.StatusCode, wrapNet(err)
 	}
 	if resp.StatusCode == 429 {
+		c.noteStoreHTTP429()
 		return body, resp.StatusCode, ErrRateLimited
 	}
 	return body, resp.StatusCode, nil

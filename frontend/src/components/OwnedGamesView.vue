@@ -33,14 +33,17 @@ import {
   refreshOneStore,
   refreshOneReview,
   overlayOwnedGame,
+  storeItemOf,
+  reviewItemOf,
   gamesForOwnedExport,
 } from '../utils/ownedEnrich.js'
 import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import { rememberGameNames } from '../utils/gameNameIndex.js'
 import { familySharedGames, accountExtraCcs, uniqueAppIds, storeCcByAppId } from '../utils/familyLibrary.js'
+import { catalogGroupsFromAccounts, pairCountOfGroups } from '../utils/storeCatalog.js'
 import { formatAccountSelectLabel } from '../utils/accountCaption.js'
 import { regionShort, storeCC } from '../utils/regions.js'
-import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp } from '../utils/enrichIgnore.js'
+import { enrichIgnore, isIgnored, isIgnoredAny, unignoreApp, globalIgnoreAccount } from '../utils/enrichIgnore.js'
 import { failKindOf, REGION_LABEL, NODATA_LABEL, REGION_TIP, NODATA_TIP, FETCH_FAIL_LABEL } from '../utils/failKind.js'
 import {
   PRICE_COMPARE_MAX,
@@ -125,9 +128,12 @@ const familyRaw = computed(() =>
   familySharedGames(props.accountId, rawGames.value, props.accounts)
 )
 const sourceRaw = computed(() => libTab.value === 'family' ? familyRaw.value : rawGames.value)
-const games = computed(() => sourceRaw.value.map(g =>
-  overlayOwnedGame(g, showStore.value, showReviews.value)
-))
+const games = computed(() => {
+  const ccMap = storeCcMap()
+  return sourceRaw.value.map(g =>
+    overlayOwnedGame(g, showStore.value, showReviews.value, ccMap[g.appId] || accountCC.value)
+  )
+})
 const histDiff = computed(() => {
   const list = snapshots.value
   if (!list[snapA.value] || !list[snapB.value]) return { added: [], removed: [] }
@@ -309,6 +315,7 @@ function enrichOpts(extra = {}) {
     extraCcs: accountExtraCcs(props.accounts),
     familyIds: familyRaw.value.map(g => g.appId),
     ccById: storeCcMap(),
+    accounts: props.accounts,
     ...extra,
   }
 }
@@ -317,7 +324,7 @@ function startStore(opts = {}) {
   if (!showStore.value) return
   const ids = enrichAppIds()
   if (!ids.length) return
-  maybeLargeHint(ids.length, 'store')
+  maybeLargeHint(pairCountOfGroups(catalogGroupsFromAccounts(props.accounts)) || ids.length, 'store')
   enqueueStoreTask(props.accountId, ids, props.region || 'CN', enrichOpts({ silent: !!opts.silent }))
 }
 
@@ -325,7 +332,7 @@ function startReviews(opts = {}) {
   if (!showReviews.value) return
   const ids = enrichAppIds()
   if (!ids.length) return
-  maybeLargeHint(ids.length, 'review')
+  maybeLargeHint(pairCountOfGroups(catalogGroupsFromAccounts(props.accounts)) || ids.length, 'review')
   enqueueReviewTask(props.accountId, ids, props.region || 'CN', enrichOpts({ silent: !!opts.silent }))
 }
 
@@ -583,32 +590,42 @@ function rateClass(n) {
   return ''
 }
 function storePending(g) {
-  return showStore.value && ownedStoreJob.busy && !ownedStoreJob.map[g.appId]
+  const cc = storeCcMap()[g.appId] || accountCC.value
+  return showStore.value && ownedStoreJob.busy && !storeItemOf(g.appId, cc)
 }
 function reviewPending(g) {
-  return showReviews.value && ownedReviewJob.busy && !ownedReviewJob.map[g.appId]
+  const cc = storeCcMap()[g.appId] || accountCC.value
+  return showReviews.value && ownedReviewJob.busy && !reviewItemOf(g.appId, cc)
 }
 function genrePending(id) {
   return (ownedGenreJob.busy || ownedStoreJob.busy) && !recOf(id)
 }
+function gameCc(g) {
+  return storeCcMap()[g.appId] || accountCC.value
+}
+function isIgnoredHere(type, appId, cc) {
+  return isIgnored(type, appId, props.accountId) || isIgnored(type, appId, globalIgnoreAccount(cc))
+}
 function genreIgnored(id) {
   void enrichIgnore.rev
-  if (!isIgnored('genre', id, props.accountId)) return false
+  const cc = storeCcMap()[id] || accountCC.value
+  if (!isIgnoredHere('genre', id, cc)) return false
   return genrePending(id) || isGenreFailed(id) || !primaryGenre(id)
 }
 function storeIgnored(g) {
   void enrichIgnore.rev
-  if (!isIgnored('store', g.appId, props.accountId)) return false
+  if (!isIgnoredHere('store', g.appId, gameCc(g))) return false
   return storePending(g) || g.priceFailed || g.unsupported || (!g.price && !g.isFree)
 }
 function reviewIgnored(g) {
   void enrichIgnore.rev
-  if (!isIgnored('review', g.appId, props.accountId)) return false
+  if (!isIgnoredHere('review', g.appId, gameCc(g))) return false
   return reviewPending(g) || g.reviewFailed || failKindOf({ failKind: g.reviewFailKind, failReason: g.reviewFailReason })
 }
 function rowIgnored(g) {
   void enrichIgnore.rev
-  return isIgnoredAny(g.appId, props.accountId)
+  const cc = gameCc(g)
+  return isIgnoredAny(g.appId, props.accountId) || isIgnoredAny(g.appId, globalIgnoreAccount(cc))
 }
 function storeKind(g) {
   return failKindOf({ failKind: g.storeFailKind, failReason: g.storeFailReason, unsupported: g.unsupported })

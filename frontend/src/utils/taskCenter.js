@@ -1,9 +1,17 @@
 import { computed, reactive } from 'vue'
 import { gameNameOf } from './gameNameIndex.js'
-import { filterIgnored, ignoreIds, isEmptyDataFail, isIgnored, clearIgnored } from './enrichIgnore.js'
-import { classifyIgnoreKind, failKindOf, isClassifiedFail, REQUEST_LABEL, FETCH_FAIL_LABEL } from './failKind.js'
+import { filterIgnored, ignoreIds, isEmptyDataFail, isIgnored, clearIgnored, globalIgnoreAccount } from './enrichIgnore.js'
+import { classifyIgnoreKind, failKindOf, isClassifiedFail, REQUEST_LABEL, FETCH_FAIL_LABEL, FAIL_KIND_REGION, FAIL_KIND_NODATA } from './failKind.js'
 import { bumpEnrich } from './egg.js'
 import { realAppName, unnamedAppLabel } from './storePrices.js'
+import {
+  GLOBAL_TASK_ACCOUNT,
+  isGlobalTaskAccount,
+  mergeCcGroups,
+  uniqueIdsFromGroups,
+  groupsFromFailedItems,
+  pairCountOfGroups,
+} from './storeCatalog.js'
 
 export const TASK_META = {
   store: { name: '补全商店信息（含标签）' },
@@ -33,9 +41,15 @@ export const taskCenter = reactive({
   tasks: [],
 })
 
+function isCurrentAccountTask(t, aid) {
+  const ta = t.accountId || 'none'
+  if (isGlobalTaskAccount(ta) && (t.type === 'store' || t.type === 'review' || t.type === 'genre')) return true
+  return ta === aid
+}
+
 function taskSortWeight(t, aid) {
   if (t.status === 'running' || t.status === 'pending') return 0
-  if (t.status === 'suspended') return (t.accountId || 'none') === aid ? 1 : 2
+  if (t.status === 'suspended') return isCurrentAccountTask(t, aid) ? 1 : 2
   return 3
 }
 
@@ -44,8 +58,8 @@ export const currentTasks = computed(() => {
   return [...taskCenter.tasks].sort((a, b) => {
     const dw = taskSortWeight(a, aid) - taskSortWeight(b, aid)
     if (dw) return dw
-    const ac = (a.accountId || 'none') === aid ? 0 : 1
-    const bc = (b.accountId || 'none') === aid ? 0 : 1
+    const ac = isCurrentAccountTask(a, aid) ? 0 : 1
+    const bc = isCurrentAccountTask(b, aid) ? 0 : 1
     if (ac !== bc) return ac - bc
     return (b.createTime || 0) - (a.createTime || 0)
   })
@@ -203,11 +217,18 @@ function itemIsFailed(it) {
   return !!(it.priceFailed || it.reviewFailed || it.failed || it.unsupported || it.failKind)
 }
 
+function failItemKey(it) {
+  const id = Number(it?.appId)
+  const cc = String(it?.cc || it?.cacheCc || '').toUpperCase()
+  return cc ? `${cc}:${id}` : String(id)
+}
+
 function entryFromItem(it) {
   const appId = Number(it.appId)
   const reason = it.failReason || it.reason || (it.priceFailed || it.unsupported ? REQUEST_LABEL : FETCH_FAIL_LABEL)
   return {
     appId,
+    cc: String(it.cc || it.cacheCc || '').toUpperCase(),
     name: displayAppName(it.name, appId),
     reason,
     failKind: failKindOf({ ...it, reason }),
@@ -215,33 +236,142 @@ function entryFromItem(it) {
 }
 
 function mergeFailedItems(existing, items) {
-  const map = new Map((existing || []).map(f => [Number(f.appId), f]))
+  const map = new Map((existing || []).map(f => [failItemKey(f), f]))
   for (const it of items || []) {
     const id = Number(it.appId)
     if (!id) continue
-    if (itemIsFailed(it)) map.set(id, entryFromItem(it))
-    else map.delete(id)
+    const entry = entryFromItem(it)
+    if (itemIsFailed(it)) map.set(failItemKey(entry), entry)
+    else map.delete(failItemKey(entry))
   }
   return [...map.values()]
 }
 
 function normalizeFailedItems(list, type) {
   const fallback = defaultFailReason(type)
-  return (list || []).map(it => {
-    if (typeof it === 'number') return { appId: it, name: displayAppName('', it), reason: fallback, failKind: '' }
-    const appId = Number(it.appId || it)
-    if (!appId) return null
-    return {
-      appId,
-      name: displayAppName(it.name, appId),
-      reason: it.reason || it.failReason || fallback,
-      failKind: failKindOf(it),
+  const map = new Map()
+  for (const it of list || []) {
+    let entry = null
+    if (typeof it === 'number') {
+      entry = { appId: it, name: displayAppName('', it), reason: fallback, failKind: '', cc: '' }
+    } else {
+      const appId = Number(it.appId || it)
+      if (!appId) continue
+      entry = {
+        appId,
+        cc: String(it.cc || it.cacheCc || '').toUpperCase(),
+        name: displayAppName(it.name, appId),
+        reason: it.reason || it.failReason || fallback,
+        failKind: failKindOf(it),
+      }
     }
-  }).filter(Boolean)
+    map.set(failItemKey(entry), entry)
+  }
+  return [...map.values()]
 }
 
 function dropIgnoredFails(type, accountId, items) {
-  return (items || []).filter(f => !isIgnored(type, f.appId, accountId))
+  return (items || []).filter(f => {
+    if (f.cc && isIgnored(type, f.appId, globalIgnoreAccount(f.cc))) return false
+    return !isIgnored(type, f.appId, accountId)
+  })
+}
+
+function partitionOutcomeItems(items) {
+  const region = []
+  const nodata = []
+  const request = []
+  for (const f of items || []) {
+    const k = failKindOf(f)
+    if (k === FAIL_KIND_REGION) region.push(f)
+    else if (k === FAIL_KIND_NODATA || isEmptyDataFail(f.reason || f.failReason)) nodata.push(f)
+    else request.push(f)
+  }
+  return { region, nodata, request }
+}
+
+export function formatOutcomeSummary(success, items) {
+  const p = partitionOutcomeItems(items)
+  let out = `补全完成：成功${success}个`
+  if (p.region.length) out += `，区域限制${p.region.length}个`
+  if (p.nodata.length) out += `，无数据${p.nodata.length}个`
+  if (p.request.length) out += `，失败${p.request.length}个`
+  return out
+}
+
+function applyTaskOutcome(t, { done, finished, canceled, suspended, successHint, failedHint } = {}) {
+  const rows = t.failedItems || []
+  const parts = partitionOutcomeItems(rows)
+  const total = Number(t.total) || 0
+  const settled = rows.length
+  if (!settled) {
+    if (successHint != null) t.success = Math.max(0, Number(successHint) || 0)
+    t.failed = failedHint != null ? Math.max(0, Number(failedHint) || 0) : (Number(t.failed) || 0)
+    if (canceled || suspended) {
+      const doneN = done != null
+        ? Math.min(total, Math.max(0, done))
+        : Math.min(total, (Number(t.success) || 0) + (Number(t.failed) || 0))
+      if (successHint == null) t.success = Math.max(0, doneN - (Number(t.failed) || 0))
+      t.pending = Math.max(0, total - doneN)
+    } else if (finished) {
+      t.pending = 0
+      if (successHint == null) t.success = Math.max(0, total - (Number(t.failed) || 0))
+    } else {
+      const doneN = done != null ? Math.min(total, Math.max(0, done)) : Math.max(0, total - (Number(t.pending) || 0))
+      t.success = Math.max(0, doneN - (Number(t.failed) || 0))
+      t.pending = Math.max(0, total - doneN)
+    }
+    return
+  }
+  t.failed = parts.request.length
+  if (canceled || suspended) {
+    const doneN = done != null ? Math.min(total, Math.max(0, done)) : Math.min(total, (Number(t.success) || 0) + settled)
+    t.success = Math.max(0, doneN - settled)
+    t.pending = Math.max(0, total - doneN)
+  } else if (finished) {
+    t.pending = 0
+    t.success = Math.max(0, total - settled)
+  } else {
+    const doneN = done != null ? Math.min(total, Math.max(0, done)) : Math.max(0, total - (Number(t.pending) || 0))
+    t.success = Math.max(0, doneN - settled)
+    t.pending = Math.max(0, total - doneN)
+  }
+}
+
+export function taskOutcomeView(t, rows) {
+  const list = rows || t.failedItems || []
+  const parts = partitionOutcomeItems(list)
+  const total = Number(t.total) || 0
+  const settled = list.length
+  const running = t.status === 'running' || t.status === 'pending'
+  const paused = t.status === 'canceled' || t.status === 'suspended'
+  if (!settled) {
+    const success = Math.max(0, Number(t.success) || 0)
+    const request = Math.max(0, Number(t.failed) || 0)
+    let pending = 0
+    if (running) pending = t.pending != null ? Math.max(0, Number(t.pending) || 0) : Math.max(0, total - success - request)
+    else if (paused) pending = Math.max(0, total - success - request)
+    return { success, pending, total, region: 0, nodata: 0, request }
+  }
+  let pending = 0
+  let success = 0
+  if (running) {
+    pending = Math.max(0, Number(t.pending) || 0)
+    success = Math.max(0, total - pending - settled)
+  } else if (paused) {
+    success = Math.max(0, Number(t.success) || 0)
+    pending = Math.max(0, total - success - settled)
+  } else {
+    success = Math.max(0, total - settled)
+  }
+  return {
+    success,
+    pending,
+    total,
+    region: parts.region.length,
+    nodata: parts.nodata.length,
+    request: parts.request.length,
+  }
 }
 
 export function notifyTaskProgress(type, data) {
@@ -249,12 +379,7 @@ export function notifyTaskProgress(type, data) {
   if (!t || !data) return
   const total = Number(data.total) || t.total || 0
   const done = Number(data.current) || 0
-  const failed = Number(data.failed) || 0
-  const success = data.success != null ? Math.max(0, Number(data.success) || 0) : Math.max(0, done - failed)
   t.total = total
-  t.failed = failed
-  t.success = success
-  t.pending = data.pending != null ? Math.max(0, Number(data.pending) || 0) : Math.max(0, total - success - failed)
   t.progress = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
   if (Array.isArray(data.failedItems)) {
     t.failedItems = dropIgnoredFails(t.type, t.accountId, normalizeFailedItems(data.failedItems, t.type))
@@ -262,7 +387,7 @@ export function notifyTaskProgress(type, data) {
     t.failedItems = dropIgnoredFails(t.type, t.accountId, mergeFailedItems(t.failedItems, data.items))
   }
   t.failedList = (t.failedItems || []).map(f => f.appId)
-  t.failed = t.failedItems.length
+  applyTaskOutcome(t, { done })
   persist()
 }
 
@@ -273,43 +398,59 @@ function mergeFinishCounts(t, result) {
     normalizeFailedItems(result.failedItems?.length ? result.failedItems : result.failedList, t.type),
   )
   t.total = result.total ?? t.total
-  t.success = result.success ?? t.success
-  t.failed = result.failed ?? failedItems.length
   t.failedList = failedItems.map(f => f.appId)
   t.failedItems = failedItems
   t.summary = result.summary || t.summary || ''
   t.kind = result.kind || ''
+  const canceled = !!(result.canceled || t.cancelRequested)
+  const suspended = !!(result.suspended || t.suspendRequested)
+  const settled = failedItems.length
+  const ok = Number(result.success)
+  const done = canceled || suspended
+    ? (Number.isFinite(ok) ? ok + settled : undefined)
+    : (result.total ?? t.total)
+  applyTaskOutcome(t, {
+    done,
+    finished: !canceled && !suspended,
+    canceled,
+    suspended,
+    successHint: result.success,
+    failedHint: result.failed,
+  })
+}
+
+function settledCount(t) {
+  return (t.failedItems || []).length
 }
 
 function applySuspended(t) {
+  applyTaskOutcome(t, { suspended: true })
   t.status = 'suspended'
   t.cancelRequested = false
   t.suspendRequested = false
   t.finishedAt = 0
   t.summary = '已挂起，可继续补全'
-  t.pending = Math.max(0, (t.total || 0) - (t.success || 0) - (t.failed || 0))
-  t.progress = t.total > 0
-    ? Math.min(99, Math.round((((t.success || 0) + (t.failed || 0)) / t.total) * 100))
-    : 0
+  const done = (t.success || 0) + settledCount(t)
+  t.progress = t.total > 0 ? Math.min(99, Math.round((done / t.total) * 100)) : 0
   persist()
 }
 
 function finishTaskStatus(t, result) {
   const canceled = t.cancelRequested || result.canceled
   t.finishedAt = Date.now()
-  t.pending = 0
   if (canceled) {
     t.status = 'canceled'
     t.summary = t.summary || '已取消，进度已保存，可继续补全'
-    t.pending = Math.max(0, (t.total || 0) - (t.success || 0) - (t.failed || 0))
-    t.progress = t.total > 0
-      ? Math.min(99, Math.round((((t.success || 0) + (t.failed || 0)) / t.total) * 100))
-      : 0
+    applyTaskOutcome(t, { canceled: true, done: (t.success || 0) + settledCount(t) })
+    const done = (t.success || 0) + settledCount(t)
+    t.progress = t.total > 0 ? Math.min(99, Math.round((done / t.total) * 100)) : 0
   } else if (t.kind === 'network' || t.failed > 0) {
     t.status = 'failed'
+    t.pending = 0
     t.progress = 100
   } else {
     t.status = 'success'
+    t.pending = 0
     t.progress = 100
   }
   t.cancelRequested = false
@@ -339,7 +480,7 @@ export function notifyTaskFinished(type, result = {}) {
   }
   finishTaskStatus(t, result)
   if (!result.canceled && (t.type === 'store' || t.type === 'review' || t.type === 'genre')) {
-    bumpEnrich(result.success)
+    bumpEnrich(t.success)
   }
   persist()
   kickQueue(type)
@@ -357,10 +498,11 @@ async function cancelForSuspend(t) {
 
 export async function suspendOtherAccountTasks(accountId) {
   const aid = accountId || 'none'
-  const live = taskCenter.tasks.filter(t =>
-    !String(t.type || '').startsWith('cmp_') &&
-    (t.accountId || 'none') !== aid && (t.status === 'running' || t.status === 'pending')
-  )
+  const live = taskCenter.tasks.filter(t => {
+    if (String(t.type || '').startsWith('cmp_')) return false
+    if (isGlobalTaskAccount(t.accountId) && (t.type === 'store' || t.type === 'review' || t.type === 'genre')) return false
+    return (t.accountId || 'none') !== aid && (t.status === 'running' || t.status === 'pending')
+  })
   for (const t of live) {
     t.suspendRequested = true
     if (t.status === 'pending') applySuspended(t)
@@ -409,10 +551,19 @@ function kickQueue(type) {
 export function enqueueTask({ type, accountId, ids, cc, silent, resume, summary, filtered, comparePayload, storeCcGroups }) {
   const meta = TASK_META[type]
   if (!meta) return null
-  const aid = accountId || 'none'
+  const enrich = type === 'store' || type === 'review' || type === 'genre'
+  const aid = enrich ? GLOBAL_TASK_ACCOUNT : (accountId || 'none')
   const taskId = makeTaskId(type, aid)
   const existing = findTask(taskId)
   if (existing && (existing.status === 'running' || existing.status === 'pending')) {
+    if (existing.status === 'pending' && storeCcGroups && (type === 'store' || type === 'review' || type === 'genre')) {
+      existing.storeCcGroups = mergeCcGroups(existing.storeCcGroups, storeCcGroups)
+      existing.ids = uniqueIdsFromGroups(existing.storeCcGroups)
+      existing.total = pairCountOfGroups(existing.storeCcGroups) || existing.ids.length
+      existing.pending = Math.max(0, existing.total - (existing.success || 0))
+      if (summary) existing.summary = summary
+      persist()
+    }
     if (!silent) openTaskPanel(taskId)
     return existing
   }
@@ -423,15 +574,16 @@ export function enqueueTask({ type, accountId, ids, cc, silent, resume, summary,
     return null
   }
   const keep = !!(resume && existing)
+  const total = pairCountOfGroups(storeCcGroups) || list.length
   upsertTask({
     taskId,
     type,
     taskName: meta.name,
     accountId: aid,
-    total: list.length,
+    total,
     success: keep ? (existing.success || 0) : 0,
     failed: 0,
-    pending: keep ? Math.max(0, list.length - (existing.success || 0)) : list.length,
+    pending: keep ? Math.max(0, total - (existing.success || 0)) : total,
     status: 'pending',
     progress: keep ? (existing.progress || 0) : 0,
     createTime: keep ? (existing.createTime || Date.now()) : Date.now(),
@@ -470,7 +622,15 @@ export async function cancelTask(taskId) {
   if (typeof cancel === 'function') await cancel()
   const cur = findTask(taskId)
   if (cur && cur.status === 'running') {
-    notifyTaskFinished(cur.type, { canceled: true, summary: '已取消', success: cur.success || 0, failed: cur.failed || 0 })
+    notifyTaskFinished(cur.type, {
+      canceled: true,
+      summary: '已取消',
+      success: cur.success || 0,
+      failed: cur.failed || 0,
+      total: cur.total,
+      failedItems: cur.failedItems,
+      failedList: cur.failedList,
+    })
   }
 }
 
@@ -485,38 +645,56 @@ export function retryFailedTask(taskId) {
     ? t.failedItems
     : (t.failedList || []).map(id => ({ appId: id, reason: defaultFailReason(t.type) }))
   const ids = rows
-    .filter(f => !isClassifiedFail(f) && !isEmptyDataFail(f.reason) && !isIgnored(t.type, f.appId, t.accountId))
+    .filter(f => !isClassifiedFail(f) && !isEmptyDataFail(f.reason) && !isIgnored(t.type, f.appId, f.cc ? globalIgnoreAccount(f.cc) : t.accountId) && !isIgnored(t.type, f.appId, t.accountId))
     .map(f => Number(f.appId))
     .filter(id => id > 0)
   if (!ids.length) {
     toast('没有可重试的请求失败项')
     return
   }
-  enqueueTask({ type: t.type, accountId: t.accountId, ids, cc: t.cc, storeCcGroups: t.storeCcGroups })
+  const groups = groupsFromFailedItems(rows.filter(f => ids.includes(Number(f.appId))))
+  enqueueTask({
+    type: t.type,
+    accountId: t.accountId,
+    ids: uniqueIdsFromGroups(groups).length ? uniqueIdsFromGroups(groups) : ids,
+    cc: t.cc,
+    storeCcGroups: Object.keys(groups).length ? groups : t.storeCcGroups,
+    filtered: true,
+  })
 }
 
-export function ignoreFailedItems(taskId, ids) {
+export function ignoreFailedItems(taskId, ids, cc) {
   const t = findTask(taskId)
   if (!t) return 0
   const list = [...new Set((ids || []).map(Number).filter(id => id > 0))]
   if (!list.length) return 0
-  const byKind = { region: [], nodata: [], request: [] }
   const rows = t.failedItems || []
   for (const id of list) {
-    const row = rows.find(f => Number(f.appId) === id)
-    byKind[classifyIgnoreKind(row)].push(id)
-  }
-  for (const [kind, group] of Object.entries(byKind)) {
-    if (!group.length) continue
-    ignoreIds(t.type, group, t.accountId, kind)
+    const row = rows.find(f => Number(f.appId) === id && (!cc || String(f.cc || '').toUpperCase() === String(cc).toUpperCase()))
+      || rows.find(f => Number(f.appId) === id)
+    const kind = classifyIgnoreKind(row)
+    const aid = (row?.cc || cc) ? globalIgnoreAccount(row?.cc || cc) : t.accountId
+    ignoreIds(t.type, [id], aid, kind)
     if (t.type === 'store' || t.type === 'genre') {
-      ignoreIds(t.type === 'store' ? 'genre' : 'store', group, t.accountId, kind)
+      ignoreIds(t.type === 'store' ? 'genre' : 'store', [id], aid, kind)
     }
   }
   const drop = new Set(list)
-  t.failedItems = (t.failedItems || []).filter(f => !drop.has(Number(f.appId)))
+  const dropCc = cc ? String(cc).toUpperCase() : ''
+  const before = (t.failedItems || []).length
+  t.failedItems = (t.failedItems || []).filter(f => {
+    if (!drop.has(Number(f.appId))) return true
+    if (dropCc && String(f.cc || '').toUpperCase() !== dropCc) return true
+    return false
+  })
   t.failedList = t.failedItems.map(f => f.appId)
-  t.failed = t.failedItems.length
+  const dropped = before - t.failedItems.length
+  if (dropped > 0) t.total = Math.max(0, (Number(t.total) || 0) - dropped)
+  applyTaskOutcome(t, {
+    finished: t.status === 'success' || t.status === 'failed',
+    canceled: t.status === 'canceled',
+    suspended: t.status === 'suspended',
+  })
   persist()
   toast('已加入忽略列表')
   return list.length
@@ -537,7 +715,7 @@ export async function copyFailedTask(taskId) {
   if (!ids.length) return false
   try {
     await navigator.clipboard.writeText(ids.join('\n'))
-    toast(`已复制${ids.length}个失败项`)
+    toast(`已复制${ids.length}项`)
     return true
   } catch {
     toast('复制失败')
@@ -595,17 +773,25 @@ function restoreStoredTask(t, now) {
     t.accountId,
     normalizeFailedItems(t.failedItems?.length ? t.failedItems : t.failedList, t.type),
   )
-  return {
+  const rec = {
     ...t,
     failedItems,
     failedList: failedItems.map(f => f.appId),
-    failed: failedItems.length,
     status: live ? 'suspended' : t.status,
     summary: live ? (t.summary || '已挂起，可继续补全') : (t.summary || ''),
     cancelRequested: false,
     suspendRequested: false,
     progress: t.progress || 0,
   }
+  applyTaskOutcome(rec, {
+    done: (Number(t.success) || 0) + failedItems.length,
+    finished: !live && rec.status !== 'canceled' && rec.status !== 'suspended',
+    canceled: rec.status === 'canceled',
+    suspended: live || rec.status === 'suspended',
+    successHint: t.success,
+    failedHint: t.failed,
+  })
+  return rec
 }
 
 function mergeGenreTasksIntoStore(list) {
@@ -644,13 +830,49 @@ function foldGenreTaskIntoStore(t, rest, byAid) {
   rest.push(converted)
 }
 
+function migrateEnrichToGlobal(list) {
+  const rest = []
+  const byType = {}
+  for (const t of list) {
+    if (t.type !== 'store' && t.type !== 'review' && t.type !== 'genre') {
+      rest.push(t)
+      continue
+    }
+    const type = t.type === 'genre' ? 'store' : t.type
+    const groups = mergeCcGroups(
+      t.storeCcGroups || { [t.cc || 'CN']: t.ids || [] },
+      {},
+    )
+    const next = {
+      ...t,
+      type,
+      accountId: GLOBAL_TASK_ACCOUNT,
+      taskId: makeTaskId(type, GLOBAL_TASK_ACCOUNT),
+      storeCcGroups: groups,
+      ids: uniqueIdsFromGroups(groups).length ? uniqueIdsFromGroups(groups) : (t.ids || []),
+    }
+    const cur = byType[type]
+    if (!cur) {
+      byType[type] = next
+      continue
+    }
+    cur.storeCcGroups = mergeCcGroups(cur.storeCcGroups, next.storeCcGroups)
+    cur.ids = uniqueIdsFromGroups(cur.storeCcGroups)
+    const live = next.status === 'pending' || next.status === 'suspended' || next.status === 'running'
+    if (live && cur.status !== 'running' && cur.status !== 'pending') {
+      cur.status = next.status === 'running' ? 'suspended' : next.status
+    }
+  }
+  return [...rest, ...Object.values(byType)]
+}
+
 export function initTaskCenter() {
   if (started) return
   started = true
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
     taskCenter.tasks = Array.isArray(parsed)
-      ? mergeGenreTasksIntoStore(parsed.filter(t => t && t.taskId && t.type).map(t => restoreStoredTask(t, Date.now())).filter(Boolean))
+      ? migrateEnrichToGlobal(mergeGenreTasksIntoStore(parsed.filter(t => t && t.taskId && t.type).map(t => restoreStoredTask(t, Date.now())).filter(Boolean)))
       : []
   } catch {
     taskCenter.tasks = []

@@ -389,7 +389,7 @@ async function exportCSV() {
     <div v-if="currentTokens.length" class="current-acc">
       <span class="current-label">当前查询账号</span>
       <SteamIdTagList :tokens="currentTokens" readonly />
-      <p class="hint">愿望单须公开。切换顶栏账号后点击「查询」。商店价格按当前账号区服（{{ accountCC }}）单独请求，缓存 12 小时。</p>
+      <p class="hint">愿望单须公开。切换顶栏账号后点击「查询」。商店价格按当前账号区服（{{ accountCC }}）单独请求，缓存 7 天；点刷新才会重新拉取。</p>
     </div>
 
     <div v-if="loading && !result" class="loading-wrap">

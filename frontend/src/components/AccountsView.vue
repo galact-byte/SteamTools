@@ -938,13 +938,15 @@ async function onClearCache() {
           <div v-else-if="settingsTab === 'steampy'" class="stack">
             <p class="hint">从 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）粘贴到此处。测试只验证、不会保存；通过后再点保存。明文不会落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显已存 token。货架与详情每次实时请求，不缓存。</p>
             <p class="cache-time">{{ pyHas ? '本机已保存 token' : '尚未填写 token' }}</p>
-            <label>
+            <label class="settings-field">
               SteamPy token
               <input
                 v-model="pyToken"
+                class="settings-input"
                 type="password"
                 autocomplete="off"
-                :placeholder="pyHas ? '留空则测试已保存的 token；输入新值后可先测试再保存' : '粘贴 bbsToken / accesstoken'"
+                spellcheck="false"
+                :placeholder="pyHas ? '留空则测试已保存的 token' : '粘贴 bbsToken / accesstoken'"
               />
             </label>
             <div class="fx-actions">
@@ -1401,6 +1403,31 @@ async function onClearCache() {
   padding: 4px 6px;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.settings-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: var(--mono);
+  background: var(--surface);
+  color: var(--text);
+}
+.settings-input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  font-family: inherit;
 }
 
 .link {

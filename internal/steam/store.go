@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"SteamTools/internal/models"
@@ -216,17 +217,22 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 	if block := storeBlockWarn(); block != "" {
 		return c.detailsInOrder(appIDs, cacheCC), block
 	}
-	runIDWorkers(ctx, need, enrichWorkers, enrichGate("store"), func() time.Duration {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var rateHits atomic.Int32
+	var rateStopped atomic.Bool
+	runIDWorkers(ctx, need, storeWorkers, enrichGate("store"), func() time.Duration {
 		if c.stretchStore.Load() || pace.slowMode() {
-			return enrichSlowGap
+			return storeSlowGap
 		}
-		return enrichWorkerGap
+		return storeWorkerGap
 	}, func(ctx context.Context, id int) error {
 		failed, lastErr := c.fetchBatchWithRetry(ctx, []int{id}, apiCC, cacheCC, sendCC)
 		if isCanceled(lastErr) || ctx.Err() != nil {
 			return lastErr
 		}
 		applyJobPace(pace, &c.stretchStore, lastErr)
+		noteJobRateLimit(&rateHits, &rateStopped, stop, lastErr)
 		if len(failed) == 0 && isNetworkAbort(lastErr) {
 			failed = []int{id}
 		}
@@ -253,7 +259,11 @@ func (c *Client) runAppDetailsJob(ctx context.Context, appIDs []int, apiCC, cach
 		failN = c.countPriceFailed(uniq, cacheCC)
 		okN = c.countPriceOK(uniq, cacheCC)
 	}
-	warn = joinWarn(warn, c.summarizeStore(uniq, cacheCC))
+	if rateStopped.Load() {
+		warn = storeRateLimitMsg
+	} else {
+		warn = joinWarn(warn, c.summarizeStore(uniq, cacheCC))
+	}
 	return c.detailsInOrder(appIDs, cacheCC), warn
 }
 
@@ -370,7 +380,12 @@ func (c *Client) dropPriceResults(appIDs []int, cc string) {
 	c.detailMu.Lock()
 	defer c.detailMu.Unlock()
 	for _, id := range appIDs {
-		delete(c.details, detailKey(id, cc))
+		key := detailKey(id, cc)
+		item, ok := c.details[key]
+		if ok && !item.PriceFailed && !item.Pending {
+			continue
+		}
+		delete(c.details, key)
 	}
 }
 
@@ -449,7 +464,11 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 			return nil, ctx.Err()
 		}
 		if attempt > 0 {
-			if err := sleepCtx(ctx, priceRetryWait); err != nil {
+			wait := priceRetryWait
+			if isRateLimited(lastErr) {
+				wait = store429Wait
+			}
+			if err := sleepCtx(ctx, wait); err != nil {
 				return nil, err
 			}
 		}
@@ -462,6 +481,10 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 		}
 		if isRateLimited(lastErr) {
 			c.stretchStore.Store(true)
+			if attempt >= 1 {
+				return appIDs, lastErr
+			}
+			continue
 		}
 	}
 	if lastErr != nil {
@@ -479,6 +502,7 @@ func (c *Client) fetchBatchWithRetry(ctx context.Context, appIDs []int, apiCC, c
 			}
 			if isRateLimited(err) {
 				c.stretchStore.Store(true)
+				return still, err
 			}
 			continue
 		}

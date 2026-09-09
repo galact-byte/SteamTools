@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"SteamTools/internal/models"
@@ -87,17 +88,25 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 	okN := c.countReviewOK(uniq, cc)
 	emitReviewProgress(progress, done, total, failN, okN, nil)
 	warn := ""
-	runIDWorkers(ctx, need, enrichWorkers, enrichGate("review"), func() time.Duration {
+	if len(need) == 0 {
+		return c.reviewsInOrder(appIDs, cc), ""
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var rateHits atomic.Int32
+	var rateStopped atomic.Bool
+	runIDWorkers(ctx, need, storeWorkers, enrichGate("review"), func() time.Duration {
 		if c.stretchReview.Load() || pace.slowMode() {
-			return enrichSlowGap
+			return storeSlowGap
 		}
-		return enrichWorkerGap
+		return storeWorkerGap
 	}, func(ctx context.Context, id int) error {
 		item, lastErr := c.fetchSingleReviewWithRetry(ctx, id, cc)
 		if isCanceled(lastErr) || ctx.Err() != nil {
 			return lastErr
 		}
 		applyJobPace(pace, &c.stretchReview, lastErr)
+		noteJobRateLimit(&rateHits, &rateStopped, stop, lastErr)
 		if lastErr != nil {
 			c.markReviewFailed([]int{id}, cc, failReasonOf(lastErr))
 			return lastErr
@@ -128,7 +137,11 @@ func (c *Client) FetchAppReviewsWithProgress(appIDs []int, cc string, progress f
 		failN = c.countReviewFailed(uniq, cc)
 		okN = c.countReviewOK(uniq, cc)
 	}
-	warn = joinWarn(warn, c.summarizeReviews(uniq, cc))
+	if rateStopped.Load() {
+		warn = storeRateLimitMsg
+	} else {
+		warn = joinWarn(warn, c.summarizeReviews(uniq, cc))
+	}
 	return c.reviewsInOrder(appIDs, cc), warn
 }
 
@@ -165,7 +178,12 @@ func (c *Client) dropReviewResults(appIDs []int, cc string) {
 	c.reviewMu.Lock()
 	defer c.reviewMu.Unlock()
 	for _, id := range appIDs {
-		delete(c.reviews, detailKey(id, cc))
+		key := detailKey(id, cc)
+		item, ok := c.reviews[key]
+		if ok && !item.ReviewFailed && !item.Pending {
+			continue
+		}
+		delete(c.reviews, key)
 	}
 }
 
@@ -329,7 +347,11 @@ func (c *Client) fetchSingleReviewWithRetry(ctx context.Context, appID int, cc s
 			return models.AppReviewItem{}, ctx.Err()
 		}
 		if attempt > 0 {
-			if err := sleepCtx(ctx, priceRetryWait); err != nil {
+			wait := priceRetryWait
+			if isRateLimited(lastErr) {
+				wait = store429Wait
+			}
+			if err := sleepCtx(ctx, wait); err != nil {
 				return models.AppReviewItem{}, err
 			}
 		}
@@ -344,6 +366,9 @@ func (c *Client) fetchSingleReviewWithRetry(ctx context.Context, appID int, cc s
 			}
 			if isRateLimited(err) {
 				c.stretchReview.Store(true)
+				if attempt >= 1 {
+					return models.AppReviewItem{}, err
+				}
 			}
 			continue
 		}

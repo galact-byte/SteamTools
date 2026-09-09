@@ -11,8 +11,6 @@ import (
 	"SteamTools/internal/settings"
 )
 
-const priceCacheTTL = 12 * time.Hour
-
 type priceFile struct {
 	Version int                       `json:"version"`
 	Items   map[string]cachedPriceRec `json:"items"`
@@ -69,13 +67,6 @@ func savePriceFileLocked(d priceFile) {
 	d.Version = 1
 	if d.Items == nil {
 		d.Items = map[string]cachedPriceRec{}
-	}
-	now := time.Now()
-	for k, rec := range d.Items {
-		at, err := time.Parse(time.RFC3339, rec.At)
-		if err != nil || now.Sub(at) > priceCacheTTL {
-			delete(d.Items, k)
-		}
 	}
 	dir := settings.ConfigDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -144,7 +135,6 @@ func dropPriceFileKey(appID int, cc string) {
 
 func (c *Client) hydratePriceCache(appIDs []int, cc string) {
 	file := loadPriceFile()
-	now := time.Now()
 	c.detailMu.Lock()
 	defer c.detailMu.Unlock()
 	for _, id := range appIDs {
@@ -153,11 +143,7 @@ func (c *Client) hydratePriceCache(appIDs []int, cc string) {
 			continue
 		}
 		rec, ok := file.Items[key]
-		if !ok {
-			continue
-		}
-		at, err := time.Parse(time.RFC3339, rec.At)
-		if err != nil || now.Sub(at) > priceCacheTTL {
+		if !ok || rec.AppID <= 0 {
 			continue
 		}
 		c.details[key] = recToItem(rec)

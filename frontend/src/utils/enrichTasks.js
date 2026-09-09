@@ -15,8 +15,10 @@ import {
   peekReviewFallbacks,
   failedStoreIds,
   failedReviewIds,
-  ownedStoreJob,
-  ownedReviewJob,
+  storeItemOf,
+  reviewItemOf,
+  storeSilentBlocked,
+  reviewSilentBlocked,
 } from './ownedEnrich.js'
 import {
   ensureGenreHooks,
@@ -26,24 +28,35 @@ import {
   ownedGenreJob,
 } from './genreEnrich.js'
 import { missingGenreIdsFromMap } from './genreCache.js'
-import { filterIgnored, filterIgnoredStoreOrGenre } from './enrichIgnore.js'
+import { filterIgnored } from './enrichIgnore.js'
 import { groupIdsByCc } from './familyLibrary.js'
 import { isClassifiedFail } from './failKind.js'
 import { ensureCompareJobs } from './compareJobs.js'
+import {
+  GLOBAL_TASK_ACCOUNT,
+  catalogGroupsFromAccounts,
+  filterGroupsIgnored,
+  needGroupsFrom,
+  attachGenreNeed,
+  uniqueIdsFromGroups,
+  pairCountOfGroups,
+  groupHint,
+} from './storeCatalog.js'
 
 let bound = false
 
-function needStoreIds(ids) {
+function needStoreIds(ids, cc) {
   return (ids || []).filter(id => {
-    const it = ownedStoreJob.map[id]
+    const it = storeItemOf(id, cc)
     if (isClassifiedFail(it)) return false
-    return !it || it.priceFailed || it.pending || it.unsupported
+    if (it && !it.pending && !it.priceFailed) return false
+    return !it || it.priceFailed || it.pending
   })
 }
 
-function needReviewIds(ids) {
+function needReviewIds(ids, cc) {
   return (ids || []).filter(id => {
-    const it = ownedReviewJob.map[id]
+    const it = reviewItemOf(id, cc)
     if (isClassifiedFail(it)) return false
     return !it || it.reviewFailed || it.pending
   })
@@ -56,38 +69,32 @@ function needGenreIds(ids) {
   })
 }
 
-function unionIds(a, b) {
-  return [...new Set([...(a || []), ...(b || [])])]
-}
-
-function needEnrichIds(ids) {
-  return unionIds(needStoreIds(ids), needGenreIds(ids))
-}
-
-function failedEnrichIds(ids) {
-  return unionIds(failedStoreIds(ids), failedGenreIds(ids))
-}
-
-function dropFallbackStoreHits(ids, ccById) {
-  const next = { ...ownedStoreJob.map }
-  let changed = false
-  for (const id of ids) {
-    const want = String(ccById?.[id] || ccById?.[String(id)] || '').toUpperCase()
-    const it = next[id]
-    const got = String(it?.cacheCc || '').toUpperCase()
-    if (it?.fallbackCache && got && want && got !== want) {
-      delete next[id]
-      changed = true
+async function peekGroups(groups, kind) {
+  for (const [cc, ids] of Object.entries(groups || {})) {
+    if (!ids?.length) continue
+    if (kind === 'review') await peekReviewCache(ids, cc)
+    else {
+      await peekStoreCache(ids, cc)
+      await peekGenreCache(ids, cc)
     }
   }
-  if (changed) ownedStoreJob.map = next
 }
 
-function taskHint(target, familyIds) {
-  if (!familyIds?.length) return ''
-  const fam = new Set(familyIds.map(Number))
-  const familyNeed = target.filter(id => fam.has(id)).length
-  return `自己缺${target.length - familyNeed} · 家庭缺${familyNeed} · 实际请求${target.length}`
+function pageGroups(ids, cc, opts) {
+  if (opts.ccById) return groupIdsByCc(ids, opts.ccById, cc)
+  return { [String(cc || 'CN').toUpperCase()]: ids }
+}
+
+function workGroups(ids, cc, opts, kind) {
+  const catalog = catalogGroupsFromAccounts(opts.accounts || [])
+  if (opts.failedOnly) {
+    const groups = pageGroups(ids, cc, opts)
+    return filterGroupsIgnored(groups, opts.accounts || [], kind)
+  }
+  if (pairCountOfGroups(catalog)) {
+    return filterGroupsIgnored(catalog, opts.accounts || [], kind)
+  }
+  return filterGroupsIgnored(pageGroups(ids, cc, opts), opts.accounts || [], kind)
 }
 
 export function ensureTaskSystem() {
@@ -98,7 +105,7 @@ export function ensureTaskSystem() {
       cancel: () => cancelStoreEnrich(),
     })
     registerTaskRunner('review', {
-      run: (task) => runReviewEnrich(task.ids, task.cc),
+      run: (task) => runReviewEnrich(task.ids, task.cc, undefined, task.storeCcGroups),
       cancel: () => cancelReviewEnrich(),
     })
     registerTaskRunner('genre', {
@@ -112,74 +119,95 @@ export function ensureTaskSystem() {
   initTaskCenter()
 }
 
+async function peekCurrentPage(ids, cc, opts, kind) {
+  if (!ids?.length) return
+  const groups = pageGroups(ids, cc, opts)
+  await peekGroups(groups, kind)
+  if (!opts.ccById) {
+    if (kind === 'review') await peekReviewFallbacks(ids, opts.extraCcs || [], cc)
+    else {
+      await peekStoreFallbacks(ids, opts.extraCcs || [], cc)
+      await peekGenreFallbacks(ids, opts.extraCcs || [], cc)
+    }
+  }
+}
+
 export async function enqueueStoreTask(accountId, ids, cc, opts = {}) {
   ensureTaskSystem()
-  const all = (ids || []).map(Number).filter(id => id > 0)
-  if (!all.length) return enqueueTask({ type: 'store', accountId, ids: [], cc, silent: opts.silent })
-  const groups = opts.ccById ? groupIdsByCc(all, opts.ccById, cc) : null
-  if (opts.ccById) {
-    for (const [groupCc, groupIds] of Object.entries(groups || {})) {
-      await peekStoreCache(groupIds, groupCc)
-      await peekGenreCache(groupIds, groupCc)
-    }
-    dropFallbackStoreHits(all, opts.ccById)
-  } else {
-    await peekStoreCache(all, cc)
-    await peekStoreFallbacks(all, opts.extraCcs || [], cc)
-    await peekGenreCache(all, cc)
-    await peekGenreFallbacks(all, opts.extraCcs || [], cc)
-  }
-  const raw = opts.failedOnly ? failedEnrichIds(all) : (opts.force || opts.resume ? all : needEnrichIds(all))
-  const target = filterIgnoredStoreOrGenre(raw, accountId)
+  if (opts.silent && !opts.force && !opts.failedOnly && !opts.resume && storeSilentBlocked()) return null
+  const pageIds = (ids || []).map(Number).filter(id => id > 0)
+  await peekCurrentPage(pageIds, cc, opts, 'store')
+  const catalog = workGroups(pageIds, cc, opts, 'store')
+  await peekGroups(catalog, 'store')
+  let need = opts.failedOnly
+    ? needGroupsFrom(catalog, (list, groupCc) => {
+      const failed = failedStoreIds(list, groupCc)
+      return [...new Set([...failed, ...failedGenreIds(list)])]
+    })
+    : (opts.force || opts.resume
+      ? catalog
+      : attachGenreNeed(
+        needGroupsFrom(catalog, needStoreIds),
+        needGenreIds(uniqueIdsFromGroups(catalog)),
+        cc,
+        catalog,
+      ))
+  if (!opts.failedOnly) need = filterGroupsIgnored(need, opts.accounts || [], 'store')
   return enqueueTask({
     type: 'store',
-    accountId,
-    ids: target,
+    accountId: GLOBAL_TASK_ACCOUNT,
+    ids: uniqueIdsFromGroups(need),
     cc,
     silent: opts.silent,
     resume: opts.resume,
-    summary: taskHint(target, opts.familyIds),
+    summary: groupHint(need),
     filtered: true,
-    storeCcGroups: opts.ccById ? groupIdsByCc(target, opts.ccById, cc) : null,
+    storeCcGroups: need,
   })
 }
 
 export async function enqueueReviewTask(accountId, ids, cc, opts = {}) {
   ensureTaskSystem()
-  const all = (ids || []).map(Number).filter(id => id > 0)
-  if (!all.length) return enqueueTask({ type: 'review', accountId, ids: [], cc, silent: opts.silent })
-  await peekReviewCache(all, cc)
-  await peekReviewFallbacks(all, opts.extraCcs || [], cc)
-  const raw = opts.failedOnly ? failedReviewIds(all) : (opts.force || opts.resume ? all : needReviewIds(all))
-  const target = filterIgnored('review', raw, accountId)
+  if (opts.silent && !opts.force && !opts.failedOnly && !opts.resume && reviewSilentBlocked()) return null
+  const pageIds = (ids || []).map(Number).filter(id => id > 0)
+  await peekCurrentPage(pageIds, cc, opts, 'review')
+  const catalog = workGroups(pageIds, cc, opts, 'review')
+  await peekGroups(catalog, 'review')
+  const need = opts.failedOnly
+    ? needGroupsFrom(catalog, failedReviewIds)
+    : (opts.force || opts.resume ? catalog : needGroupsFrom(catalog, needReviewIds))
+  const filtered = opts.failedOnly ? need : filterGroupsIgnored(need, opts.accounts || [], 'review')
   return enqueueTask({
     type: 'review',
-    accountId,
-    ids: target,
+    accountId: GLOBAL_TASK_ACCOUNT,
+    ids: uniqueIdsFromGroups(filtered),
     cc,
     silent: opts.silent,
     resume: opts.resume,
-    summary: taskHint(target, opts.familyIds),
+    summary: groupHint(filtered),
+    filtered: true,
+    storeCcGroups: filtered,
   })
 }
 
 export async function enqueueGenreTask(accountId, ids, cc, opts = {}) {
   if (!opts.failedOnly) return enqueueStoreTask(accountId, ids, cc, opts)
   ensureTaskSystem()
-  const all = (ids || []).map(Number).filter(id => id > 0)
-  if (!all.length) return enqueueTask({ type: 'genre', accountId, ids: [], cc, silent: opts.silent })
-  await peekGenreCache(all, cc)
-  await peekGenreFallbacks(all, opts.extraCcs || [], cc)
-  const target = filterIgnored('genre', failedGenreIds(all), accountId)
+  const pageIds = (ids || []).map(Number).filter(id => id > 0)
+  if (!pageIds.length) return enqueueTask({ type: 'store', accountId: GLOBAL_TASK_ACCOUNT, ids: [], cc, silent: opts.silent })
+  await peekGenreCache(pageIds, cc)
+  await peekGenreFallbacks(pageIds, opts.extraCcs || [], cc)
+  const target = filterIgnored('genre', failedGenreIds(pageIds), accountId)
+  const groups = groupIdsByCc(target, opts.ccById, cc)
   return enqueueTask({
-    type: 'genre',
-    accountId,
+    type: 'store',
+    accountId: GLOBAL_TASK_ACCOUNT,
     ids: target,
     cc,
     silent: opts.silent,
     resume: opts.resume,
-    summary: taskHint(target, opts.familyIds),
+    summary: groupHint(groups),
     filtered: true,
-    storeCcGroups: opts.ccById ? groupIdsByCc(target, opts.ccById, cc) : null,
+    storeCcGroups: groups,
   })
 }
