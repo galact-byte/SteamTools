@@ -1,5 +1,11 @@
 # 向上游拆分提交两个纯净 PR 分支
 
+## 本轮：PR #4 上游冲突维护
+
+用户已批准沿用任务并继续处理。当前 PR 为 `pr-workspace-experience`，范围已扩展为账号录入及工作区外观（含必要 Go 后端与绑定）；下方为最初交付历史，不再代表本轮文件限制。
+
+验收：基于最新上游保留双方功能，解决全部冲突；候选 diff 不混入 fork 发布/任务杂项；Go、前端、Wails 构建和测试通过；提交及远端更新前另行确认。上游实际合并状态仅在推送后回读，不能用本地验证冒充。
+
 ## 背景
 
 本地 fork `galact-byte/SteamTools` 的 `master` 已包含：融合上游 + 界面美化 + 发布工作流，历史交织（含 merge 提交、`.gitignore`/README/RELEASE_NOTES 等混杂）。要向上游 `xingxing559/SteamTools` 提两个**互不相干、基于上游最新**的纯净 PR。
