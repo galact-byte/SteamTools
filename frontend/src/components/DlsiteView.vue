@@ -256,7 +256,7 @@ onMounted(async () => {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="📦"
+    empty-icon="inbox"
     empty-title="DLsite"
     empty-description="无需账号。浏览新作、排行、搜索与番号查询。不含登录与已购。"
     hint="数据来自 DLsite 公开页面与内部 JSON，无官方接口，可能变更或限流。"
@@ -380,9 +380,7 @@ onMounted(async () => {
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled, .tab:disabled, .sel:disabled { opacity: 0.55; }
+.tab:disabled, .sel:disabled { opacity: 0.55; }
 .sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
 .inp { min-width: 180px; }
 .muted { font-size: 12px; color: var(--muted); }
@@ -418,7 +416,7 @@ onMounted(async () => {
 .cover { width: 160px; height: 160px; object-fit: cover; border-radius: 8px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.chip { font-size: var(--fs-xs); }
 .samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .samples img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }

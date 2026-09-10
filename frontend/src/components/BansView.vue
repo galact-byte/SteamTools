@@ -56,15 +56,15 @@ const daysText = computed(() => {
             <h3>{{ personaName || '未知昵称' }}</h3>
             <p class="sid mono">SteamID {{ ban.steamId }}</p>
           </div>
-          <span class="status-tag lg" :class="hasRisk ? 'bad' : 'ok'">
+          <span class="chip status-tag lg" :class="hasRisk ? 'bad' : 'ok'">
             {{ hasRisk ? '存在封禁' : '无封禁' }}
           </span>
         </div>
 
         <div class="tag-row">
-          <span class="status-tag" :class="hasVac ? 'bad' : 'ok'">{{ hasVac ? '有 VAC 封禁' : '无 VAC 封禁' }}</span>
-          <span class="status-tag" :class="hasGameBan ? 'bad' : 'ok'">{{ hasGameBan ? '有游戏封禁' : '无游戏封禁' }}</span>
-          <span v-if="hasCommunity" class="status-tag bad">社区封禁</span>
+          <span class="chip status-tag" :class="hasVac ? 'bad' : 'ok'">{{ hasVac ? '有 VAC 封禁' : '无 VAC 封禁' }}</span>
+          <span class="chip status-tag" :class="hasGameBan ? 'bad' : 'ok'">{{ hasGameBan ? '有游戏封禁' : '无游戏封禁' }}</span>
+          <span v-if="hasCommunity" class="chip status-tag bad">社区封禁</span>
         </div>
 
         <div class="info-grid">
@@ -153,15 +153,14 @@ const daysText = computed(() => {
 }
 
 .status-tag {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 3px var(--sp-3);
 }
 
-.status-tag.lg { font-size: 13px; padding: 6px 12px; }
-.status-tag.ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success); }
-.status-tag.bad { background: #fff; color: var(--danger); border: 1px solid var(--danger); }
+.status-tag.lg { font-size: var(--fs-md); padding: 5px var(--sp-3); }
+.status-tag.ok { background: var(--success-soft); color: var(--success); border-color: var(--success); }
+.status-tag.bad { background: var(--surface); color: var(--danger); border-color: var(--danger); }
 
 .ban-card.danger .status-tag.bad {
   background: var(--danger);

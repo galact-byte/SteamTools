@@ -129,23 +129,6 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
   margin-left: auto;
 }
 
-.btn.sm {
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 12px;
-}
-
-.btn.sm:hover:not(:disabled) {
-  background: var(--surface-2);
-}
-
-.btn.sm:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .table-scroll {
   flex: 1;
   min-height: 0;
@@ -178,6 +161,7 @@ const exportFields = computed(() => (props.columns || []).filter(c => c.key !== 
   top: 0;
   z-index: 1;
   user-select: none;
+  border-bottom: 2px solid rgba(102, 192, 244, 0.35);
 }
 
 .data-table th.sortable {

@@ -143,7 +143,7 @@ defineExpose({ loadList })
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="💱"
+    empty-icon="swap"
     empty-title="饰品挂刀"
     empty-description="读取 smis.club 公开倒余额列表，无需登录。仅 CS2 / Dota 2 饰品，比例仅供参考。"
     :hint="smisHint(model)"
@@ -212,8 +212,8 @@ defineExpose({ loadList })
       </div>
     </template>
     <div v-if="result" class="layout">
-      <EmptyState v-if="!items.length" icon="💱" :title="page > 1 ? '没有更多条目' : '当前筛选没有条目'" />
-      <EmptyState v-else-if="!filteredItems.length" icon="💱" title="本页没有匹配该名称的饰品" />
+      <EmptyState v-if="!items.length" icon="swap" :title="page > 1 ? '没有更多条目' : '当前筛选没有条目'" />
+      <EmptyState v-else-if="!filteredItems.length" icon="swap" title="本页没有匹配该名称的饰品" />
       <template v-else>
         <div class="table-wrap">
           <table class="data">
@@ -318,21 +318,23 @@ defineExpose({ loadList })
 .group { display: flex; align-items: center; gap: 8px; }
 .glabel { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; flex-shrink: 0; }
 .tabs, .plats { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.tab, .btn, .chip {
-  padding: 5px 11px;
-  border-radius: 8px;
+.tab, .chip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .chip { background: var(--surface-2); }
-.tab.on, .btn.primary, .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.tab:disabled, .btn:disabled, .chip:disabled { opacity: 0.55; }
+.tab.on, .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tab:disabled, .chip:disabled { opacity: 0.55; }
 .filters { padding-top: 2px; }
 .field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.field input { width: 72px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.field input { width: 72px; background: var(--surface-2); }
 .field input.name-q { width: 148px; }
-.field input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 .dash { color: var(--muted); }
 .layout { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .muted { font-size: 12px; color: var(--muted); }

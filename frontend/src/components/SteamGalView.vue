@@ -174,7 +174,7 @@ onMounted(async () => {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="📗"
+    empty-icon="gamepad"
     empty-title="Steam 中文 Galgame"
     empty-description="无需账号。读取 SteamGalgame 首页 / 折扣中 / 免费目录。"
     hint="数据来自第三方公开页面，无官方接口，可能变更或限流。不含评论与补丁。"
@@ -251,9 +251,7 @@ onMounted(async () => {
 .tabs { display: flex; gap: 6px; }
 .tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
 .tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled, .tab:disabled { opacity: 0.55; }
+.tab:disabled { opacity: 0.55; }
 .muted { font-size: 12px; color: var(--muted); }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }

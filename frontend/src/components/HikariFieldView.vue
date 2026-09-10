@@ -140,7 +140,7 @@ onMounted(async () => {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="🌸"
+    empty-icon="star"
     empty-title="Hikari Field 视觉小说"
     empty-description="无需账号。读取官网 /shops 货架，价格为人民币标价。"
     hint="数据来自 Hikari Field 站点公开页面，无官方文档，可能变更或限流。"
@@ -195,11 +195,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }.muted { font-size: 12px; color: var(--muted); }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 .grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }

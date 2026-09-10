@@ -212,8 +212,6 @@ function shareBase() {
 .tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .export-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
-.btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.55; }
 .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .acct-col { min-width: 120px; max-width: 200px; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }

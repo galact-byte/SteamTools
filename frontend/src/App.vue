@@ -34,6 +34,7 @@ import { loadMonitorSettings, saveMonitorSettings, shouldNotifyDeal, dealSignatu
 import { createConfirmState, provideAppServices } from './composables/useAppConfirm.js'
 import AccountBar from './components/AccountBar.vue'
 import AccountsView from './components/AccountsView.vue'
+import AppearanceView from './components/AppearanceView.vue'
 import ProfileView from './components/ProfileView.vue'
 import OwnedGamesView from './components/OwnedGamesView.vue'
 import WishlistView from './components/WishlistView.vue'
@@ -61,6 +62,8 @@ import MiniToolsHost from './components/MiniToolsHost.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import TaskCenter from './components/TaskCenter.vue'
 import EggMenu from './components/EggMenu.vue'
+import Icon from './components/Icon.vue'
+import { loadWallpaper } from './composables/useWallpaper.js'
 import { loadFxRates, fxEnabled, setFxEnabled, fxUnify, setFxUnify, fxMeta } from './composables/useFx.js'
 import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS, labNavGroup } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
@@ -78,45 +81,45 @@ const navGroups = [
     id: 'profile-info',
     label: '账号基础信息',
     items: [
-      { id: 'dashboard', label: '账号总览', icon: '📈' },
-      { id: 'profile', label: '用户资料', icon: '👤' },
-      { id: 'badges', label: '等级徽章', icon: '🏅' },
-      { id: 'bans', label: 'VAC 封禁', icon: '🛡️' },
-      { id: 'friends', label: '好友列表', icon: '👥' },
+      { id: 'dashboard', label: '账号总览', icon: 'dashboard' },
+      { id: 'profile', label: '用户资料', icon: 'user' },
+      { id: 'badges', label: '等级徽章', icon: 'award' },
+      { id: 'bans', label: 'VAC 封禁', icon: 'shield' },
+      { id: 'friends', label: '好友列表', icon: 'users' },
     ],
   },
   {
     id: 'library',
     label: '游戏库相关',
     items: [
-      { id: 'owned', label: '拥有游戏', icon: '🎮' },
-      { id: 'recent', label: '最近游玩', icon: '🕹️' },
-      { id: 'gamestats', label: '游戏统计', icon: '📊' },
+      { id: 'owned', label: '拥有游戏', icon: 'gamepad' },
+      { id: 'recent', label: '最近游玩', icon: 'history' },
+      { id: 'gamestats', label: '游戏统计', icon: 'bar-chart' },
     ],
   },
   {
     id: 'compare',
     label: '多账号比对',
     items: [
-      { id: 'compare', label: '多账号比对中心', icon: '🔀' },
-      { id: 'inspect', label: '账号检查', icon: '🔍' },
+      { id: 'compare', label: '多账号比对中心', icon: 'compare' },
+      { id: 'inspect', label: '账号检查', icon: 'search' },
     ],
   },
   {
     id: 'wishlist',
     label: '愿望单',
-    items: [{ id: 'wishlist', label: '愿望单', icon: '💙' }],
+    items: [{ id: 'wishlist', label: '愿望单', icon: 'heart' }],
   },
   {
     id: 'tools',
     label: '全局游戏工具',
     items: [
-      { id: 'achievements', label: '游戏成就', icon: '🏆' },
-      { id: 'news', label: 'Steam 新闻', icon: '📰' },
-      { id: 'players', label: 'Steam 榜单', icon: '📊' },
-      { id: 'humble', label: 'Humble 捆绑', icon: '🎁' },
-      { id: 'steampy', label: 'SteamPy CDK', icon: '🔑' },
-      { id: 'smis', label: '饰品挂刀', icon: '💱' },
+      { id: 'achievements', label: '游戏成就', icon: 'trophy' },
+      { id: 'news', label: 'Steam 新闻', icon: 'newspaper' },
+      { id: 'players', label: 'Steam 榜单', icon: 'trending-up' },
+      { id: 'humble', label: 'Humble 捆绑', icon: 'gift' },
+      { id: 'steampy', label: 'SteamPy CDK', icon: 'key' },
+      { id: 'smis', label: '饰品挂刀', icon: 'swap' },
     ],
   },
   {
@@ -126,8 +129,9 @@ const navGroups = [
   },
 ]
 
-const accountsNav = { id: 'accounts', label: '账号管理', icon: '⚙️' }
-const logsNav = { id: 'logs', label: '运行日志', icon: '📋' }
+const accountsNav = { id: 'accounts', label: '账号管理', icon: 'settings' }
+const appearanceNav = { id: 'appearance', label: '外观', icon: 'image' }
+const logsNav = { id: 'logs', label: '运行日志', icon: 'clipboard' }
 const visibleNavGroups = computed(() => {
   const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
   const toTools = extra.filter(i => labNavGroup(i) === 'tools')
@@ -142,14 +146,14 @@ const visibleNavGroups = computed(() => {
   return groups
 })
 const allNavItems = computed(() => {
-  const items = [accountsNav, logsNav]
+  const items = [accountsNav, appearanceNav, logsNav]
   visibleNavGroups.value.forEach(g => items.push(...g.items))
   const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
   if (lab && !items.some(i => i.id === lab.id)) items.push(lab)
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['appearance', 'accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -190,6 +194,7 @@ const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = crea
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
 
 const pageTitle = computed(() => allNavItems.value.find(n => n.id === page.value)?.label || '')
+const pageIcon = computed(() => allNavItems.value.find(n => n.id === page.value)?.icon || '')
 const pageBusy = computed(() => !!loading.value[page.value])
 const needsAccount = computed(() => !noAccountPages.includes(page.value))
 const showQueryBar = computed(() => {
@@ -951,6 +956,7 @@ async function pollWishlistAccount(settings, accId, lastPrices) {
 
 onMounted(async () => {
   applyTheme()
+  loadWallpaper()
   startEggClock()
   await hydrateEggSettings()
   bindTaskToast(showToast)
@@ -984,6 +990,7 @@ onUnmounted(() => {
 
 <template>
   <div class="shell">
+    <div class="app-bg" aria-hidden="true"></div>
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -996,12 +1003,15 @@ onUnmounted(() => {
       </div>
 
       <nav class="nav">
+        <button type="button" class="nav-item pinned" :class="{ active: page === 'appearance' }" @click="page = 'appearance'">
+          <span class="nav-icon"><Icon name="image" :size="17" /></span><span>外观</span>
+        </button>
         <button
           class="nav-item pinned"
           :class="{ active: page === accountsNav.id }"
           @click="page = accountsNav.id"
         >
-          <span class="nav-icon">{{ accountsNav.icon }}</span>
+          <span class="nav-icon"><Icon :name="accountsNav.icon" :size="17" /></span>
           <span>{{ accountsNav.label }}</span>
         </button>
         <button
@@ -1009,7 +1019,7 @@ onUnmounted(() => {
           :class="{ active: page === logsNav.id }"
           @click="page = logsNav.id"
         >
-          <span class="nav-icon">{{ logsNav.icon }}</span>
+          <span class="nav-icon"><Icon :name="logsNav.icon" :size="17" /></span>
           <span>{{ logsNav.label }}</span>
         </button>
 
@@ -1026,7 +1036,7 @@ onUnmounted(() => {
               :class="{ active: page === item.id, lab: LAB_NAV_ITEMS.some(i => i.id === item.id) }"
               @click="page = item.id"
             >
-              <span class="nav-icon">{{ item.icon }}</span>
+              <span class="nav-icon"><Icon :name="item.icon" :size="17" /></span>
               <span>{{ item.label }}</span>
             </button>
           </div>
@@ -1042,7 +1052,7 @@ onUnmounted(() => {
       <main class="main">
         <header class="topbar">
           <div>
-            <h1>{{ pageTitle }}</h1>
+            <h1><Icon v-if="pageIcon" :name="pageIcon" :size="22" class="page-ico" /><span>{{ pageTitle }}</span></h1>
             <p class="top-sub">
               <template v-if="page === 'accounts'">统一管理 SteamID 与 Web API Key</template>
               <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
@@ -1078,8 +1088,8 @@ onUnmounted(() => {
               统一为人民币
             </label>
             <TaskCenter :accounts="accounts" />
-            <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" @click="toggleTheme">
-              {{ theme === 'dark' ? '☀️' : '🌙' }}
+            <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+              <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" />
             </button>
           </div>
         </header>
@@ -1122,6 +1132,12 @@ onUnmounted(() => {
             @navigate-compare="navigateToCompare"
             @monitor-changed="restartMonitor"
             @caches-cleared="onCachesCleared"
+          />
+          <AppearanceView
+            v-else-if="page === 'appearance'"
+            :theme="theme"
+            @theme-change="value => { theme = value; applyTheme() }"
+            @toast="showToast"
           />
           <LogsView
             v-else-if="page === 'logs'"
@@ -1352,6 +1368,30 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+/* 自设壁纸层：固定铺满窗口，位于内容之下 */
+.app-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--wp-image, none);
+  background-size: var(--wp-size, cover);
+  background-position: var(--wp-position, center);
+  background-repeat: var(--wp-repeat, no-repeat);
+  /* 模糊会把边缘虚化漏出底色，按模糊半径略放大补偿；不模糊时不放大，避免无谓裁切 */
+  transform: scale(var(--wp-scale, 1));
+  filter: blur(var(--wp-blur, 0px));
+}
+.app-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg-solid) calc(var(--wp-mask, 0.82) * 100%), transparent);
+}
+html:not(.has-wallpaper) .app-bg { display: none; }
+.sidebar, .main-col { position: relative; z-index: 1; }
+html.has-wallpaper .topbar { position: relative; z-index: 1; }
+
 .main-col {
   display: flex;
   flex-direction: column;
@@ -1365,10 +1405,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: linear-gradient(180deg, #171a21 0%, #1b2838 55%, #171a21 100%);
-  color: #c7d5e0;
+  background: var(--surface-2);
+  color: var(--text);
   padding: 20px 14px;
-  border-right: 1px solid rgba(255,255,255,0.06);
+  border-right: 1px solid var(--border);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -1387,7 +1427,7 @@ onUnmounted(() => {
   border-radius: 10px;
   overflow: hidden;
   flex-shrink: 0;
-  background: #171a21;
+  background: var(--sidebar-mark-bg);
 }
 
 .brand-icon {
@@ -1414,16 +1454,18 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 6px 10px;
+  margin-top: 6px;
+  padding: 8px 10px 6px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: rgba(199, 213, 224, 0.45);
+  letter-spacing: 0.06em;
+  color: var(--muted);
   text-align: left;
+  border-top: 1px solid var(--border);
 }
 
-.nav-group-head:hover { color: rgba(199, 213, 224, 0.75); }
+.nav-group-head:hover { color: var(--text); }
 
 .group-chevron {
   display: inline-block;
@@ -1446,7 +1488,7 @@ onUnmounted(() => {
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
-  color: rgba(199, 213, 224, 0.75);
+  color: var(--muted);
   font-size: 13px;
   transition: background 0.15s, color 0.15s;
   position: relative;
@@ -1457,19 +1499,19 @@ onUnmounted(() => {
 .nav-item.pinned {
   margin-bottom: 6px;
   font-weight: 600;
-  color: rgba(199, 213, 224, 0.9);
+  color: var(--text);
 }
 
 .nav-item:hover {
-  background: rgba(255,255,255,0.08);
-  color: #fff;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(102, 192, 244, 0.28), rgba(102, 192, 244, 0.12));
-  color: #fff;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(102, 192, 244, 0.25);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .nav-item.active::before {
@@ -1480,11 +1522,20 @@ onUnmounted(() => {
   bottom: 6px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: #66c0f4;
-  box-shadow: 0 0 8px rgba(102, 192, 244, 0.6);
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
-.nav-icon { font-size: 14px; width: 20px; text-align: center; }
+.nav-icon {
+  width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  opacity: 0.9;
+}
+.nav-item.active .nav-icon { opacity: 1; color: var(--accent); }
+.nav-item:hover .nav-icon { color: var(--accent); }
 
 .sidebar-credit {
   display: flex;
@@ -1493,7 +1544,7 @@ onUnmounted(() => {
   padding: 10px 8px 2px;
   font-size: 10px;
   line-height: 1.45;
-  color: rgba(199, 213, 224, 0.38);
+  color: var(--muted);
   flex-shrink: 0;
 }
 .credit-name { cursor: inherit; }
@@ -1518,7 +1569,17 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.topbar h1 { font-size: 22px; font-weight: 700; }
+.topbar h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.topbar h1 .page-ico {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
 
 .top-sub {
   margin-top: 4px;
@@ -1545,13 +1606,18 @@ onUnmounted(() => {
 .fx-disclaimer.warn { color: var(--warn); }
 
 .theme-toggle {
-  font-size: 18px;
-  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
   border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
+  color: var(--muted);
   line-height: 1;
+  transition: background 0.15s, color 0.15s;
 }
+.theme-toggle:hover { color: var(--text); }
 
 .theme-toggle:hover { background: var(--surface-2); }
 
@@ -1560,8 +1626,8 @@ onUnmounted(() => {
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--warn-soft);
-  border: 1px solid #f0d090;
-  color: #8a5a00;
+  border: 1px solid var(--warn);
+  color: var(--warn);
   font-size: 12px;
   display: flex;
   gap: 12px;

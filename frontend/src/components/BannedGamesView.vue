@@ -232,7 +232,7 @@ onMounted(async () => {
     :error="error"
     :has-result="!!result"
     skeleton="cards"
-    empty-icon="🚫"
+    empty-icon="shield"
     empty-title="Steam 封禁下架"
     empty-description="无需账号。成人向目录，收录 Steam 被封禁、移除与下架游戏，仅限年满 18 岁。"
     hint="该分区含成人截图与资料，仅限年满 18 岁。数据来自第三方爱好者站点，无官方接口。商店页对已下架游戏可能打不开。"
@@ -365,12 +365,10 @@ onMounted(async () => {
 <style scoped>
 .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 4px 8px; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 4px; }
-.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled, .tab:disabled, .sel:disabled, .inp:disabled { opacity: 0.55; }
-.sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
+.tab { padding: 0 var(--sp-3); height: var(--control-h); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); }
+.tab.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tab:disabled, .sel:disabled, .inp:disabled { opacity: 0.55; }
+.sel, .inp { padding: 0 var(--sp-3); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); color: var(--text); }
 .inp { min-width: 220px; flex: 1; }
 .muted { font-size: 12px; color: var(--muted); }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
@@ -385,13 +383,13 @@ onMounted(async () => {
 .name { font-size: 14px; font-weight: 600; }
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); }
-.card.st-removed { box-shadow: inset 3px 0 0 #b71c1c; }
-.card.st-unreleased { box-shadow: inset 3px 0 0 #7b1fa2; }
-.card.st-unpublished { box-shadow: inset 3px 0 0 #f9a825; }
-.card.st-delisted { box-shadow: inset 3px 0 0 #2e7d32; }
-.card.st-available { box-shadow: inset 3px 0 0 #43a047; }
+.card.st-removed { box-shadow: inset 3px 0 0 var(--danger); }
+.card.st-unreleased { box-shadow: inset 3px 0 0 var(--accent); }
+.card.st-unpublished { box-shadow: inset 3px 0 0 var(--warn); }
+.card.st-delisted { box-shadow: inset 3px 0 0 var(--muted); }
+.card.st-available { box-shadow: inset 3px 0 0 var(--success); }
 .more { padding: 8px 16px 16px; text-align: center; }
-.mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.mask { position: fixed; inset: 0; z-index: 95; background: color-mix(in srgb, var(--bg-solid) 65%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .dlg { position: relative; width: min(720px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .dlg h3 { padding-right: 32px; margin: 0; }
 .dlg-close {
@@ -410,6 +408,6 @@ onMounted(async () => {
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; cursor: zoom-in; background: var(--surface-2); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.preview { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.preview { position: fixed; inset: 0; z-index: 120; background: color-mix(in srgb, var(--bg-solid) 95%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .preview img { max-width: 92%; max-height: 92vh; object-fit: contain; border-radius: 8px; cursor: zoom-out; }
 </style>

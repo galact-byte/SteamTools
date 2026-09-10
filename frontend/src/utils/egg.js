@@ -11,12 +11,12 @@ export const APP_VERSION = __APP_VERSION__
 export const APP_BUILD_TIME = __APP_BUILD_TIME__
 
 export const LAB_NAV_ITEMS = [
-  { id: 'storebrowse', label: '实验‑商店浏览', icon: '🧪' },
-  { id: 'adultonly', label: '实验‑成人商店', icon: '🔒', secret: true, navGroup: 'adult' },
-  { id: 'hikari', label: '实验‑Hikari Field', icon: '🌸', secret: true },
-  { id: 'steamgal', label: '实验‑Steam Galgame', icon: '📗', secret: true },
-  { id: 'dlsite', label: '实验‑DLsite', icon: '📦', secret: true, navGroup: 'adult' },
-  { id: 'bannedgames', label: '实验‑封禁下架', icon: '🚫', secret: true, navGroup: 'adult' },
+  { id: 'storebrowse', label: '实验‑商店浏览', icon: 'flask' },
+  { id: 'adultonly', label: '实验‑成人商店', icon: 'lock', secret: true, navGroup: 'adult' },
+  { id: 'hikari', label: '实验‑Hikari Field', icon: 'star', secret: true },
+  { id: 'steamgal', label: '实验‑Steam Galgame', icon: 'gamepad', secret: true },
+  { id: 'dlsite', label: '实验‑DLsite', icon: 'inbox', secret: true, navGroup: 'adult' },
+  { id: 'bannedgames', label: '实验‑封禁下架', icon: 'shield', secret: true, navGroup: 'adult' },
 ]
 
 const KONAMI = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R', 'B', 'A', 'E']

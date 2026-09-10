@@ -40,7 +40,7 @@ function onCustom(e) {
     <div class="row">
       <select :value="selectValue" @change="onSelect">
         <option v-for="r in REGION_PRESETS" :key="r.code" :value="r.code">{{ r.label }}</option>
-        <option value="OTHER">其他国家代码</option>
+        <option value="OTHER">其他地区代码</option>
       </select>
       <input
         v-if="otherMode"
@@ -56,18 +56,12 @@ function onCustom(e) {
 </template>
 
 <style scoped>
-.region-select { display: flex; flex-direction: column; gap: 6px; }
+/* 与全局 .field 保持同一排版，插入表单时不会出现间距参差 */
+.region-select { display: flex; flex-direction: column; gap: var(--sp-2); }
 .region-select.compact { min-width: 160px; }
 label { font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: center; }
-select, .custom {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--text);
-}
+
 select { flex: 1; min-width: 140px; }
 .custom { width: 72px; font-family: var(--mono); text-transform: uppercase; }
 </style>

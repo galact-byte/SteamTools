@@ -839,7 +839,7 @@ async function exportCSV() {
           v-for="c in filterChips"
           :key="c.id"
           type="button"
-          class="filter-chip"
+          class="chip accent filter-chip"
           :title="'移除：' + c.label"
           @click="clearChip(c.id)"
         >{{ c.label }} ×</button>
@@ -1148,15 +1148,7 @@ async function exportCSV() {
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .toolbar.sub { padding-top: 8px; }
 .toolbar.chips { padding-top: 8px; gap: 8px; }
-.filter-chip {
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12px;
-  cursor: pointer;
-}
+.filter-chip { font-size: var(--fs-sm); cursor: pointer; }
 .filter-chip:hover { border-color: var(--accent); }
 .search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -1178,8 +1170,6 @@ async function exportCSV() {
 .min-pt input, .min-pt select { width: 92px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
 .min-pt select.genre-filter { width: 120px; }
 .export-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-.btn { padding: 6px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.55; }
 .panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .lib-tabs { display: flex; gap: 6px; }
 .tab { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 650; color: var(--muted); }
@@ -1219,8 +1209,8 @@ async function exportCSV() {
 .loading-wrap { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .skeleton-row { height: 40px; }
 .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
-.tag.dlc { background: #e8eaf6; color: #3949ab; }
-.tag.free { background: #e8f5e9; color: #2e7d32; }
+.tag.dlc { background: var(--accent-soft); color: var(--accent); }
+.tag.free { background: var(--success-soft); color: var(--success); }
 .tag.game { background: var(--surface-2); color: var(--muted); }
 .tag.lock { background: var(--surface-2); color: var(--muted); }
 .disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
@@ -1262,8 +1252,8 @@ async function exportCSV() {
   min-width: 160px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
   padding: 4px;
 }
 .ctx-menu button {

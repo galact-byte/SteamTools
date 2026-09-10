@@ -21,6 +21,10 @@ import {
   SaveSteamPyToken,
   ClearSteamPyToken,
   TestSteamPyToken,
+  HasGlobalWebKey,
+  SetGlobalWebKey,
+  ListLocalSteamAccounts,
+  ImportLocalSteamAccounts,
 } from '../../wailsjs/go/main/App'
 import { mapSteamError } from '../utils/errorMapper.js'
 import { formatAppLogText, logApp, maskSteamId, withQueryLog } from '../utils/errorLog.js'
@@ -28,6 +32,7 @@ import { loadMonitorSettings, saveMonitorSettings } from '../utils/wishlistMonit
 import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
 import EmptyState from './EmptyState.vue'
 import RegionSelect from './RegionSelect.vue'
+import Icon from './Icon.vue'
 import EggLabPanel from './EggLabPanel.vue'
 import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
@@ -48,6 +53,23 @@ const selectedIds = ref([])
 const editingId = ref('')
 const form = ref({ label: '', steamId: '', webKey: '', region: 'CN' })
 const fieldErrors = ref({ label: '', steamId: '', webKey: '', general: '' })
+const accountModalOpen = ref(false)
+const accountTab = ref('import')
+
+// 本机 Steam 登录记录（可选的导入加速路径，探测失败就静默降级到手动输入）
+const localAvailable = ref(false)
+const localMessage = ref('')
+const localAccounts = ref([])
+const localRegions = ref({})
+const localPicked = ref([])
+const localBusy = ref(false)
+
+// 全局 Web API Key：填一次对所有账号生效
+const globalKeyInput = ref('')
+const globalKeyHas = ref(false)
+const globalKeyBusy = ref(false)
+const globalKeyHint = ref('')
+
 const importOpen = ref(false)
 const exportOpen = ref(false)
 const backupPassword = ref('')
@@ -59,10 +81,15 @@ watch(escapeTick, () => {
   selectedIds.value = []
   importOpen.value = false
   exportOpen.value = false
+  accountModalOpen.value = false
 })
 
 const isEditing = computed(() => !!editingId.value)
 const title = computed(() => (isEditing.value ? '编辑账号' : '添加账号'))
+const webKeyPlaceholder = computed(() => {
+  if (isEditing.value) return '留空则不修改'
+  return globalKeyHas.value ? '留空则使用全局 Key' : '必填，保存后作为全局 Key'
+})
 const allSelected = computed(() => accounts.value.length > 0 && selectedIds.value.length === accounts.value.length)
 const canCompare = computed(() => selectedIds.value.length >= 2)
 const canInspect = computed(() => selectedIds.value.length >= 1)
@@ -80,6 +107,7 @@ onMounted(async () => {
   await loadNetwork()
   await loadCacheStats()
   await loadPyStatus()
+  await loadGlobalKey()
 })
 
 function resetForm() {
@@ -97,12 +125,126 @@ function startEdit(acc) {
   editingId.value = acc.id
   form.value = { label: acc.label || '', steamId: acc.steamId, webKey: '', region: acc.region || 'CN' }
   fieldErrors.value = { label: '', steamId: '', webKey: '', general: '' }
-  nextTick(() => formCard.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+  accountTab.value = 'manual'
+  accountModalOpen.value = true
 }
 
-function focusForm() {
-  if (isEditing.value) resetForm()
-  nextTick(() => formCard.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+// 打开添加账号弹窗：默认停在导入页，探测不到本机 Steam 时直接进手动输入
+async function openAccountModal() {
+  resetForm()
+  accountModalOpen.value = true
+  accountTab.value = 'import'
+  await loadLocalAccounts()
+  if (!localAvailable.value) accountTab.value = 'manual'
+}
+
+function closeAccountModal() {
+  accountModalOpen.value = false
+  resetForm()
+  localPicked.value = []
+  localRegions.value = {}
+}
+
+async function loadLocalAccounts() {
+  localBusy.value = true
+  try {
+    const r = await ListLocalSteamAccounts()
+    localAvailable.value = !!r?.available
+    localMessage.value = r?.message || ''
+    localAccounts.value = r?.accounts || []
+    localPicked.value = localAccounts.value.filter(a => !a.alreadyAdded).map(a => a.steamId)
+    // 本机 Steam 不记录商店地区，统一以默认区打底，由用户在列表里逐个改
+    localRegions.value = Object.fromEntries(localAccounts.value.map(a => [a.steamId, 'CN']))
+  } catch (e) {
+    // 探测失败不弹错：导入只是加速路径，手动输入始终可用
+    localAvailable.value = false
+    localMessage.value = e?.message || String(e)
+    localAccounts.value = []
+  } finally {
+    localBusy.value = false
+  }
+}
+
+function toggleLocalPick(steamId) {
+  const idx = localPicked.value.indexOf(steamId)
+  if (idx >= 0) localPicked.value.splice(idx, 1)
+  else localPicked.value.push(steamId)
+}
+
+function setLocalRegion(steamId, region) {
+  localRegions.value = { ...localRegions.value, [steamId]: region }
+}
+
+async function confirmImportLocal() {
+  if (!localPicked.value.length) return
+  loading.value = true
+  try {
+    const r = await ImportLocalSteamAccounts(
+      localPicked.value.map(id => ({ steamId: id, region: localRegions.value[id] || 'CN' })),
+    )
+    const n = r?.imported || 0
+    logApp('info', 'accounts', '导入本机账号', `导入=${n} 跳过=${r?.skipped || 0}`)
+    await reload()
+    emit('changed')
+    emit('toast', n > 0 ? `已导入 ${n} 个账号` : '没有新增账号')
+    if (n > 0) closeAccountModal()
+    else await loadLocalAccounts()
+  } catch (e) {
+    logApp('error', 'accounts', '导入本机账号', e)
+    fieldErrors.value.general = mapSteamError(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadGlobalKey() {
+  try {
+    globalKeyHas.value = await HasGlobalWebKey()
+  } catch {
+    globalKeyHas.value = false
+  }
+}
+
+async function saveGlobalKey() {
+  const v = globalKeyInput.value.trim()
+  if (!v) return
+  globalKeyBusy.value = true
+  globalKeyHint.value = ''
+  try {
+    await SetGlobalWebKey(v)
+    globalKeyInput.value = ''
+    globalKeyHas.value = true
+    globalKeyHint.value = '已保存，所有账号均可使用'
+    logApp('info', 'accounts', '保存全局 Web Key', '已更新')
+    emit('toast', 'Web API Key 已保存')
+    await reload()
+  } catch (e) {
+    globalKeyHint.value = mapSteamError(e)
+  } finally {
+    globalKeyBusy.value = false
+  }
+}
+
+async function clearGlobalKey() {
+  const ok = await confirm({
+    title: '清除全局 Key',
+    message: '清除后，未单独填写 Key 的账号将无法查询 Steam 数据。',
+    danger: true,
+  })
+  if (!ok) return
+  globalKeyBusy.value = true
+  try {
+    await SetGlobalWebKey('')
+    globalKeyHas.value = false
+    globalKeyInput.value = ''
+    globalKeyHint.value = '已清除'
+    await reload()
+    emit('changed')
+  } catch (e) {
+    globalKeyHint.value = mapSteamError(e)
+  } finally {
+    globalKeyBusy.value = false
+  }
 }
 
 function toggleSelect(id) {
@@ -142,8 +284,9 @@ async function submit() {
     fieldErrors.value.steamId = '请填写 SteamID64 或自定义 ID'
     return
   }
-  if (!isEditing.value && !form.value.webKey.trim()) {
-    fieldErrors.value.webKey = '请填写 Web API Key'
+  // Key 不再是账号级必填项：已配置全局 Key 时直接复用
+  if (!isEditing.value && !form.value.webKey.trim() && !globalKeyHas.value) {
+    fieldErrors.value.webKey = '请填写 Web API Key（保存后将作为全局 Key 对所有账号生效）'
     return
   }
   loading.value = true
@@ -159,6 +302,8 @@ async function submit() {
       emit('toast', '账号已添加')
     }
     resetForm()
+    accountModalOpen.value = false
+    await loadGlobalKey()
     await reload()
     emit('changed')
   } catch (e) {
@@ -212,7 +357,7 @@ async function resolveVanity() {
   const v = form.value.steamId.trim()
   if (!v || /^\d{17}$/.test(v)) return
   const key = form.value.webKey.trim()
-  if (!key && !isEditing.value) {
+  if (!key && !isEditing.value && !globalKeyHas.value) {
     fieldErrors.value.webKey = '解析自定义 ID 需先填写 Web Key'
     return
   }
@@ -405,7 +550,6 @@ const cacheStats = ref({
   news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0, bannedgames: 0,
 })
 const settingsTab = ref('monitor')
-const formCard = ref(null)
 const cachePick = ref({
   store: true,
   wishlist: true,
@@ -423,6 +567,7 @@ const cachePick = ref({
   bannedgames: true,
 })
 const SETTINGS_TABS = [
+  { id: 'webkey', label: 'API Key' },
   { id: 'monitor', label: '折扣监控' },
   { id: 'proxy', label: '网络代理' },
   { id: 'steampy', label: 'SteamPy' },
@@ -757,7 +902,7 @@ async function onClearCache() {
           <span v-if="selectedIds.length" class="count">已选 {{ selectedIds.length }}</span>
         </div>
         <div class="toolbar">
-          <button type="button" class="btn sm primary" :disabled="loading" @click="focusForm">添加账号</button>
+          <button type="button" class="btn sm primary" :disabled="loading" @click="openAccountModal">添加账号</button>
           <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出</button>
           <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入</button>
           <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">比对</button>
@@ -766,7 +911,7 @@ async function onClearCache() {
         </div>
       </header>
 
-      <EmptyState v-if="!accounts.length" title="暂无账号" description="在下方表单添加 Steam 账号，或导入备份" />
+      <EmptyState v-if="!accounts.length" title="暂无账号" description="点右上角「添加账号」从本机 Steam 导入，或导入备份" />
 
       <div v-else class="table-wrap">
         <table class="acc-table">
@@ -815,15 +960,15 @@ async function onClearCache() {
               <td><span class="region-badge">{{ regionShort(a.region) }}</span></td>
               <td class="num">{{ a.cachedAt ? (a.level ?? 0) : '—' }}</td>
               <td class="num">{{ a.cachedAt ? (a.gameCount ?? 0) : '—' }}</td>
-              <td><span class="tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
+              <td><span class="chip tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
               <td class="cache-time">{{ a.cachedAt ? formatCachedAt(a.cachedAt) : '未缓存' }}</td>
               <td class="col-actions" @click.stop>
                 <div class="acc-actions">
-                  <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" :disabled="loading" @click="setActive(a.id)">★</button>
-                  <button type="button" class="icon-btn" title="刷新缓存" :disabled="loading" @click="refreshCache(a.id)">↻</button>
-                  <button type="button" class="icon-btn" title="编辑" :disabled="loading" @click="startEdit(a)">✎</button>
-                  <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" :disabled="loading" @click="toggleMonitorAccount(a.id)">％</button>
-                  <button type="button" class="icon-btn danger" title="删除" :disabled="loading" @click="remove(a.id)">✕</button>
+                  <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" aria-label="设为当前账号" :disabled="loading" @click="setActive(a.id)"><Icon name="star" :size="15" /></button>
+                  <button type="button" class="icon-btn" title="刷新缓存" aria-label="刷新缓存" :disabled="loading" @click="refreshCache(a.id)"><Icon name="refresh" :size="15" /></button>
+                  <button type="button" class="icon-btn" title="编辑" aria-label="编辑账号" :disabled="loading" @click="startEdit(a)"><Icon name="edit" :size="15" /></button>
+                  <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" aria-label="切换愿望单折扣监控" :disabled="loading" @click="toggleMonitorAccount(a.id)"><Icon name="percent" :size="15" /></button>
+                  <button type="button" class="icon-btn danger" title="删除" aria-label="删除账号" :disabled="loading" @click="remove(a.id)"><Icon name="trash" :size="15" /></button>
                 </div>
               </td>
             </tr>
@@ -832,56 +977,7 @@ async function onClearCache() {
       </div>
     </section>
 
-    <div class="work-grid">
-      <section ref="formCard" class="card form-card">
-        <header class="card-head">
-          <h3>{{ title }}</h3>
-          <button v-if="isEditing" type="button" class="link" @click="resetForm">取消编辑</button>
-        </header>
-        <a class="key-banner" href="#" @click.prevent="openKeyPage">
-          <span>申请 Steam Web API Key</span>
-          <span class="key-arrow">→</span>
-        </a>
-        <form class="form" @submit.prevent="submit">
-          <label>
-            备注名称（可选）
-            <input v-model="form.label" type="text" placeholder="例如：主号 / 小号" :class="{ invalid: fieldErrors.label }" />
-            <span v-if="fieldErrors.label" class="field-error">{{ fieldErrors.label }}</span>
-          </label>
-          <label>
-            SteamID64 / 自定义 ID
-            <div class="row">
-              <input v-model="form.steamId" type="text" placeholder="76561198xxxxxxxx 或自定义 URL 名" :class="{ invalid: fieldErrors.steamId }" />
-              <button
-                v-if="form.steamId.trim() && !/^\d{17}$/.test(form.steamId.trim())"
-                type="button"
-                class="btn sm"
-                :disabled="loading"
-                @click="resolveVanity"
-              >解析</button>
-            </div>
-            <span v-if="fieldErrors.steamId" class="field-error">{{ fieldErrors.steamId }}</span>
-          </label>
-          <RegionSelect v-model="form.region" />
-          <label>
-            Web API Key
-            <input
-              v-model="form.webKey"
-              type="password"
-              :placeholder="isEditing ? '留空则不修改' : '必填'"
-              autocomplete="off"
-              :class="{ invalid: fieldErrors.webKey }"
-            />
-            <span v-if="fieldErrors.webKey" class="field-error">{{ fieldErrors.webKey }}</span>
-          </label>
-          <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
-          <button type="submit" class="btn primary block" :disabled="loading">
-            {{ loading ? '保存中…' : (isEditing ? '保存修改' : '添加账号') }}
-          </button>
-        </form>
-        <p class="hint">SteamID 与 Web Key 加密保存在本机。等级与游戏数来自本地缓存，点列表中的刷新才会向 Steam 更新。</p>
-      </section>
-
+    <div class="work-stack">
       <section class="card settings-card">
         <div class="tabs" role="tablist">
           <button
@@ -894,8 +990,34 @@ async function onClearCache() {
           >{{ t.label }}</button>
         </div>
         <div class="tab-body">
-          <div v-if="settingsTab === 'monitor'" class="stack">
-            <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对点过 ％ 的账号轮询）</label>
+          <div v-if="settingsTab === 'webkey'" class="stack">
+            <p class="cache-time">{{ globalKeyHas ? '本机已保存 Key' : '尚未填写 Key' }}</p>
+            <a v-if="!globalKeyHas" class="key-banner" href="#" @click.prevent="openKeyPage">
+              <span class="key-icon"><Icon name="key" :size="22" /></span>
+              <div>
+                <strong>申请 Steam Web API Key</strong>
+                <p>前往 Steam 开发者页面申请（需登录 Steam）</p>
+              </div>
+              <span class="key-arrow"><Icon name="arrow-right" :size="18" /></span>
+            </a>
+            <label class="field">
+              Web API Key
+              <input
+                v-model="globalKeyInput"
+                type="password"
+                autocomplete="off"
+                :placeholder="globalKeyHas ? '输入新值可覆盖已保存的 Key' : '粘贴 Steam 开发者页面的 Key'"
+              />
+            </label>
+            <div class="fx-actions">
+              <button type="button" class="btn sm primary" :disabled="globalKeyBusy || !globalKeyInput.trim()" @click="saveGlobalKey">保存</button>
+              <button type="button" class="btn sm" :disabled="globalKeyBusy || !globalKeyHas" @click="clearGlobalKey">清除</button>
+            </div>
+            <p v-if="globalKeyHint" class="cache-time">{{ globalKeyHint }}</p>
+            <p class="hint">Key 是查询公开数据的调用凭证，不是登录凭证，填一次即对所有账号生效，加密保存在本机。个别账号需要单独的 Key 时，可在编辑账号里填写覆盖。</p>
+          </div>
+          <div v-else-if="settingsTab === 'monitor'" class="stack">
+            <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对开启了折扣监控的账号轮询）</label>
             <div class="inline-fields">
               <label class="min-pt">间隔(分钟) <input v-model.number="monitor.intervalMinutes" type="number" min="5" @change="persistMonitor" /></label>
               <label class="min-pt">折扣阈值(%) <input v-model.number="monitor.minDiscount" type="number" min="1" max="90" @change="persistMonitor" /></label>
@@ -938,18 +1060,16 @@ async function onClearCache() {
             <p v-if="netHint" class="cache-time">{{ netHint }}</p>
           </div>
           <div v-else-if="settingsTab === 'steampy'" class="stack">
-            <p class="hint">从 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）粘贴到此处。测试只验证、不会保存；通过后再点保存。明文不会落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显已存 token。货架与详情每次实时请求，不缓存。</p>
             <p class="cache-time">{{ pyHas ? '本机已保存 token' : '尚未填写 token' }}</p>
-            <label class="settings-field">
+            <label class="field">
               SteamPy token
               <input
                 v-model="pyToken"
-                class="settings-input"
                 type="password"
                 autocomplete="off"
-                spellcheck="false"
-                :placeholder="pyHas ? '留空则测试已保存的 token' : '粘贴 bbsToken / accesstoken'"
+                :placeholder="pyHas ? '留空则测试已保存的 token；输入新值后可先测试再保存' : '粘贴 bbsToken / accesstoken'"
               />
+              <span class="field-hint">在 steampy.com 登录后，复制 Cookie 中的 bbsToken（与请求头 accesstoken 同值）。</span>
             </label>
             <div class="fx-actions">
               <button type="button" class="btn sm primary" :disabled="pyBusy || !pyToken.trim()" @click="savePyToken">保存</button>
@@ -959,6 +1079,7 @@ async function onClearCache() {
               <button type="button" class="btn sm" :disabled="pyBusy || !pyHas" @click="clearPyToken">清除</button>
             </div>
             <p v-if="pyHint" class="cache-time">{{ pyHint }}</p>
+            <p class="hint">测试只验证、不保存，通过后再点保存。明文不落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显。货架与详情每次实时请求，不缓存。</p>
           </div>
           <div v-else-if="settingsTab === 'fx'" class="stack">
             <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
@@ -1007,6 +1128,109 @@ async function onClearCache() {
       <p class="hint">连点侧栏作者名 10 次可再次打开浮动面板。隐藏后实验菜单开关仍保留。</p>
       <EggLabPanel embedded :accounts="accounts" />
     </section>
+
+    <Teleport to="body">
+      <div v-if="accountModalOpen" class="modal-backdrop" @click.self="closeAccountModal">
+        <div class="modal modal-wide">
+          <header class="modal-head">
+            <h3>{{ title }}</h3>
+            <button type="button" class="close-btn" @click="closeAccountModal">×</button>
+          </header>
+
+          <div v-if="!isEditing && localAvailable" class="tabs modal-tabs" role="tablist">
+            <button type="button" class="tab" :class="{ on: accountTab === 'import' }" @click="accountTab = 'import'">从本机 Steam 导入</button>
+            <button type="button" class="tab" :class="{ on: accountTab === 'manual' }" @click="accountTab = 'manual'">手动输入</button>
+          </div>
+
+          <div v-if="!isEditing && accountTab === 'import'" class="modal-body">
+            <ul v-if="localAccounts.length" class="local-list">
+              <li v-for="a in localAccounts" :key="a.steamId" class="local-row" :class="{ off: a.alreadyAdded }">
+                <label class="local-item">
+                  <input
+                    type="checkbox"
+                    :disabled="a.alreadyAdded"
+                    :checked="localPicked.includes(a.steamId)"
+                    @change="toggleLocalPick(a.steamId)"
+                  />
+                  <span class="local-text">
+                    <span class="local-name">{{ a.personaName || a.accountName }}</span>
+                    <span class="local-sub">{{ a.accountName }} · {{ a.steamId }}</span>
+                  </span>
+                </label>
+                <span v-if="a.alreadyAdded" class="chip">已添加</span>
+                <RegionSelect
+                  v-else
+                  compact
+                  :model-value="localRegions[a.steamId] || 'CN'"
+                  @update:modelValue="setLocalRegion(a.steamId, $event)"
+                />
+              </li>
+            </ul>
+            <p v-else-if="localBusy" class="field-hint">正在读取本机 Steam 登录记录…</p>
+            <p class="field-hint">只读取本机 Steam 的登录记录文件，不会启动 Steam，也不涉及密码。Steam 不在本机保存账号商店地区，请自行选择。</p>
+            <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
+          </div>
+
+          <form v-else class="modal-body field-group" @submit.prevent="submit">
+            <a v-if="!globalKeyHas" class="key-banner" href="#" @click.prevent="openKeyPage">
+              <span class="key-icon"><Icon name="key" :size="22" /></span>
+              <div>
+                <strong>申请 Steam Web API Key</strong>
+                <p>前往 Steam 开发者页面申请（需登录 Steam）</p>
+              </div>
+              <span class="key-arrow"><Icon name="arrow-right" :size="18" /></span>
+            </a>
+            <label class="field">
+              备注名称（可选）
+              <input v-model="form.label" type="text" placeholder="例如：主号 / 小号" :class="{ invalid: fieldErrors.label }" />
+              <span v-if="fieldErrors.label" class="field-error">{{ fieldErrors.label }}</span>
+            </label>
+            <label class="field">
+              SteamID64 / 自定义 ID
+              <span class="row">
+                <input v-model="form.steamId" type="text" placeholder="76561198xxxxxxxx 或自定义 URL 名" :class="{ invalid: fieldErrors.steamId }" />
+                <button
+                  v-if="form.steamId.trim() && !/^\d{17}$/.test(form.steamId.trim())"
+                  type="button"
+                  class="btn"
+                  :disabled="loading"
+                  @click="resolveVanity"
+                >解析</button>
+              </span>
+              <span v-if="fieldErrors.steamId" class="field-error">{{ fieldErrors.steamId }}</span>
+            </label>
+            <RegionSelect v-model="form.region" />
+            <label class="field">
+              Web API Key{{ isEditing || globalKeyHas ? '（可选）' : '' }}
+              <input
+                v-model="form.webKey"
+                type="password"
+                :placeholder="webKeyPlaceholder"
+                autocomplete="off"
+                :class="{ invalid: fieldErrors.webKey }"
+              />
+              <span v-if="fieldErrors.webKey" class="field-error">{{ fieldErrors.webKey }}</span>
+              <span class="field-hint">{{ globalKeyHas ? '已配置全局 Key，留空即可；填写则仅对本账号生效。' : '首次填写会保存为全局 Key，以后添加账号无需再填。' }}</span>
+            </label>
+            <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
+          </form>
+
+          <footer class="modal-foot">
+            <button type="button" class="btn" @click="closeAccountModal">取消</button>
+            <button
+              v-if="!isEditing && accountTab === 'import'"
+              type="button"
+              class="btn primary"
+              :disabled="loading || !localPicked.length"
+              @click="confirmImportLocal"
+            >{{ loading ? '导入中…' : `导入所选（${localPicked.length}）` }}</button>
+            <button v-else type="button" class="btn primary" :disabled="loading" @click="submit">
+              {{ loading ? '保存中…' : (isEditing ? '保存修改' : '添加账号') }}
+            </button>
+          </footer>
+        </div>
+      </div>
+    </Teleport>
 
     <Teleport to="body">
       <div v-if="exportOpen" class="modal-backdrop" @click.self="closeExportModal">
@@ -1092,18 +1316,11 @@ async function onClearCache() {
 .count { font-size: 12px; color: var(--muted); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.work-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+.work-stack {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  align-items: start;
 }
-
-.form-card { padding-bottom: 16px; }
-.form-card .form,
-.form-card .key-banner,
-.form-card > .hint { margin-left: 16px; margin-right: 16px; }
-.form-card .form { margin-top: 14px; }
 
 .list-card { overflow: hidden; }
 .list-card :deep(.empty-state),
@@ -1199,25 +1416,26 @@ async function onClearCache() {
 .cache-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 .tag {
-  font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 999px;
   background: var(--danger-soft);
+  border-color: transparent;
   color: var(--danger);
-  white-space: nowrap;
 }
+.tag .tag-ico { margin-top: -1px; }
 
 .tag.ok { background: var(--success-soft); color: var(--success); }
 
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 13px;
   line-height: 1;
   color: var(--muted);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -1253,6 +1471,9 @@ async function onClearCache() {
 
 .tab-body { padding: 14px 16px 16px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
+/* 设置面板的输入框不随卡片拉通，避免宽屏下一条长空白条 */
+.stack .field { max-width: 460px; }
+.stack .key-banner { max-width: 620px; }
 .inline-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .cache-groups { display: flex; flex-direction: column; gap: 12px; }
 .cache-group h4 {
@@ -1267,6 +1488,12 @@ async function onClearCache() {
   gap: 6px 12px;
 }
 
+.wp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.wp-field select { max-width: 220px; }
+.wp-slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.wp-slider input[type="range"] { width: 100%; accent-color: var(--accent); }
+.wp-slider input[type="range"]:disabled { opacity: 0.5; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .min-pt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
@@ -1275,6 +1502,45 @@ async function onClearCache() {
   position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110;
 }
 .modal { width: min(420px, 92vw); background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.modal-wide { width: min(520px, 94vw); }
+.modal-tabs { padding: 0 18px; }
+.modal-body.field-group { color: var(--text); }
+
+.local-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+  max-height: 260px;
+  overflow: auto;
+}
+.local-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.local-row:hover { border-color: var(--accent); }
+.local-row.off { opacity: 0.6; }
+.local-row.off:hover { border-color: var(--border); }
+/* 地区下拉不能被 label 包住，否则点它会连带切换勾选 */
+.local-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.local-row.off .local-item { cursor: default; }
+.local-row :deep(.region-select.compact) { min-width: 0; }
+.local-row :deep(.region-select select) { min-width: 116px; }
+.local-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.local-name { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
+.local-sub { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
 .modal-body { padding: 0 18px 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
 .modal-field {
@@ -1294,8 +1560,6 @@ async function onClearCache() {
 }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
 .close-btn { font-size: 22px; opacity: .6; }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-
 .key-banner {
   display: flex;
   align-items: center;
@@ -1311,7 +1575,15 @@ async function onClearCache() {
   font-weight: 600;
 }
 
-.key-arrow { color: var(--accent); }
+.key-banner:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.key-icon { display: inline-flex; color: var(--accent); }
+.key-banner strong { font-size: 13px; display: block; }
+.key-banner p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.key-arrow { margin-left: auto; display: inline-flex; color: var(--accent); }
 
 .form { display: flex; flex-direction: column; gap: 12px; }
 
@@ -1322,14 +1594,6 @@ async function onClearCache() {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-}
-
-.form input {
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: var(--mono);
 }
 
 .form input.invalid { border-color: var(--danger); }
@@ -1367,13 +1631,7 @@ async function onClearCache() {
   font-size: 11px;
   color: var(--muted);
 }
-.fx-grid input {
-  width: 88px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 12px;
-}
+.fx-grid input { width: 88px; }
 .fx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .check-row,
 .timeout-row,
@@ -1406,31 +1664,6 @@ async function onClearCache() {
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.settings-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.settings-input {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: var(--mono);
-  background: var(--surface);
-  color: var(--text);
-}
-.settings-input::placeholder {
-  color: var(--muted);
-  font-weight: 400;
-  font-family: inherit;
-}
 
 .link {
   font-size: 12px;
@@ -1439,22 +1672,6 @@ async function onClearCache() {
   background: none;
   border: none;
 }
-
-.btn {
-  padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.btn.sm { padding: 6px 11px; font-size: 12px; }
-.btn.ghost { color: var(--muted); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.block { width: 100%; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
 @media (max-width: 1100px) {
-  .work-grid { grid-template-columns: 1fr; }
 }
 </style>

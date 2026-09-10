@@ -5,7 +5,10 @@
 }
 
 :root {
-  --bg: #f3f5f8;
+  /* --bg-solid 始终是实色主题背景；开壁纸时 --bg 会变透明让壁纸透出来，
+     但遮罩层仍要从实色派生，否则遮罩自己也会变透明。 */
+  --bg-solid: #f3f5f8;
+  --bg: var(--bg-solid);
   --surface: #ffffff;
   --surface-2: #eef2f6;
   --border: #d7dee8;
@@ -25,15 +28,50 @@
   --row-hover: #f7fbff;
   --thead-bg: #f8fafc;
   --sidebar-w: 220px;
+  /* 侧栏 logo 底座：图标本身是深色 Steam 图，底座跟主题走 */
+  --sidebar-mark-bg: #e2e8f0;
   --statusbar-h: 28px;
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Cascadia Code", "Menlo", "Consolas", "Courier New", monospace;
-  --radius: 10px;
   --shadow: 0 1px 2px rgba(26, 35, 50, 0.06), 0 8px 24px rgba(26, 35, 50, 0.04);
+  --scrollbar-thumb: #c5ced9;
+
+  /* 工作区背景（壁纸）参数，由 useWallpaper 写到 documentElement 上 */
+  --wp-mask: 0.82;
+  --wp-panel: 0.30;
+  --wp-blur: 0px;
+
+  /* 圆角阶梯 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* 字号阶梯 */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+
+  /* 控件高度 */
+  --control-h-sm: 26px;
+  --control-h: 32px;
+  --control-h-lg: 36px;
+
+  /* 间距 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
 }
 
 [data-theme="dark"] {
-  --bg: #0f1419;
+  --bg-solid: #0f1419;
   --surface: #1a2332;
   --surface-2: #243044;
   --border: #3a4a5c;
@@ -47,6 +85,51 @@
   --row-hover: #243044;
   --thead-bg: #1e2a3a;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.15);
+  --scrollbar-thumb: #3a4a5c;
+}
+
+/* 启用壁纸时：主内容区透出壁纸，常驻面板改为半透玻璃保障可读性。
+   透明度统一由 --wp-panel 控制，颜色一律从当前主题的 --surface 派生，
+   不写死深色——写死会在浅色主题下把整个界面压黑。 */
+html.has-wallpaper { --bg: transparent; }
+/* 只玻璃化主内容区内的常驻面板；TaskCenter 等浮层虽然也用 .panel，
+   但它们 Teleport 到 body、不在 .main 内，因此自然保持实色。 */
+html.has-wallpaper .main .card,
+html.has-wallpaper .main .panel,
+html.has-wallpaper .topbar,
+html.has-wallpaper .sidebar,
+html.has-wallpaper .statusbar {
+  background: color-mix(in srgb, var(--surface) calc(var(--wp-panel) * 100%), transparent);
+  /* 保留全窗壁纸轮廓；文字可读性由主题表面与全窗遮罩承担。 */
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+html.has-wallpaper .main thead th {
+  background: color-mix(in srgb, var(--thead-bg) calc((var(--wp-panel) + 0.25) * 100%), transparent);
+}
+/* 弹窗、下拉等浮层强制实色：半透浮层叠在半透面板上会糊成一片。 */
+html.has-wallpaper .modal,
+html.has-wallpaper .as-panel,
+html.has-wallpaper .egg-card,
+html.has-wallpaper #task-center-panel {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 区块标题前的青色强调条，让面板更像 launcher 而非表单 */
+.section-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-head h3::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 [data-theme="dark"] .skeleton {
@@ -72,11 +155,208 @@ button {
   color: inherit;
 }
 
-input {
+/* ---------------------------------------------------------------
+   输入控件：与 .btn 共用 --control-h，保证同一行的输入框与按钮等高。
+   组件内不得再写尺寸与边框声明，只允许 width / min-height / grid 布局特例。
+   --------------------------------------------------------------- */
+/* :where() 将特异性降为 0，保证组件内的类选择器能正常覆盖尺寸 */
+input:where(:not([type='checkbox']):not([type='radio'])),
+select,
+textarea {
   font-family: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.35;
   color: var(--text);
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  height: var(--control-h);
+  padding: 0 var(--sp-2);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
+
+textarea {
+  height: auto;
+  min-height: 72px;
+  padding: var(--sp-2);
+  resize: vertical;
+}
+
+input:where(:not([type='checkbox']):not([type='radio'])):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input::placeholder,
+textarea::placeholder { color: var(--muted); }
+
+/* 紧凑档：与 .btn.sm 等高，用于工具条与表格内联编辑 */
+input.sm,
+select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
+
+/* ---------------------------------------------------------------
+   表单字段：标签在上、控件在下的统一排版。
+   设置项与弹窗表单一律用 .field 包裹，不要再在组件里写
+   “.容器 label { flex-direction: column }”——那种写法一旦字段被移到
+   另一个容器就静默失效，退化成浏览器默认的 inline label。
+   --------------------------------------------------------------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* 标签与控件同行，用于数值、开关等短输入 */
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* 字段内的补充说明：跟随字段但不参与标签的加粗层级 */
+.field-hint {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 一组字段的垂直间距 */
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* ---------------------------------------------------------------
+   按钮：全项目唯一定义。组件内不得再写 .btn 的尺寸与配色声明，
+   只允许保留 align-self / grid-area 一类布局特例。
+   用 height + inline-flex 居中而非 padding 撑高，保证含图标的
+   按钮与纯文字按钮等高。
+   --------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn.sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.btn.lg {
+  height: var(--control-h-lg);
+  padding: 0 var(--sp-4);
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.btn.block {
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------
+   标签：收敛 .tag / .chip / .id-tag / .filter-chip / .state-tag 等
+   多套并行实现。标签用全圆角是正确做法，规范只禁按钮用 pill。
+   --------------------------------------------------------------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 可点击的筛选 chip：抬到 sm 控件高度，保证点击目标足够 */
+button.chip,
+a.chip {
+  height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+button.chip:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
+
+.chip.accent  { background: var(--accent-soft);  border-color: transparent; color: var(--accent); }
+.chip.success { background: var(--success-soft); border-color: transparent; color: var(--success); }
+.chip.warn    { background: var(--warn-soft);    border-color: transparent; color: var(--warn); }
+.chip.danger  { background: var(--danger-soft);  border-color: transparent; color: var(--danger); }
 
 ::-webkit-scrollbar {
   width: 8px;
@@ -84,7 +364,7 @@ input {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c5ced9;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 
@@ -166,6 +446,9 @@ input {
 }
 
 .warn-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 12px;
   padding: 12px 16px;
   border-radius: var(--radius);
@@ -174,6 +457,12 @@ input {
   color: #8a5a00;
   font-size: 13px;
   line-height: 1.5;
+}
+
+.warn-banner .warn-ico {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--warn);
 }
 
 .info-banner {
@@ -239,5 +528,17 @@ html.egg-celebrate body {
   html.egg-celebrate body {
     animation: none !important;
     filter: none;
+  }
+}
+
+/* 无障碍：尊重系统"减弱动效"设置（ui-ux-pro-max reduced-motion） */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -140,8 +140,6 @@ watch(() => props.result, () => {
 }
 .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .search { width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 400; }
-.btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 400; }
-.btn:disabled { opacity: 0.5; }
 .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); }
 .load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
 

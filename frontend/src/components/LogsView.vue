@@ -93,7 +93,7 @@ async function onExport() {
 
     <EmptyState
       v-if="!rows.length"
-      icon="📋"
+      icon="clipboard"
       :title="hasAny ? '无匹配日志' : '暂无运行日志'"
       :description="hasAny ? '试试其他级别或搜索词' : '查询、缓存、导出、账号变更与监控操作会记录在这里，仅保存在本机，不会上传。'"
       :hint="hasAny ? '' : '点过查询后可在此查看开始 / 成功 / 失败过程'"
@@ -129,25 +129,14 @@ async function onExport() {
   border-bottom: 1px solid var(--border);
 }
 .filters { display: flex; gap: 6px; }
-.chip {
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: 12px;
-}
 .chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .search-input {
   flex: 1;
   min-width: 160px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
+  height: var(--control-h-sm);
 }
 .actions { display: flex; gap: 6px; margin-left: auto; }
-.btn.sm { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; }
-.btn.sm:disabled { opacity: 0.5; }
+
 .log-list { list-style: none; padding: 0 0 12px; }
 .cap-hint {
   padding: 8px 16px;
@@ -172,8 +161,8 @@ async function onExport() {
   display: inline-block;
   text-align: center;
   padding: 1px 0;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .lvl.info { color: var(--success); background: var(--success-soft); }

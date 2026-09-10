@@ -14,6 +14,7 @@ import {
 } from '../utils/badgeMeta.js'
 import EmptyState from './EmptyState.vue'
 import DataTable from './DataTable.vue'
+import Icon from './Icon.vue'
 
 const props = defineProps({
   result: { type: Object, default: null },
@@ -163,14 +164,14 @@ function formatXPCell(n) {
                 loading="lazy"
                 @error="onImgError"
               />
-              <span class="badge-ph" :class="{ shown: !row.icon, foil: Number(row.borderColor) === 1 }">🏅</span>
+              <span class="badge-ph" :class="{ shown: !row.icon, foil: Number(row.borderColor) === 1 }"><Icon name="award" :size="22" :stroke="1.6" /></span>
               <div class="badge-text">
                 <button type="button" class="badge-name" :title="'打开 ' + row.name" @click="openBadge(row)">
                   {{ row.name }}
                 </button>
                 <div class="badge-sub">
                   <span v-if="row.subtitle" class="muted">{{ row.subtitle }}</span>
-                  <span v-for="t in row.tags" :key="t.id" class="mark" :class="t.id">{{ t.label }}</span>
+                  <span v-for="t in row.tags" :key="t.id" class="chip mark" :class="t.id">{{ t.label }}</span>
                 </div>
               </div>
             </div>
@@ -347,13 +348,14 @@ function formatXPCell(n) {
   background: var(--accent-soft);
   border: 1px solid var(--border);
   flex-shrink: 0;
-  font-size: 18px;
+  color: var(--accent);
 }
 
 .badge-ph.shown { display: flex; }
 
 .badge-ph.foil {
   background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .badge-text { min-width: 0; }
@@ -384,10 +386,9 @@ function formatXPCell(n) {
 .muted { color: var(--muted); font-size: 11px; }
 
 .mark {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 999px;
+  font-size: var(--fs-xs);
   background: var(--accent-soft);
+  border-color: transparent;
   color: var(--accent);
   font-weight: 600;
 }

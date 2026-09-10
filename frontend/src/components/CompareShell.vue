@@ -190,7 +190,7 @@ function submit(force) {
         :min-select="config.minAccount"
         :show-chips="false"
       />
-      <button v-if="recentText" type="button" class="recent" @click="applyRecent">
+      <button v-if="recentText" type="button" class="chip recent" @click="applyRecent">
         最近比对：{{ recentText }}
       </button>
       <button type="button" class="link fold" @click="manualOpen = !manualOpen">
@@ -269,7 +269,7 @@ function submit(force) {
 
     <EmptyState
       v-else
-      icon="🔀"
+      icon="compare"
       :title="config.emptyTitle"
       :description="config.emptyDescription"
       hint="勾选上方已保存账号即可开始，无需手动输入 SteamID。"
@@ -293,26 +293,16 @@ function submit(force) {
 .kind.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .params { gap: 8px; }
 .fold { align-self: flex-start; }
-.recent {
-  align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
-}
+.recent { align-self: flex-start; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
 .manual { display: flex; flex-direction: column; gap: 8px; }
-textarea {
-  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
-  font-family: var(--mono); font-size: 12px; resize: vertical; min-height: 72px;
-}
+textarea { width: 100%; }
 .quick-row, .action-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .action-row { justify-content: flex-end; }
 .invalid-hint { margin-right: auto; font-size: 12px; color: var(--danger); }
 .valid-hint { margin-right: auto; font-size: 12px; color: var(--muted); }
 .valid-hint strong { color: var(--success); font-size: 14px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-.hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
-.btn { padding: 7px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.link { font-size: 12px; color: var(--accent); background: none; border: none; padding: 0; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }.link { font-size: 12px; color: var(--accent); background: none; border: none; padding: 0; }
 .link:disabled { opacity: 0.45; }
 .loading-wrap { padding: 16px; }
 .skeleton-row { height: 36px; margin-bottom: 8px; border-radius: 6px; }

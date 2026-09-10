@@ -7,6 +7,7 @@ import {
 } from '../../wailsjs/go/main/App'
 import { isPrivateError } from '../utils/errorMapper.js'
 import { logExport } from '../utils/errorLog.js'
+import Icon from './Icon.vue'
 import {
   readFetchPricesPref,
   writeFetchPricesPref,
@@ -384,7 +385,8 @@ async function exportCSV() {
 <template>
   <div class="panel">
     <div class="warn-banner sticky-warn">
-      ⚠️ 愿望单接口为 Steam 未公开逆向接口，Steam 版本更新随时可能失效。
+      <Icon name="alert" :size="15" class="warn-ico" />
+      <span>愿望单接口为 Steam 未公开逆向接口，Steam 版本更新随时可能失效。</span>
     </div>
     <div v-if="currentTokens.length" class="current-acc">
       <span class="current-label">当前查询账号</span>
@@ -717,15 +719,6 @@ async function exportCSV() {
   display: flex;
   gap: 8px;
   margin-left: auto;
-}
-
-.btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 400;
 }
 
 .price-progress {
