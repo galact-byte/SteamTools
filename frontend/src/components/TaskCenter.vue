@@ -112,12 +112,9 @@ function formatTime(ts) {
   return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
-function outcomeOf(t) {
-  return taskOutcomeView(t, failRows(t))
-}
+const FAIL_SHOW = 40
 
-function failRows(t) {
-  void enrichIgnore.rev
+function buildFailRows(t) {
   const raw = t.failedItems?.length
     ? t.failedItems
     : (t.failedList || []).map(id => ({ appId: id, name: '', reason: '' }))
@@ -132,11 +129,11 @@ function failRows(t) {
     }))
 }
 
-function failGroups(t) {
+function buildFailGroups(rows) {
   const region = []
   const nodata = []
   const request = []
-  for (const f of failRows(t)) {
+  for (const f of rows) {
     const k = failKindOf(f)
     if (k === 'region') region.push(f)
     else if (k === 'nodata' || isEmptyDataFail(f.reason)) nodata.push(f)
@@ -145,21 +142,43 @@ function failGroups(t) {
   return { region, nodata, request }
 }
 
+function shownOf(list) {
+  return list.length > FAIL_SHOW ? list.slice(0, FAIL_SHOW) : list
+}
+
+const taskViews = computed(() => {
+  void enrichIgnore.rev
+  return tasks.value.map(t => {
+    void t.progress
+    void t.success
+    void t.pending
+    void t.failed
+    void t.failedItems
+    const rows = buildFailRows(t)
+    const groups = buildFailGroups(rows)
+    return {
+      t,
+      accountTitle: taskAccountTitle(t),
+      outcome: taskOutcomeView(t, rows),
+      rows,
+      groups,
+      shownRegion: shownOf(groups.region),
+      shownNodata: shownOf(groups.nodata),
+      shownRequest: shownOf(groups.request),
+      moreRegion: Math.max(0, groups.region.length - FAIL_SHOW),
+      moreNodata: Math.max(0, groups.nodata.length - FAIL_SHOW),
+      moreRequest: Math.max(0, groups.request.length - FAIL_SHOW),
+    }
+  })
+})
+
 function isGroupOpen(taskId, key) {
-  return groupOpen.value[`${taskId}:${key}`] !== false
+  return groupOpen.value[`${taskId}:${key}`] === true
 }
 
 function toggleGroup(taskId, key) {
   const id = `${taskId}:${key}`
   groupOpen.value = { ...groupOpen.value, [id]: !isGroupOpen(taskId, key) }
-}
-
-function emptyFailCount(t) {
-  return failGroups(t).nodata.length
-}
-
-function requestFailCount(t) {
-  return failGroups(t).request.length
 }
 
 function openStore(appId) {
@@ -223,113 +242,116 @@ async function onClearIgnored() {
         </div>
         <div v-else class="list">
           <article
-            v-for="t in tasks"
-            :key="t.taskId"
+            v-for="v in taskViews"
+            :key="v.t.taskId"
             class="card"
-            :class="[t.status, { hl: taskCenter.highlightId === t.taskId }]"
+            :class="[v.t.status, { hl: taskCenter.highlightId === v.t.taskId }]"
           >
             <div class="card-top">
               <div class="title">
-                <span class="name">{{ t.taskName }}</span>
-                <span v-if="taskAccountTitle(t)" class="account">{{ taskAccountTitle(t) }}</span>
+                <span class="name">{{ v.t.taskName }}</span>
+                <span v-if="v.accountTitle" class="account">{{ v.accountTitle }}</span>
               </div>
-              <span class="tag" :class="t.status">{{ statusLabel(t.status) }}</span>
+              <span class="tag" :class="v.t.status">{{ statusLabel(v.t.status) }}</span>
             </div>
             <div class="bar-row">
               <div class="track">
-                <div class="fill" :style="{ width: Math.min(100, t.progress || 0) + '%' }" />
+                <div class="fill" :style="{ width: Math.min(100, v.t.progress || 0) + '%' }" />
               </div>
-              <span class="pct">{{ Math.min(100, t.progress || 0) }}%</span>
+              <span class="pct">{{ Math.min(100, v.t.progress || 0) }}%</span>
             </div>
             <p class="stats">
-              成功 {{ outcomeOf(t).success }}
-              <template v-if="outcomeOf(t).region"> / 区域限制 {{ outcomeOf(t).region }}</template>
-              <template v-if="outcomeOf(t).nodata"> / 无数据 {{ outcomeOf(t).nodata }}</template>
-              / 失败 {{ outcomeOf(t).request }}
-              <template v-if="outcomeOf(t).pending > 0"> / 剩余 {{ outcomeOf(t).pending }}</template>
-              / 总计 {{ outcomeOf(t).total }}
+              成功 {{ v.outcome.success }}
+              <template v-if="v.outcome.region"> / 区域限制 {{ v.outcome.region }}</template>
+              <template v-if="v.outcome.nodata"> / 无数据 {{ v.outcome.nodata }}</template>
+              / 失败 {{ v.outcome.request }}
+              <template v-if="v.outcome.pending > 0"> / 剩余 {{ v.outcome.pending }}</template>
+              / 总计 {{ v.outcome.total }}
             </p>
-            <div v-if="failRows(t).length" class="fails">
+            <div v-if="v.rows.length" class="fails">
               <div class="fail-head">
-                <span>结果明细 {{ failRows(t).length }}</span>
-                <button type="button" class="text-btn" @click="copyFailedTask(t.taskId)">复制名单</button>
+                <span>结果明细 {{ v.rows.length }}</span>
+                <button type="button" class="text-btn" @click="copyFailedTask(v.t.taskId)">复制名单</button>
               </div>
-              <section v-if="failGroups(t).region.length" class="fail-group">
-                <button type="button" class="group-head" @click="toggleGroup(t.taskId, 'region')">
-                  <span>区域限制 {{ failGroups(t).region.length }}</span>
-                  <span class="chev">{{ isGroupOpen(t.taskId, 'region') ? '▾' : '▸' }}</span>
+              <section v-if="v.groups.region.length" class="fail-group">
+                <button type="button" class="group-head" @click="toggleGroup(v.t.taskId, 'region')">
+                  <span>区域限制 {{ v.groups.region.length }}</span>
+                  <span class="chev">{{ isGroupOpen(v.t.taskId, 'region') ? '▾' : '▸' }}</span>
                 </button>
-                <ul v-if="isGroupOpen(t.taskId, 'region')">
-                  <li v-for="f in failGroups(t).region" :key="'r'+ (f.cc || '') + f.appId" class="fail-row">
+                <ul v-if="isGroupOpen(v.t.taskId, 'region')">
+                  <li v-for="f in v.shownRegion" :key="'r'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(v.t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
+                  <li v-if="v.moreRegion" class="fail-more">还有 {{ v.moreRegion }} 条</li>
                 </ul>
               </section>
-              <section v-if="failGroups(t).nodata.length" class="fail-group">
-                <button type="button" class="group-head" @click="toggleGroup(t.taskId, 'nodata')">
-                  <span>无数据 {{ failGroups(t).nodata.length }}</span>
-                  <span class="chev">{{ isGroupOpen(t.taskId, 'nodata') ? '▾' : '▸' }}</span>
+              <section v-if="v.groups.nodata.length" class="fail-group">
+                <button type="button" class="group-head" @click="toggleGroup(v.t.taskId, 'nodata')">
+                  <span>无数据 {{ v.groups.nodata.length }}</span>
+                  <span class="chev">{{ isGroupOpen(v.t.taskId, 'nodata') ? '▾' : '▸' }}</span>
                 </button>
-                <ul v-if="isGroupOpen(t.taskId, 'nodata')">
-                  <li v-for="f in failGroups(t).nodata" :key="'n'+ (f.cc || '') + f.appId" class="fail-row">
+                <ul v-if="isGroupOpen(v.t.taskId, 'nodata')">
+                  <li v-for="f in v.shownNodata" :key="'n'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(v.t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
+                  <li v-if="v.moreNodata" class="fail-more">还有 {{ v.moreNodata }} 条</li>
                 </ul>
               </section>
-              <section v-if="failGroups(t).request.length" class="fail-group">
-                <button type="button" class="group-head" @click="toggleGroup(t.taskId, 'request')">
-                  <span>请求失败 {{ failGroups(t).request.length }}</span>
-                  <span class="chev">{{ isGroupOpen(t.taskId, 'request') ? '▾' : '▸' }}</span>
+              <section v-if="v.groups.request.length" class="fail-group">
+                <button type="button" class="group-head" @click="toggleGroup(v.t.taskId, 'request')">
+                  <span>请求失败 {{ v.groups.request.length }}</span>
+                  <span class="chev">{{ isGroupOpen(v.t.taskId, 'request') ? '▾' : '▸' }}</span>
                 </button>
-                <ul v-if="isGroupOpen(t.taskId, 'request')">
-                  <li v-for="f in failGroups(t).request" :key="'q'+ (f.cc || '') + f.appId" class="fail-row">
+                <ul v-if="isGroupOpen(v.t.taskId, 'request')">
+                  <li v-for="f in v.shownRequest" :key="'q'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                       <span v-if="f.reason" class="fail-reason request">{{ f.reason }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(v.t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
+                  <li v-if="v.moreRequest" class="fail-more">还有 {{ v.moreRequest }} 条</li>
                 </ul>
               </section>
             </div>
-            <p v-if="t.summary" class="summary">{{ t.summary }}</p>
-            <p class="time">{{ formatTime(t.createTime) }}</p>
+            <p v-if="v.t.summary" class="summary">{{ v.t.summary }}</p>
+            <p class="time">{{ formatTime(v.t.createTime) }}</p>
             <div class="actions">
               <button
-                v-if="t.status === 'running' || t.status === 'pending'"
+                v-if="v.t.status === 'running' || v.t.status === 'pending'"
                 type="button"
                 class="btn sm"
-                @click="cancelTask(t.taskId)"
+                @click="cancelTask(v.t.taskId)"
               >取消</button>
               <template v-else>
                 <button
-                  v-if="String(t.type || '').startsWith('cmp_')"
+                  v-if="String(v.t.type || '').startsWith('cmp_')"
                   type="button"
                   class="btn sm"
-                  @click="restartTask(t.taskId)"
+                  @click="restartTask(v.t.taskId)"
                 >重新比对</button>
                 <button
-                  v-else-if="t.status === 'canceled' || t.status === 'suspended'"
+                  v-else-if="v.t.status === 'canceled' || v.t.status === 'suspended'"
                   type="button"
                   class="btn sm"
-                  @click="restartTask(t.taskId)"
+                  @click="restartTask(v.t.taskId)"
                 >继续补全</button>
                 <button
-                  v-else-if="requestFailCount(t)"
+                  v-else-if="v.groups.request.length"
                   type="button"
                   class="btn sm"
-                  @click="retryFailedTask(t.taskId)"
+                  @click="retryFailedTask(v.t.taskId)"
                 >重试失败项</button>
-                <button type="button" class="btn sm" @click="dismissTask(t.taskId)">关闭</button>
+                <button type="button" class="btn sm" @click="dismissTask(v.t.taskId)">关闭</button>
               </template>
             </div>
           </article>
@@ -563,7 +585,11 @@ async function onClearIgnored() {
   padding: 0 2px;
 }
 #task-center-panel .ignore-btn:hover { color: var(--text); }
-#task-center-panel .fails .more { margin-top: 6px; }
+#task-center-panel .fail-more {
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 0;
+}
 #task-center-panel .summary { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 #task-center-panel .time { margin-top: 4px; font-size: 11px; color: var(--muted); }
 #task-center-panel .actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }

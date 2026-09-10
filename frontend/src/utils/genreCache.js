@@ -20,7 +20,45 @@ export function writeGenreCache(map) {
   } catch { /* quota */ }
 }
 
+let mem = null
+let persistTimer = 0
+const PERSIST_MS = 1500
+
+function genreMem() {
+  if (!mem) mem = readGenreCache()
+  return mem
+}
+
+export function persistGenreCacheNow() {
+  clearTimeout(persistTimer)
+  persistTimer = 0
+  const map = genreMem()
+  const cleaned = {}
+  for (const [key, rec] of Object.entries(map)) {
+    if (!recTags(rec).length) continue
+    const id = String(key).startsWith('tag:') ? String(key).slice(4) : key
+    const n = Number(id)
+    if (!Number.isFinite(n)) continue
+    cleaned[tagCacheKey(n)] = {
+      tags: recTags(rec),
+      updateTime: recTimeMs(rec) || Date.now(),
+      name: rec.name || '',
+    }
+  }
+  mem = cleaned
+  writeGenreCache(cleaned)
+  return cleaned
+}
+
+function schedulePersistGenreCache() {
+  if (persistTimer) return
+  persistTimer = setTimeout(() => persistGenreCacheNow(), PERSIST_MS)
+}
+
 export function clearGenreLocalCache() {
+  mem = {}
+  clearTimeout(persistTimer)
+  persistTimer = 0
   try { localStorage.removeItem(KEY) } catch { /* ignore */ }
 }
 
@@ -58,7 +96,7 @@ function toRec(item) {
 }
 
 export function readValidGenreCache() {
-  const src = readGenreCache()
+  const src = genreMem()
   const out = {}
   for (const [key, rec] of Object.entries(src)) {
     if (!isFreshGenreRec(rec)) continue
@@ -74,7 +112,9 @@ export function readValidGenreCache() {
 }
 
 export function mergeGenreItems(items) {
-  const map = readGenreCache()
+  if (!items?.length) return genreMem()
+  const map = genreMem()
+  let changed = false
   for (const item of items || []) {
     if (item?.appId == null || item.failed) continue
     const tags = item.tags || item.genres || []
@@ -89,21 +129,10 @@ export function mergeGenreItems(items) {
     map[tagCacheKey(item.appId)] = rec
     map[item.appId] = rec
     map[String(item.appId)] = rec
+    changed = true
   }
-  const cleaned = {}
-  for (const [key, rec] of Object.entries(map)) {
-    if (!recTags(rec).length) continue
-    const id = String(key).startsWith('tag:') ? String(key).slice(4) : key
-    const n = Number(id)
-    if (!Number.isFinite(n)) continue
-    cleaned[tagCacheKey(n)] = {
-      tags: recTags(rec),
-      updateTime: recTimeMs(rec) || Date.now(),
-      name: rec.name || '',
-    }
-  }
-  writeGenreCache(cleaned)
-  return cleaned
+  if (changed) schedulePersistGenreCache()
+  return map
 }
 
 export function missingGenreIds(appIds) {

@@ -1122,7 +1122,7 @@ onUnmounted(() => {
           <button type="button" class="link" @click="refreshCurrentPage">刷新</button>
         </div>
 
-        <section class="content">
+        <section class="content" :class="{ fill: page === 'owned' }">
           <AccountsView
             v-if="page === 'accounts'"
             @changed="onAccountsChanged"
@@ -1661,6 +1661,15 @@ html.has-wallpaper .topbar { position: relative; z-index: 1; }
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.content.fill {
+  overflow: hidden;
+}
+.content.fill > * {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .statusbar {

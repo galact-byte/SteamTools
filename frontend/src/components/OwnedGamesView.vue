@@ -67,7 +67,7 @@ import {
 } from '../utils/priceCompareJob.js'
 import { steampyMatchJob, runSteampyMatch, cancelSteampyMatch, steampyHasToken, refreshSteampyToken } from '../utils/steampyMatch.js'
 import { pyOff, pyPriceProps } from '../utils/steampy.js'
-import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
+import { useVirtualList } from '../composables/useVirtualList.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -115,8 +115,6 @@ const snapB = ref(1)
 const snapshots = ref([])
 const libTab = ref('owned')
 const ctxMenu = ref(null)
-const visibleLimit = ref(200)
-const PAGE_SIZE = 200
 const selected = ref(new Set())
 const extraCcs = ref(readExtraCcs())
 let largeStoreHinted = false
@@ -128,8 +126,12 @@ const familyRaw = computed(() =>
   familySharedGames(props.accountId, rawGames.value, props.accounts)
 )
 const sourceRaw = computed(() => libTab.value === 'family' ? familyRaw.value : rawGames.value)
+const accountCC = computed(() => storeCC(props.region || 'CN'))
+const storeCcMap = computed(() =>
+  storeCcByAppId(rawGames.value, familyRaw.value, props.accounts, props.region || 'CN')
+)
 const games = computed(() => {
-  const ccMap = storeCcMap()
+  const ccMap = storeCcMap.value
   return sourceRaw.value.map(g =>
     overlayOwnedGame(g, showStore.value, showReviews.value, ccMap[g.appId] || accountCC.value)
   )
@@ -195,9 +197,24 @@ const filteredGames = computed(() => {
   })
 })
 
-const visibleGames = computed(() => filteredGames.value.slice(0, visibleLimit.value))
-const hasMore = computed(() => filteredGames.value.length > visibleLimit.value)
-const accountCC = computed(() => storeCC(props.region || 'CN'))
+const {
+  scrollRef: tableWrapRef,
+  slice: windowGames,
+  start: virtStart,
+  padTop,
+  padBottom,
+  onScroll: onTableScroll,
+  scrollToIndex,
+  scrollToTop,
+} = useVirtualList(filteredGames, { rowHeight: 52, overscan: 12 })
+const colCount = computed(() => {
+  let n = 6
+  if (libTab.value === 'family') n += 1
+  if (showStore.value) n += 1
+  if (steampyHasToken.value) n += 1
+  if (showReviews.value) n += 2
+  return n
+})
 const selectedCount = computed(() => selected.value.size)
 const accountCcs = computed(() => accountRegions(props.accounts))
 const extraChoices = computed(() => availableExtraCcs(accountCcs.value))
@@ -282,13 +299,15 @@ const exportFields = computed(() => {
   return fields
 })
 
+let skipScrollReset = false
 watch(() => [
   search.value, sortKey.value, sortDir.value, hideDLC.value, onlyDLC.value, hideZeroFree.value,
   minPlaytime.value, maxPlaytime.value, recentlyPlayedDays.value, lastPlayedBucket.value,
   genreFilter.value, onlyDiscounted.value, onlyHighReviews.value, libTab.value,
   unplayedFree.value, unplayedPaid.value, reviewTierFilter.value,
 ], () => {
-  visibleLimit.value = PAGE_SIZE
+  if (skipScrollReset) return
+  nextTick(scrollToTop)
 })
 
 function maybeLargeHint(count, kind) {
@@ -306,15 +325,11 @@ function enrichAppIds() {
   return uniqueAppIds([rawGames.value, familyRaw.value])
 }
 
-function storeCcMap() {
-  return storeCcByAppId(rawGames.value, familyRaw.value, props.accounts, props.region || 'CN')
-}
-
 function enrichOpts(extra = {}) {
   return {
     extraCcs: accountExtraCcs(props.accounts),
     familyIds: familyRaw.value.map(g => g.appId),
-    ccById: storeCcMap(),
+    ccById: storeCcMap.value,
     accounts: props.accounts,
     ...extra,
   }
@@ -419,6 +434,7 @@ function ownerText(g) {
 
 function applyFocus(f) {
   if (!f) return
+  skipScrollReset = true
   hideDLC.value = false
   onlyDLC.value = !!f.dlcOnly
   hideZeroFree.value = false
@@ -437,12 +453,14 @@ function applyFocus(f) {
   if (f.showStore || f.discountOnly || f.unplayedFree || f.unplayedPaid) showStore.value = true
   if (f.showReviews || f.reviewTier) showReviews.value = true
   nextTick(() => {
-    if (f.appId) {
-      const idx = filteredGames.value.findIndex(g => g.appId === f.appId)
-      if (idx >= 0) visibleLimit.value = Math.max(visibleLimit.value, idx + 1)
+    skipScrollReset = false
+    if (!f.appId) {
+      scrollToTop()
+      return
     }
-    const el = document.querySelector(`[data-appid="${f.appId}"]`)
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const idx = filteredGames.value.findIndex(g => g.appId === f.appId)
+    if (idx >= 0) scrollToIndex(idx)
+    else scrollToTop()
   })
 }
 
@@ -537,11 +555,6 @@ function clearFilters() {
   highlightAppId.value = 0
 }
 
-function loadMore() {
-  visibleLimit.value += PAGE_SIZE
-}
-const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
-
 function toggleSort(key) {
   if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
   else {
@@ -590,25 +603,25 @@ function rateClass(n) {
   return ''
 }
 function storePending(g) {
-  const cc = storeCcMap()[g.appId] || accountCC.value
+  const cc = storeCcMap.value[g.appId] || accountCC.value
   return showStore.value && ownedStoreJob.busy && !storeItemOf(g.appId, cc)
 }
 function reviewPending(g) {
-  const cc = storeCcMap()[g.appId] || accountCC.value
+  const cc = storeCcMap.value[g.appId] || accountCC.value
   return showReviews.value && ownedReviewJob.busy && !reviewItemOf(g.appId, cc)
 }
 function genrePending(id) {
   return (ownedGenreJob.busy || ownedStoreJob.busy) && !recOf(id)
 }
 function gameCc(g) {
-  return storeCcMap()[g.appId] || accountCC.value
+  return storeCcMap.value[g.appId] || accountCC.value
 }
 function isIgnoredHere(type, appId, cc) {
   return isIgnored(type, appId, props.accountId) || isIgnored(type, appId, globalIgnoreAccount(cc))
 }
 function genreIgnored(id) {
   void enrichIgnore.rev
-  const cc = storeCcMap()[id] || accountCC.value
+  const cc = storeCcMap.value[id] || accountCC.value
   if (!isIgnoredHere('genre', id, cc)) return false
   return genrePending(id) || isGenreFailed(id) || !primaryGenre(id)
 }
@@ -738,7 +751,7 @@ function refreshStoreOne() {
   ctxMenu.value = null
   if (!id) return
   showStore.value = true
-  refreshOneStore(id, storeCcMap()[id] || props.region || 'CN', toastFn)
+  refreshOneStore(id, storeCcMap.value[id] || props.region || 'CN', toastFn)
 }
 
 function refreshReviewOne() {
@@ -798,7 +811,7 @@ async function exportCSV() {
 </script>
 
 <template>
-  <div class="panel">
+  <div class="panel fill-viewport">
     <div v-if="loading && !result" class="loading-wrap">
       <div v-for="i in 6" :key="i" class="skeleton-row skeleton" />
     </div>
@@ -924,7 +937,7 @@ async function exportCSV() {
         <strong>无匹配游戏</strong>
         <p>尝试调整筛选条件</p>
       </div>
-      <div v-else class="table-wrap">
+      <div v-else ref="tableWrapRef" class="table-wrap" @scroll.passive="onTableScroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -951,18 +964,21 @@ async function exportCSV() {
             </tr>
           </thead>
           <tbody>
+            <tr v-if="padTop" class="virt-pad" aria-hidden="true">
+              <td :colspan="colCount" :style="{ height: padTop + 'px' }"></td>
+            </tr>
             <tr
-              v-for="g in visibleGames"
+              v-for="(g, i) in windowGames"
               :key="g.appId"
               :data-appid="g.appId"
-              :class="{ hl: highlightAppId === g.appId }"
+              :class="{ hl: highlightAppId === g.appId, even: ((virtStart + i) & 1) === 1 }"
               @contextmenu="onRowContext($event, g)"
             >
               <td class="col-check" @click.stop>
                 <input type="checkbox" :checked="isPicked(g.appId)" @change="onRowCheck(g.appId, $event)" />
               </td>
               <td>
-                <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" loading="lazy" />
+                <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" width="32" height="32" loading="lazy" decoding="async" />
               </td>
               <td class="name-cell">
                 <AppIdLink plain :id="g.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
@@ -1045,9 +1061,11 @@ async function exportCSV() {
               </td>
               <td class="nowrap">{{ lastPlayedText(g) }}</td>
             </tr>
+            <tr v-if="padBottom" class="virt-pad" aria-hidden="true">
+              <td :colspan="colCount" :style="{ height: padBottom + 'px' }"></td>
+            </tr>
           </tbody>
         </table>
-        <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredGames.length - visibleLimit }} 款</div>
       </div>
     </template>
 
@@ -1126,7 +1144,7 @@ async function exportCSV() {
 </template>
 
 <style scoped>
-.panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.panel { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .toolbar.sub { padding-top: 8px; }
 .toolbar.chips { padding-top: 8px; gap: 8px; }
@@ -1160,18 +1178,22 @@ async function exportCSV() {
 .tag.cc { background: var(--accent-soft); color: var(--accent); }
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
-.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-.load-more { display: flex; justify-content: center; padding: 12px 16px 16px; font-size: 12px; color: var(--muted); }
-.data-table { min-width: 100%; }
+.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; overflow-anchor: none; }
+.data-table { min-width: 100%; border-collapse: separate; border-spacing: 0; }
 .data-table th,
 .data-table td { vertical-align: middle; }
+.data-table tbody tr { height: 52px; }
+.data-table tbody tr.even { background: var(--surface-2); }
+.data-table tbody tr.virt-pad,
+.data-table tbody tr.virt-pad:hover { height: auto; background: transparent; }
+.data-table tbody tr.virt-pad td { padding: 0; border: 0; line-height: 0; font-size: 0; }
 .nowrap { white-space: nowrap; }
 .name-col { min-width: 180px; }
-.name-cell { min-width: 180px; max-width: 320px; }
+.name-cell { min-width: 180px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name-cell :deep(.appid-link) { margin-right: 6px; }
 .tags-col { min-width: 148px; }
-.tags-cell { min-width: 148px; max-width: 240px; }
-.tag-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tags-cell { min-width: 148px; max-width: 240px; white-space: nowrap; overflow: hidden; }
+.tag-chips { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
 .tag-chip {
   display: inline-block;
   font-size: 11px;
@@ -1201,7 +1223,6 @@ async function exportCSV() {
 .rate.bad { color: var(--danger); }
 .sortable { cursor: pointer; user-select: none; }
 .sortable:hover { color: var(--accent); }
-.data-table tbody tr:nth-child(even) { background: var(--surface-2); }
 .data-table tbody tr.hl { outline: 2px solid var(--accent); outline-offset: -2px; }
 .info-banner { margin: 8px 16px 0; }
 .warn-banner.enrich-banner { margin: 8px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }

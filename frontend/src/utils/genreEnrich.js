@@ -11,12 +11,14 @@ import {
   readValidGenreCache,
   missingGenreIdsFromMap,
   mergeGenreItems,
+  persistGenreCacheNow,
   tagCacheKey,
 } from './genreCache.js'
 import { notifyTaskProgress, notifyTaskFinished, formatOutcomeSummary } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
 import { FETCH_FAIL_LABEL } from './failKind.js'
 import { unnamedAppLabel } from './storePrices.js'
+import { createEnrichUiBatch } from './enrichUiBatch.js'
 
 export const ownedGenreJob = reactive({
   busy: false,
@@ -29,17 +31,36 @@ export const ownedGenreJob = reactive({
 
 let hooked = false
 const loggedFails = new Set()
+let genreBuf = []
+let genreProgressHold = null
+const genreUi = createEnrichUiBatch(applyQueuedGenreProgress)
+
+function applyQueuedGenreProgress() {
+  const items = genreBuf
+  const progress = genreProgressHold
+  genreBuf = []
+  genreProgressHold = null
+  if (items.length) applyGenreItems(items, false)
+  if (progress && ownedGenreJob.busy) {
+    ownedGenreJob.progress = progress
+    notifyTaskProgress('genre', { ...progress, items })
+  }
+}
+
+export function flushGenreProgress() {
+  genreUi.flush()
+}
 
 export function ensureGenreHooks() {
   if (hooked) return
   hooked = true
   EventsOn('store-genre-progress', (data) => {
     if (!data || typeof data !== 'object') return
-    if (data.items?.length) applyGenreItems(data.items, false)
-    if (ownedGenreJob.busy) {
-      ownedGenreJob.progress = data
-      notifyTaskProgress('genre', data)
+    if (data.items?.length) {
+      genreBuf.push(...data.items)
+      genreUi.bump()
     }
+    if (ownedGenreJob.busy) genreProgressHold = data
   })
   bootstrapLegacyGenres()
 }
@@ -130,6 +151,7 @@ export function allGenreLabels(appIds) {
 export async function peekGenreCache(ids, cc) {
   ensureGenreHooks()
   if (!ids?.length) return
+  flushGenreProgress()
   try {
     const data = await PeekCachedAppGenres(ids.join(','), cc || 'CN')
     applyGenreItems(data?.items || [])
@@ -190,6 +212,7 @@ export async function runGenreEnrich(ids, cc, toast) {
       throw new Error('标签补全接口不可用，请重启应用')
     }
     const data = await fn(appIds.join(','), cc || 'CN')
+    flushGenreProgress()
     applyGenreItems(data?.items || [], false)
     finishGenreJob(appIds, data)
     return ownedGenreJob.map
@@ -201,8 +224,10 @@ export async function runGenreEnrich(ids, cc, toast) {
 }
 
 function finishGenreJob(appIds, data) {
+  flushGenreProgress()
   const canceled = ownedGenreJob.cancelRequested
   if (data?.kind === 'network' && !canceled) {
+    persistGenreCacheNow()
     ownedGenreJob.busy = false
     ownedGenreJob.kind = 'network'
     ownedGenreJob.summary = data.warning || '当前网络无法连接Steam商店，请检查代理配置'
@@ -227,6 +252,7 @@ function finishGenreJob(appIds, data) {
       }
     }
   }
+  persistGenreCacheNow()
   const failItems = failedGenreItems(appIds)
   const fail = failItems.length
   const ok = Math.max(0, (appIds || []).length - fail)

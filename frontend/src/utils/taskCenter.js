@@ -111,9 +111,10 @@ function toast(msg) {
   if (msg) toastFn(msg)
 }
 
-function persist() {
+function persist(delay = 200) {
   clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
+    persistTimer = 0
     try {
       const slim = taskCenter.tasks.map(t => ({
         taskId: t.taskId,
@@ -141,7 +142,7 @@ function persist() {
       }))
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slim))
     } catch { /* quota */ }
-  }, 200)
+  }, delay)
 }
 
 function pruneExpired() {
@@ -388,7 +389,7 @@ export function notifyTaskProgress(type, data) {
   }
   t.failedList = (t.failedItems || []).map(f => f.appId)
   applyTaskOutcome(t, { done })
-  persist()
+  persist(1000)
 }
 
 function mergeFinishCounts(t, result) {
