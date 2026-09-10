@@ -3475,3 +3475,86 @@ export namespace settings {
 
 }
 
+export namespace wallhaven {
+	
+	export class Item {
+	    id: string;
+	    url: string;
+	    imageURL: string;
+	    thumbURL: string;
+	    fileType: string;
+	    width: number;
+	    height: number;
+	    fileSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.url = source["url"];
+	        this.imageURL = source["imageURL"];
+	        this.thumbURL = source["thumbURL"];
+	        this.fileType = source["fileType"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.fileSize = source["fileSize"];
+	    }
+	}
+	export class SearchOptions {
+	    query: string;
+	    category: string;
+	    page: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SearchOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.query = source["query"];
+	        this.category = source["category"];
+	        this.page = source["page"];
+	    }
+	}
+	export class SearchResult {
+	    items: Item[];
+	    page: number;
+	    lastPage: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SearchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], Item);
+	        this.page = source["page"];
+	        this.lastPage = source["lastPage"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+

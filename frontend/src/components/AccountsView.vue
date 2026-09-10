@@ -38,7 +38,6 @@ import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
 import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
-import { wallpaper, pickWallpaperImage, clearWallpaper, setMask, setBlur, setPanel, setFillMode, setEnabled } from '../composables/useWallpaper.js'
 
 const ratesMeta = fxMeta
 
@@ -542,22 +541,6 @@ const net = ref({
   timeoutSec: 20,
 })
 const cacheBusy = ref(false)
-const wpError = ref('')
-async function pickWallpaper() {
-  wpError.value = ''
-  const r = await pickWallpaperImage()
-  if (r.ok) {
-    if (wallpaper.file) emit('toast', '壁纸已应用')
-  } else {
-    wpError.value = r.message
-  }
-}
-async function removeWallpaper() {
-  wpError.value = ''
-  const r = await clearWallpaper()
-  if (r.ok) emit('toast', '壁纸已清除')
-  else wpError.value = r.message
-}
 const pyToken = ref('')
 const pyHas = ref(false)
 const pyBusy = ref(false)
@@ -584,7 +567,6 @@ const cachePick = ref({
 })
 const SETTINGS_TABS = [
   { id: 'webkey', label: 'API Key' },
-  { id: 'appearance', label: '外观' },
   { id: 'monitor', label: '折扣监控' },
   { id: 'proxy', label: '网络代理' },
   { id: 'steampy', label: 'SteamPy' },
@@ -1031,38 +1013,6 @@ async function onClearCache() {
             </div>
             <p v-if="globalKeyHint" class="cache-time">{{ globalKeyHint }}</p>
             <p class="hint">Key 是查询公开数据的调用凭证，不是登录凭证，填一次即对所有账号生效，加密保存在本机。个别账号需要单独的 Key 时，可在编辑账号里填写覆盖。</p>
-          </div>
-          <div v-else-if="settingsTab === 'appearance'" class="stack">
-            <p class="hint">为你的个人面板换上喜欢的背景图。图片保存在本机配置目录，不上传、不联网。支持 PNG / JPEG / 静态 WebP，单张不超过 16 MB。</p>
-            <div class="wp-actions">
-              <button type="button" class="btn sm" @click="pickWallpaper"><Icon name="image" :size="14" /> 选择壁纸</button>
-              <button type="button" class="btn sm" :disabled="!wallpaper.file" @click="removeWallpaper"><Icon name="trash" :size="14" /> 清除壁纸</button>
-            </div>
-            <p v-if="wpError" class="cache-time">{{ wpError }}</p>
-            <template v-if="wallpaper.file">
-              <label class="check-row">
-                <input type="checkbox" :checked="wallpaper.enabled" @change="setEnabled($event.target.checked)" />
-                显示背景图
-              </label>
-              <label class="wp-field">填充方式
-                <select :value="wallpaper.fillMode" :disabled="!wallpaper.enabled" @change="setFillMode($event.target.value)">
-                  <option value="cover">铺满（裁切边缘）</option>
-                  <option value="contain">适应（完整显示）</option>
-                  <option value="center">原尺寸居中</option>
-                  <option value="tile">平铺</option>
-                </select>
-              </label>
-              <label class="wp-slider">遮罩浓度 {{ Math.round(wallpaper.mask * 100) }}%
-                <input type="range" min="0" max="100" step="2" :value="Math.round(wallpaper.mask * 100)" :disabled="!wallpaper.enabled" @input="setMask($event.target.value / 100)" />
-              </label>
-              <label class="wp-slider">面板不透明度 {{ Math.round(wallpaper.panel * 100) }}%
-                <input type="range" min="15" max="100" step="5" :value="Math.round(wallpaper.panel * 100)" :disabled="!wallpaper.enabled" @input="setPanel($event.target.value / 100)" />
-              </label>
-              <label class="wp-slider">背景模糊 {{ wallpaper.blur }}px
-                <input type="range" min="0" max="20" step="1" :value="wallpaper.blur" :disabled="!wallpaper.enabled" @input="setBlur($event.target.value)" />
-              </label>
-              <p class="hint">文字看不清时提高遮罩浓度或面板不透明度；两者都跟随当前主题色，深色主题下变暗、浅色主题下变亮。</p>
-            </template>
           </div>
           <div v-else-if="settingsTab === 'monitor'" class="stack">
             <label class="check"><input v-model="monitor.enabled" type="checkbox" @change="persistMonitor" /> 启用监控（仅对开启了折扣监控的账号轮询）</label>

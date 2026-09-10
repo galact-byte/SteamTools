@@ -94,6 +94,7 @@
 html.has-wallpaper { --bg: transparent; }
 /* 只玻璃化主内容区内的常驻面板；TaskCenter 等浮层虽然也用 .panel，
    但它们 Teleport 到 body、不在 .main 内，因此自然保持实色。 */
+html.has-wallpaper .main .card,
 html.has-wallpaper .main .panel,
 html.has-wallpaper .topbar,
 html.has-wallpaper .statusbar {
@@ -101,8 +102,7 @@ html.has-wallpaper .statusbar {
   backdrop-filter: blur(18px) saturate(1.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
-/* 侧栏恒为深色品牌区（文字是浅色），壁纸下必须继续从深色基调派生——
-   跟随 --surface 会在浅色主题下变成浅底浅字，直接看不见。 */
+/* 侧栏表面与文字同向跟随主题，避免浅色主题出现浅底浅字。 */
 html.has-wallpaper .sidebar {
   background: color-mix(in srgb, var(--surface-2) calc((var(--wp-panel) + 0.18) * 100%), transparent);
   backdrop-filter: blur(20px) saturate(1.2);

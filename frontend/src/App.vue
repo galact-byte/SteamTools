@@ -34,6 +34,7 @@ import { loadMonitorSettings, saveMonitorSettings, shouldNotifyDeal, dealSignatu
 import { createConfirmState, provideAppServices } from './composables/useAppConfirm.js'
 import AccountBar from './components/AccountBar.vue'
 import AccountsView from './components/AccountsView.vue'
+import AppearanceView from './components/AppearanceView.vue'
 import ProfileView from './components/ProfileView.vue'
 import OwnedGamesView from './components/OwnedGamesView.vue'
 import WishlistView from './components/WishlistView.vue'
@@ -128,6 +129,7 @@ const navGroups = [
 ]
 
 const accountsNav = { id: 'accounts', label: '账号管理', icon: 'settings' }
+const appearanceNav = { id: 'appearance', label: '外观', icon: 'image' }
 const logsNav = { id: 'logs', label: '运行日志', icon: 'clipboard' }
 const visibleNavGroups = computed(() => {
   const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
@@ -143,14 +145,14 @@ const visibleNavGroups = computed(() => {
   return groups
 })
 const allNavItems = computed(() => {
-  const items = [accountsNav, logsNav]
+  const items = [accountsNav, appearanceNav, logsNav]
   visibleNavGroups.value.forEach(g => items.push(...g.items))
   const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
   if (lab && !items.some(i => i.id === lab.id)) items.push(lab)
   return items
 })
 
-const noAccountPages = ['accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['appearance', 'accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -1000,6 +1002,9 @@ onUnmounted(() => {
       </div>
 
       <nav class="nav">
+        <button type="button" class="nav-item pinned" :class="{ active: page === 'appearance' }" @click="page = 'appearance'">
+          <span class="nav-icon"><Icon name="image" :size="17" /></span><span>外观</span>
+        </button>
         <button
           class="nav-item pinned"
           :class="{ active: page === accountsNav.id }"
@@ -1125,6 +1130,12 @@ onUnmounted(() => {
             @navigate-compare="navigateToCompare"
             @monitor-changed="restartMonitor"
             @caches-cleared="onCachesCleared"
+          />
+          <AppearanceView
+            v-else-if="page === 'appearance'"
+            :theme="theme"
+            @theme-change="value => { theme = value; applyTheme() }"
+            @toast="showToast"
           />
           <LogsView
             v-else-if="page === 'logs'"

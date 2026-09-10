@@ -21,7 +21,8 @@
   "children": [
     "09-09-design-tokens",
     "09-09-settings-forms",
-    "09-09-workspace-background"
+    "09-09-workspace-background",
+    "09-10-settings-wallhaven"
   ],
   "parent": null,
   "relatedFiles": [],

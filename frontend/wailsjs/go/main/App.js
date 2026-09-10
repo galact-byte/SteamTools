@@ -6,6 +6,10 @@ export function AddAccount(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['AddAccount'](arg1, arg2, arg3, arg4);
 }
 
+export function ApplyWallhavenWallpaper(arg1) {
+  return window['go']['main']['App']['ApplyWallhavenWallpaper'](arg1);
+}
+
 export function CancelCompare(arg1) {
   return window['go']['main']['App']['CancelCompare'](arg1);
 }
@@ -468,6 +472,10 @@ export function SaveWallpaperSettings(arg1) {
 
 export function SearchStoreBrowse(arg1) {
   return window['go']['main']['App']['SearchStoreBrowse'](arg1);
+}
+
+export function SearchWallhaven(arg1) {
+  return window['go']['main']['App']['SearchWallhaven'](arg1);
 }
 
 export function SeedOwnedQueryCache(arg1, arg2, arg3) {

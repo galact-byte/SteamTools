@@ -16,10 +16,26 @@ import (
 	"SteamTools/internal/settings"
 	"SteamTools/internal/steam"
 	"SteamTools/internal/steamlocal"
+	"SteamTools/internal/wallhaven"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+type WallhavenSearchOptions = wallhaven.SearchOptions
+type WallhavenSearchResult = wallhaven.SearchResult
+
+func (a *App) SearchWallhaven(o wallhaven.SearchOptions) (wallhaven.SearchResult, error) {
+	return wallhaven.New().Search(context.Background(), o)
+}
+
+func (a *App) ApplyWallhavenWallpaper(imageURL string) (settings.WallpaperSettings, error) {
+	data, err := wallhaven.New().FetchImage(context.Background(), imageURL)
+	if err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.SaveWallpaperImage(data)
+}
 
 type App struct {
 	ctx    context.Context

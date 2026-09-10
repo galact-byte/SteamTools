@@ -7,6 +7,9 @@ import (
 	"strings"
 
 	"SteamTools/internal/settings"
+	"SteamTools/internal/wallhaven"
+	"context"
+	"fmt"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -48,8 +51,39 @@ func main() {
 // wallpaperMiddleware 把用户壁纸当作静态资源供给 WebView。
 // 走 HTTP 而不是 base64 data URL：大图转 base64 会撑爆前端内存，
 // 且每次主题切换都要重新解码。
+func wallhavenMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/__wallhaven/thumbnail/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		id := strings.TrimPrefix(r.URL.Path, "/__wallhaven/thumbnail/")
+		if id == "" || strings.ContainsAny(id, "/\\") || strings.Contains(id, "..") {
+			http.Error(w, "无效的壁纸 ID", http.StatusBadRequest)
+			return
+		}
+		raw := r.URL.Query().Get("url")
+		if raw == "" {
+			http.Error(w, "缺少壁纸地址", http.StatusBadRequest)
+			return
+		}
+		data, err := wallhaven.New().FetchImage(context.Background(), raw)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("壁纸加载失败: %v", err), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", http.DetectContentType(data))
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write(data)
+	})
+}
+
 func wallpaperMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/__wallhaven/thumbnail/") {
+			wallhavenMiddleware(next).ServeHTTP(w, r)
+			return
+		}
 		if !strings.HasPrefix(r.URL.Path, "/__wallpaper") {
 			next.ServeHTTP(w, r)
 			return
