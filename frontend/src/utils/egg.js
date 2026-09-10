@@ -16,6 +16,7 @@ export const LAB_NAV_ITEMS = [
   { id: 'hikari', label: '实验‑Hikari Field', icon: '🌸', secret: true },
   { id: 'steamgal', label: '实验‑Steam Galgame', icon: '📗', secret: true },
   { id: 'dlsite', label: '实验‑DLsite', icon: '📦', secret: true, navGroup: 'adult' },
+  { id: 'bannedgames', label: '实验‑封禁下架', icon: '🚫', secret: true, navGroup: 'adult' },
 ]
 
 const KONAMI = ['U', 'U', 'D', 'D', 'L', 'R', 'L', 'R', 'B', 'A', 'E']
@@ -35,7 +36,7 @@ export const egg = reactive({
   open: false,
   pinned: false,
   flavor: '',
-  labNav: { storebrowse: false, adultonly: false, hikari: false, steamgal: false, dlsite: false },
+  labNav: { storebrowse: false, adultonly: false, hikari: false, steamgal: false, dlsite: false, bannedgames: false },
   adultAck: false,
   adultUnlock: false,
   celebrate: false,

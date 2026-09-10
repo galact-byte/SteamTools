@@ -1978,6 +1978,7 @@ export namespace models {
 	    tagIds: string;
 	    maxPrice: string;
 	    specials: boolean;
+	    hideFree: boolean;
 	    category1: string;
 	    filter: string;
 	    adultOnly: boolean;
@@ -1997,6 +1998,7 @@ export namespace models {
 	        this.tagIds = source["tagIds"];
 	        this.maxPrice = source["maxPrice"];
 	        this.specials = source["specials"];
+	        this.hideFree = source["hideFree"];
 	        this.category1 = source["category1"];
 	        this.filter = source["filter"];
 	        this.adultOnly = source["adultOnly"];
@@ -2008,6 +2010,7 @@ export namespace models {
 	    items: StoreBrowseItem[];
 	    total: number;
 	    start: number;
+	    count: number;
 	    cachedAt: string;
 	    fromCache: boolean;
 	    cacheExpired: boolean;
@@ -2022,6 +2025,7 @@ export namespace models {
 	        this.items = this.convertValues(source["items"], StoreBrowseItem);
 	        this.total = source["total"];
 	        this.start = source["start"];
+	        this.count = source["count"];
 	        this.cachedAt = source["cachedAt"];
 	        this.fromCache = source["fromCache"];
 	        this.cacheExpired = source["cacheExpired"];
@@ -2239,6 +2243,10 @@ export namespace models {
 	    discountPercent: number;
 	    isDiscounted: boolean;
 	    isFree: boolean;
+	    priceFailed: boolean;
+	    unsupported: boolean;
+	    failKind: string;
+	    failReason: string;
 	    cells: WishlistAccountCell[];
 	
 	    static createFrom(source: any = {}) {
@@ -2255,6 +2263,10 @@ export namespace models {
 	        this.discountPercent = source["discountPercent"];
 	        this.isDiscounted = source["isDiscounted"];
 	        this.isFree = source["isFree"];
+	        this.priceFailed = source["priceFailed"];
+	        this.unsupported = source["unsupported"];
+	        this.failKind = source["failKind"];
+	        this.failReason = source["failReason"];
 	        this.cells = this.convertValues(source["cells"], WishlistAccountCell);
 	    }
 	

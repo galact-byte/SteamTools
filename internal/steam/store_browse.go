@@ -26,7 +26,7 @@ const (
 	browseAdultDescID  = "3"
 	browseMatureCookie = "wants_mature_content=1; lastagecheckage=1-January-1990; birthtime=631152000; mature_content=1"
 	browseKindGap      = 1200 * time.Millisecond
-	browsePageSize     = 25
+	browsePageSize     = 50
 )
 
 var (
@@ -69,23 +69,6 @@ func browseNow() string {
 
 func featuredCacheKey(cc, lang string) string {
 	return browseCC(cc) + "|" + browseLang(lang)
-}
-
-func searchCacheKey(q models.StoreBrowseQuery) string {
-	return strings.Join([]string{
-		browseCC(q.CC), browseLang(q.Lang), strings.TrimSpace(q.Term),
-		normalizeTagIDs(q.TagIDs), strconv.Itoa(q.Start),
-		normalizeCategory1(q.Category1), strings.TrimSpace(q.MaxPrice),
-		boolFlag(q.Specials), strings.TrimSpace(q.Filter),
-		boolFlag(q.AdultOnly), boolFlag(q.ChineseOnly),
-	}, "|")
-}
-
-func boolFlag(v bool) string {
-	if v {
-		return "1"
-	}
-	return "0"
 }
 
 func normalizeCategory1(s string) string {
@@ -132,13 +115,6 @@ func detailCacheKey(appID int, cc, lang string) string {
 }
 
 func stampFeatured(r models.StoreBrowseFeaturedResult, at time.Time, fromCache bool) models.StoreBrowseFeaturedResult {
-	r.FromCache = fromCache
-	r.CacheExpired = time.Since(at) > browseCacheTTL
-	r.CachedAt = at.UTC().Format(time.RFC3339)
-	return r
-}
-
-func stampSearch(r models.StoreBrowseSearchResult, at time.Time, fromCache bool) models.StoreBrowseSearchResult {
 	r.FromCache = fromCache
 	r.CacheExpired = time.Since(at) > browseCacheTTL
 	r.CachedAt = at.UTC().Format(time.RFC3339)
@@ -206,30 +182,10 @@ func (c *Client) SearchStoreBrowse(q models.StoreBrowseQuery) (models.StoreBrows
 	if q.Start < 0 {
 		q.Start = 0
 	}
-	key := searchCacheKey(q)
-	loadFn, saveFn := loadSearchCache, saveSearchCache
-	if q.AdultOnly {
-		loadFn, saveFn = loadAdultSearchCache, saveAdultSearchCache
-	}
-	cached, at, has := loadFn(key)
-	if !q.Force && has && time.Since(at) <= browseCacheTTL {
-		return stampSearch(cached, at, true), nil
-	}
-	result, err := c.fetchBrowseSearch(q)
-	if err != nil {
-		if has {
-			out := stampSearch(cached, at, true)
-			out.Warning = "网络不可用，已显示过期缓存"
-			return out, nil
-		}
-		return models.StoreBrowseSearchResult{}, ErrBrowseUnavailable
-	}
-	saveFn(key, result)
-	return result, nil
+	return c.fetchBrowseSearch(q)
 }
 
-func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrowseSearchResult, error) {
-	waitBrowseKind("search")
+func browseSearchParams(q models.StoreBrowseQuery) url.Values {
 	cc := browseCC(q.CC)
 	params := url.Values{}
 	params.Set("term", strings.TrimSpace(q.Term))
@@ -241,6 +197,7 @@ func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrows
 	params.Set("count", strconv.Itoa(browsePageSize))
 	params.Set("category1", normalizeCategory1(q.Category1))
 	params.Set("ndl", "1")
+	params.Set("hwtype", "0")
 	if tags := normalizeTagIDs(q.TagIDs); tags != "" {
 		params.Set("tags", tags)
 	}
@@ -250,6 +207,9 @@ func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrows
 	if q.Specials {
 		params.Set("specials", "1")
 	}
+	if q.HideFree {
+		params.Set("hidef2p", "1")
+	}
 	if f := strings.TrimSpace(q.Filter); f != "" {
 		params.Set("filter", f)
 	}
@@ -257,12 +217,21 @@ func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrows
 		params.Add("supportedlang", "schinese")
 		params.Add("supportedlang", "tchinese")
 	}
-	var extra http.Header
 	if q.AdultOnly {
 		params.Set("ignore_preferences", "1")
 		params.Set("hide_adult_content_violence", "0")
 		params.Set("hide_adult_content_sex", "0")
 		params.Add("descids[]", browseAdultDescID)
+	}
+	return params
+}
+
+func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrowseSearchResult, error) {
+	waitBrowseKind("search")
+	cc := browseCC(q.CC)
+	params := browseSearchParams(q)
+	var extra http.Header
+	if q.AdultOnly {
 		extra = http.Header{}
 		extra.Set("Cookie", browseMatureCookie)
 		extra.Set("Referer", browseAdultReferer)
@@ -283,12 +252,16 @@ func (c *Client) fetchBrowseSearch(q models.StoreBrowseQuery) (models.StoreBrows
 	if json.Unmarshal(body, &parsed) != nil {
 		return models.StoreBrowseSearchResult{}, fmt.Errorf("parse")
 	}
-	items := parseBrowseSearchHTML(parsed.ResultsHTML, fx.CurrencyForRegion(cc))
-	if len(items) == 0 && parsed.TotalCount == 0 {
-		return models.StoreBrowseSearchResult{Items: []models.StoreBrowseItem{}, CachedAt: browseNow()}, nil
+	if parsed.Success == 0 && strings.TrimSpace(parsed.ResultsHTML) == "" {
+		return models.StoreBrowseSearchResult{}, ErrBrowseUnavailable
 	}
+	items := parseBrowseSearchHTML(parsed.ResultsHTML, fx.CurrencyForRegion(cc))
 	return models.StoreBrowseSearchResult{
-		Items: items, Total: parsed.TotalCount, Start: q.Start, CachedAt: browseNow(),
+		Items:    items,
+		Total:    parsed.TotalCount,
+		Start:    q.Start,
+		Count:    browsePageSize,
+		CachedAt: browseNow(),
 	}, nil
 }
 

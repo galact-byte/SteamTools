@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -22,10 +23,11 @@ const (
 	featuredURL      = "https://store.steampowered.com/api/featuredcategories"
 	storeSearchURL   = "https://store.steampowered.com/search/results/"
 	chartsCacheTTL   = 15 * time.Minute
-	playerFetchGap   = 80 * time.Millisecond
-	maxMostPlayed    = 100
-	maxFeaturedItems = 50
-	maxTopRatedItems = 50
+	playerFetchWorkers = 8
+	playerFetchGap     = 50 * time.Millisecond
+	maxMostPlayed      = 100
+	maxFeaturedItems   = 50
+	maxTopRatedItems   = 50
 )
 
 var (
@@ -71,9 +73,33 @@ func (c *Client) GetSteamCharts() (models.SteamChartsResult, error) {
 }
 
 func (c *Client) fetchSteamCharts() (models.SteamChartsResult, error) {
-	mostPlayed, peaks, mpErr := c.fetchMostPlayedBoard()
-	featured, featErr := c.fetchFeaturedBoards()
-	topRated, trErr := c.fetchTopRatedBoard()
+	var (
+		mostPlayed models.SteamChartBoard
+		peaks      map[int]int
+		mpErr      error
+		featured   map[string]models.SteamChartBoard
+		featErr    error
+		topRated   models.SteamChartBoard
+		trErr      error
+		wg         sync.WaitGroup
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		mostPlayed, peaks, mpErr = c.fetchMostPlayedBoard()
+	}()
+	go func() {
+		defer wg.Done()
+		featured, featErr = c.fetchFeaturedBoards()
+	}()
+	go func() {
+		defer wg.Done()
+		topRated, trErr = c.fetchTopRatedBoard()
+	}()
+	wg.Wait()
+	if peaks == nil {
+		peaks = map[int]int{}
+	}
 
 	boards := make([]models.SteamChartBoard, 0, 5)
 	if b, ok := featured["topsellers"]; ok {
@@ -350,16 +376,21 @@ func (c *Client) enrichChartBoards(boards []models.SteamChartBoard, peaks map[in
 	if len(ids) == 0 {
 		return
 	}
-	genres, _ := c.FetchAppGenres(ids, "CN")
-	genreByID := map[int]models.AppGenreItem{}
-	named := make([]models.AppDetailItem, 0, len(genres))
-	for _, g := range genres {
-		genreByID[g.AppID] = g
-		if isRealAppName(g.Name) {
-			named = append(named, models.AppDetailItem{AppID: g.AppID, Name: g.Name})
+	named := make([]models.AppDetailItem, 0)
+	for _, b := range boards {
+		for _, it := range b.Items {
+			if isRealAppName(it.Name) {
+				named = append(named, models.AppDetailItem{AppID: it.AppID, Name: it.Name})
+			}
 		}
 	}
 	persistAppNames(named)
+
+	// Peek only: do not run store appdetails (1 worker / ~900ms) for 200+ chart IDs.
+	genreByID := map[int]models.AppGenreItem{}
+	for _, g := range c.PeekGenreCache(ids, "CN") {
+		genreByID[g.AppID] = g
+	}
 
 	skipPlayers := upcomingAppIDs(boards)
 	playerIDs := make([]int, 0, len(ids))
@@ -370,7 +401,10 @@ func (c *Client) enrichChartBoards(boards []models.SteamChartBoard, peaks map[in
 		playerIDs = append(playerIDs, id)
 	}
 	currents := c.fetchCurrentPlayersMap(playerIDs)
+	applyChartEnrichment(boards, peaks, genreByID, currents)
+}
 
+func applyChartEnrichment(boards []models.SteamChartBoard, peaks map[int]int, genreByID map[int]models.AppGenreItem, currents map[int]int) {
 	for bi := range boards {
 		for i := range boards[bi].Items {
 			it := &boards[bi].Items[i]
@@ -436,32 +470,49 @@ func uniqueChartAppIDs(boards []models.SteamChartBoard) []int {
 
 func (c *Client) fetchCurrentPlayersMap(appIDs []int) map[int]int {
 	out := make(map[int]int, len(appIDs))
-	paramsURL := currentPlayersURL
-	for i, id := range appIDs {
-		if id <= 0 {
-			continue
+	ids := make([]int, 0, len(appIDs))
+	for _, id := range appIDs {
+		if id > 0 {
+			ids = append(ids, id)
 		}
-		if i > 0 {
-			time.Sleep(playerFetchGap)
-		}
-		params := url.Values{}
-		params.Set("appid", strconv.Itoa(id))
-		body, status, err := c.getJSONWithUA(paramsURL, params, userAgent, false)
-		if err != nil || status != 200 {
-			continue
-		}
-		var parsed struct {
-			Response struct {
-				PlayerCount int `json:"player_count"`
-				Result      int `json:"result"`
-			} `json:"response"`
-		}
-		if json.Unmarshal(body, &parsed) != nil || parsed.Response.Result != 1 {
-			continue
-		}
-		out[id] = parsed.Response.PlayerCount
 	}
+	if len(ids) == 0 {
+		return out
+	}
+	var mu sync.Mutex
+	gate := &startGate{}
+	runIDWorkers(context.Background(), ids, playerFetchWorkers, gate, func() time.Duration {
+		return playerFetchGap
+	}, func(ctx context.Context, id int) error {
+		n, ok := c.fetchOneCurrentPlayers(ctx, id)
+		if !ok {
+			return nil
+		}
+		mu.Lock()
+		out[id] = n
+		mu.Unlock()
+		return nil
+	}, func(int, error) {})
 	return out
+}
+
+func (c *Client) fetchOneCurrentPlayers(ctx context.Context, appID int) (int, bool) {
+	params := url.Values{}
+	params.Set("appid", strconv.Itoa(appID))
+	body, status, err := c.getJSONWithUACtx(ctx, currentPlayersURL, params, userAgent, false)
+	if err != nil || status != 200 {
+		return 0, false
+	}
+	var parsed struct {
+		Response struct {
+			PlayerCount int `json:"player_count"`
+			Result      int `json:"result"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(body, &parsed) != nil || parsed.Response.Result != 1 {
+		return 0, false
+	}
+	return parsed.Response.PlayerCount, true
 }
 
 func loadChartsCacheAny() (models.SteamChartsResult, time.Time, bool) {

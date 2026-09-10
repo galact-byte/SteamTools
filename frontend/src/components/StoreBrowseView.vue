@@ -27,7 +27,6 @@ import {
   parseGameNumber,
   cardFromBrowseDetails,
   passesPriceCap,
-  TAB_FILTER,
 } from '../utils/storeBrowseFilter.js'
 
 const props = defineProps({
@@ -41,12 +40,6 @@ const confirm = useAppConfirm()
 const adultMode = computed(() => props.mode === 'adultonly')
 const ready = ref(props.mode !== 'adultonly' || !!egg.adultAck)
 
-const TABS = [
-  { id: 'topSellers', label: '热销榜' },
-  { id: 'newReleases', label: '新品上市' },
-  { id: 'comingSoon', label: '即将发售' },
-  { id: 'specials', label: '特惠打折' },
-]
 const QUICK_IDS = [19, 21, 492, 122, 9, 599, 597, 4182, 3859]
 const CCS = [
   { code: 'CN', label: '国区' },
@@ -70,23 +63,21 @@ function initCC(r) {
 
 const cc = ref(initCC(props.region))
 const lang = ref('schinese')
-const tab = ref('topSellers')
 const search = ref('')
 const tagInput = ref('')
 const tagCSV = ref('')
 const catalog = ref([])
-const featured = ref(null)
-const featuredHold = ref(null)
 const appIdLookup = ref(null)
 const priceValue = ref(sliderMaxOf(cc.value))
 const onlyDiscount = ref(false)
 const hideFree = ref(false)
 const chineseOnly = ref(false)
 const typeState = ref(defaultTypeState())
-let onlyDiscountWas = false
+const BROWSE_PAGE = 50
 const list = ref([])
 const total = ref(0)
 const start = ref(0)
+const lastGot = ref(0)
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref('')
@@ -95,16 +86,13 @@ const detail = ref(null)
 const detailBusy = ref(false)
 const menu = ref(null)
 const sentinel = ref(null)
-const observer = new IntersectionObserver(onScrollEnd, { rootMargin: '120px' })
+let observer = null
 let reqSeq = 0
 let reloadTimer = 0
 
 const steamId = computed(() => props.accounts.find(a => a.id === props.activeId)?.steamId || '')
 const owned = computed(() => new Set(ownedGamesFromCache(steamId.value).map(g => Number(g.appId))))
 const hasSearch = computed(() => !!search.value.trim())
-const listMode = computed(() => !!(hasSearch.value || tagCSV.value))
-const specialsLocked = computed(() => !adultMode.value && tab.value === 'specials' && !listMode.value)
-const onlyDiscountOn = computed(() => specialsLocked.value || onlyDiscount.value)
 const priceCap = computed(() => priceCapOf(cc.value))
 const priceStep = computed(() => priceStepOf(cc.value))
 const sliderMax = computed(() => sliderMaxOf(cc.value))
@@ -120,14 +108,8 @@ const quickTags = computed(() => {
   const byId = new Map(catalog.value.map(t => [t.id, t]))
   return QUICK_IDS.map(id => byId.get(id)).filter(t => t && t.name)
 })
-const rawCards = computed(() => {
-  if (listMode.value) return list.value
-  return featured.value?.[tab.value] || list.value
-})
 const cards = computed(() => {
-  let rows = rawCards.value || []
-  if (hideFree.value) rows = rows.filter(g => !freeOf(g))
-  if (onlyDiscountOn.value) rows = rows.filter(g => g.discountPercent > 0)
+  let rows = list.value || []
   if (!anyPrice.value) {
     const cap = Number(priceValue.value) || 0
     const unify = unifyOn.value
@@ -151,12 +133,18 @@ const emptyText = computed(() => {
   if (error.value) return ''
   const id = parseGameNumber(search.value)
   const looked = appIdLookup.value
-  const rawEmpty = !(rawCards.value || []).length
+  const rawEmpty = !(list.value || []).length
   if (id && rawEmpty && looked?.id === id) {
     if (looked.status === 'miss') return `未找到游戏编号 ${id}（已查询商店详情）`
     if (looked.status === 'error') return `未能查询游戏编号 ${id} 的商店详情`
   }
   return '没有找到符合条件的游戏'
+})
+
+const hasMorePages = computed(() => {
+  if (lastGot.value === 0 && start.value > 0) return false
+  if (total.value > 0) return start.value < total.value
+  return lastGot.value > 0
 })
 
 function splitTags(s) {
@@ -207,12 +195,6 @@ function priceOrig(item) {
   return item.initialPrice || ''
 }
 
-function featuredItems() {
-  const hold = featuredHold.value
-  if (!hold) return []
-  return ['topSellers', 'newReleases', 'comingSoon', 'specials'].flatMap(k => hold[k] || [])
-}
-
 function lookupMissStatus(err) {
   const msg = err?.message || String(err || '')
   if (/parse|无效|AppID/i.test(msg)) return 'miss'
@@ -229,11 +211,6 @@ async function mergeAppIdHits(items, term) {
   if (list.some(g => g.appId === id)) {
     appIdLookup.value = { id, status: 'ok' }
     return list
-  }
-  const cached = featuredItems().find(g => g.appId === id)
-  if (cached) {
-    appIdLookup.value = { id, status: 'ok' }
-    return [cached, ...list]
   }
   try {
     const detail = await GetStoreBrowseDetails(id, cc.value, lang.value)
@@ -254,21 +231,34 @@ async function loadFeatured() {
   await runSearch(true)
 }
 
-function cacheAgeText(at) {
-  const t = Date.parse(at)
-  if (!t) return ''
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000))
-  if (m < 1) return '刚刚更新'
-  return `缓存于 ${m} 分钟前`
+function mergeUnique(prev, items) {
+  const seen = new Set((prev || []).map(g => g.appId))
+  const extra = []
+  for (const g of items || []) {
+    const id = Number(g?.appId)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    extra.push(g)
+  }
+  return extra
+}
+
+function sentinelInView() {
+  const el = sentinel.value
+  if (!el) return false
+  const r = el.getBoundingClientRect()
+  const root = el.closest('.content')
+  if (root) {
+    const cr = root.getBoundingClientRect()
+    return r.top < cr.bottom + 160
+  }
+  return r.top < window.innerHeight + 160
 }
 
 function maybeLoadMore() {
   if (loading.value || loadingMore.value) return
-  if (total.value && list.value.length >= total.value) return
-  const el = sentinel.value
-  if (!el) return
-  const r = el.getBoundingClientRect()
-  if (r.top < window.innerHeight + 140) runSearch(false)
+  if (!hasMorePages.value) return
+  if (sentinelInView()) runSearch(false)
 }
 
 async function runSearch(reset, force) {
@@ -276,7 +266,6 @@ async function runSearch(reset, force) {
   if (!category1.value) {
     list.value = []
     total.value = 0
-    featured.value = null
     loading.value = false
     loadingMore.value = false
     return
@@ -284,6 +273,7 @@ async function runSearch(reset, force) {
   if (reset) {
     start.value = 0
     list.value = []
+    lastGot.value = 0
     if (!parseGameNumber(search.value.trim())) appIdLookup.value = null
   }
   const busy = reset ? loading : loadingMore
@@ -299,26 +289,26 @@ async function runSearch(reset, force) {
       start: start.value,
       tagIds: tagCSV.value,
       maxPrice: anyPrice.value ? '' : String(priceValue.value),
-      specials: onlyDiscountOn.value,
+      specials: onlyDiscount.value,
+      hideFree: hideFree.value,
       category1: category1.value,
-      filter: listMode.value || adultMode.value ? '' : (TAB_FILTER[tab.value] || ''),
+      filter: '',
       adultOnly: adultMode.value,
       chineseOnly: chineseOnly.value,
       force: !!force && !!reset,
     })
     if (my !== reqSeq) return
     got = (data.items || []).length
-    warning.value = data.warning || (data.fromCache ? cacheAgeText(data.cachedAt) : '')
+    lastGot.value = got
+    warning.value = data.warning || ''
     let items = data.items || []
     if (reset && search.value.trim()) items = await mergeAppIdHits(items, search.value.trim())
     if (my !== reqSeq) return
-    list.value = reset ? items : [...list.value, ...(data.items || [])]
-    total.value = Math.max(data.total || 0, list.value.length)
-    start.value = list.value.length
-    if (!search.value.trim()) {
-      featuredHold.value = { ...(featuredHold.value || {}), [tab.value]: data.items || [] }
-    }
-    if (!listMode.value) featured.value = null
+    list.value = reset ? mergeUnique([], items) : [...list.value, ...mergeUnique(list.value, data.items)]
+    total.value = Number(data.total) || 0
+    const pageSize = Number(data.count) > 0 ? Number(data.count) : BROWSE_PAGE
+    const pageStart = Number.isFinite(Number(data.start)) ? Number(data.start) : start.value
+    start.value = pageStart + pageSize
   } catch (e) {
     if (my !== reqSeq) return
     if (reset && parseGameNumber(search.value.trim())) {
@@ -334,13 +324,12 @@ async function runSearch(reset, force) {
       }
     }
     if (!list.value.length) error.value = e?.message || String(e)
+    if (!reset) lastGot.value = 0
   } finally {
     if (my === reqSeq) {
       busy.value = false
-      if (reset || got > 0) {
-        await nextTick()
-        if (my === reqSeq) maybeLoadMore()
-      }
+      await nextTick()
+      if (my === reqSeq) maybeLoadMore()
     }
   }
 }
@@ -391,18 +380,6 @@ function toggleQuick(t) {
   applyFilter()
 }
 
-function pickTab(id) {
-  if (tab.value === 'specials' && id !== 'specials') onlyDiscount.value = onlyDiscountWas
-  if (id === 'specials') {
-    onlyDiscountWas = onlyDiscount.value
-    onlyDiscount.value = true
-  }
-  tab.value = id
-  tagInput.value = ''
-  tagCSV.value = ''
-  runSearch(true)
-}
-
 function onRefresh() {
   runSearch(true, true)
 }
@@ -416,12 +393,7 @@ function onPriceInput() {
   scheduleReload(500)
 }
 
-function onDiscountChange(e) {
-  if (specialsLocked.value) {
-    e.target.checked = true
-    return
-  }
-  onlyDiscount.value = !!e.target.checked
+function onDiscountChange() {
   scheduleReload(250)
 }
 
@@ -465,30 +437,24 @@ function onCtx(e, item) {
 }
 
 function onScrollEnd(entries) {
-  if (loading.value || loadingMore.value) return
   if (!entries[0]?.isIntersecting) return
-  if (total.value && list.value.length >= total.value) return
-  runSearch(false)
+  maybeLoadMore()
 }
+
+watch(cards, () => nextTick(maybeLoadMore))
 
 watch(() => props.region, (r) => {
   const next = initCC(r)
   if (cc.value !== next) cc.value = next
 })
 watch(() => props.mode, () => {
-  featured.value = null
-  featuredHold.value = null
   appIdLookup.value = null
 })
 watch(cc, (now, prev) => {
   syncPriceSlider(prev)
-  featured.value = null
-  featuredHold.value = null
   scheduleReload(200)
 })
 watch(lang, () => {
-  featured.value = null
-  featuredHold.value = null
   scheduleReload(200)
 })
 
@@ -517,15 +483,20 @@ onMounted(async () => {
   ready.value = true
   loadFeatured()
   loadTags()
+  observer = new IntersectionObserver(onScrollEnd, {
+    root: sentinel.value?.closest('.content') || null,
+    rootMargin: '160px',
+  })
   if (sentinel.value) observer.observe(sentinel.value)
 })
 onUnmounted(() => {
   clearTimeout(reloadTimer)
-  observer.disconnect()
+  observer?.disconnect()
+  observer = null
 })
 watch(sentinel, (el, prev) => {
-  if (prev) observer.unobserve(prev)
-  if (el) observer.observe(el)
+  if (prev) observer?.unobserve(prev)
+  if (el) observer?.observe(el)
 })
 </script>
 
@@ -560,12 +531,12 @@ watch(sentinel, (el, prev) => {
           @input="onPriceInput"
         />
         <div class="filter-checks">
-          <label class="check" :class="{ dim: specialsLocked }">
-            <input type="checkbox" :checked="onlyDiscountOn" :disabled="specialsLocked" @change="onDiscountChange" />
+          <label class="check">
+            <input v-model="onlyDiscount" type="checkbox" @change="onDiscountChange" />
             仅显示折扣商品
           </label>
           <label class="check">
-            <input v-model="hideFree" type="checkbox" />
+            <input v-model="hideFree" type="checkbox" @change="scheduleReload(250)" />
             隐藏免费游戏
           </label>
           <label class="check" title="简体或繁体中文均可">
@@ -580,9 +551,6 @@ watch(sentinel, (el, prev) => {
           {{ t.label }}
         </label>
       </div>
-    </div>
-    <div v-if="!listMode && !adultMode" class="tabs">
-      <button v-for="t in TABS" :key="t.id" class="tab" :class="{ on: tab === t.id }" @click="pickTab(t.id)">{{ t.label }}</button>
     </div>
     <div v-if="!hasSearch" class="tags">
       <button
@@ -600,6 +568,7 @@ watch(sentinel, (el, prev) => {
       />
     </div>
     <p v-if="warning" class="hint">{{ warning }}</p>
+    <p v-else-if="total && cards.length" class="hint">已加载 {{ cards.length }} / {{ total }}</p>
     <div v-if="loading && !cards.length" class="grid">
       <div v-for="i in 8" :key="i" class="card sk skeleton" />
     </div>
@@ -607,7 +576,7 @@ watch(sentinel, (el, prev) => {
       <p>{{ error }}</p>
       <button type="button" class="btn" @click="onRefresh">重试</button>
     </div>
-    <div v-else-if="!cards.length" class="empty"><p>{{ emptyText }}</p></div>
+    <div v-else-if="!cards.length && !loadingMore && !hasMorePages" class="empty"><p>{{ emptyText }}</p></div>
     <div v-else class="grid">
       <article
         v-for="g in cards"
@@ -673,7 +642,7 @@ watch(sentinel, (el, prev) => {
   margin: 0; padding: 8px 12px; font-size: 12px; color: var(--warn);
   background: var(--surface-2); border-radius: 8px;
 }
-.toolbar, .tabs, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .filters {
   display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: stretch;
   padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
@@ -687,18 +656,17 @@ watch(sentinel, (el, prev) => {
 .price-range { width: 100%; accent-color: var(--accent); }
 .filter-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
-.check.dim { color: var(--muted); cursor: default; }
 .tags .search { flex: 1; min-width: 220px; }
 .ctl, .search, .btn {
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); font-size: 12px;
 }
 .search { flex: 1; min-width: 160px; }
-.tab, .chip {
+.chip {
   padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); font-size: 12px; color: var(--muted);
 }
-.tab.on, .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
 .grid {
   display: grid; gap: 12px;

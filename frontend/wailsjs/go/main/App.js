@@ -282,6 +282,14 @@ export function GetDlsiteProduct(arg1) {
   return window['go']['main']['App']['GetDlsiteProduct'](arg1);
 }
 
+export function GetBannedGames() {
+  return window['go']['main']['App']['GetBannedGames']();
+}
+
+export function GetBannedGameDetail(arg1) {
+  return window['go']['main']['App']['GetBannedGameDetail'](arg1);
+}
+
 export function GetStoreBrowseDetails(arg1, arg2, arg3) {
   return window['go']['main']['App']['GetStoreBrowseDetails'](arg1, arg2, arg3);
 }
@@ -372,6 +380,14 @@ export function PeekDlsiteList(arg1) {
 
 export function PeekDlsiteProduct(arg1) {
   return window['go']['main']['App']['PeekDlsiteProduct'](arg1);
+}
+
+export function PeekBannedGames() {
+  return window['go']['main']['App']['PeekBannedGames']();
+}
+
+export function PeekBannedGameDetail(arg1) {
+  return window['go']['main']['App']['PeekBannedGameDetail'](arg1);
 }
 
 export function PeekSteamCharts() {

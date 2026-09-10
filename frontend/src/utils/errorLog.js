@@ -19,6 +19,7 @@ export const PAGE_LABELS = {
   hikari: '实验‑Hikari Field',
   steamgal: '实验‑Steam Galgame',
   dlsite: '实验‑DLsite',
+  bannedgames: '实验‑封禁下架',
   accounts: '账号管理', logs: '运行日志', fx: '汇率',
   minitools: '小工具', levelcalc: '等级经验',
 }

@@ -142,6 +142,10 @@ export function GetDlsiteList(arg1:models.DlsiteListQuery):Promise<models.Dlsite
 
 export function GetDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
 
+export function GetBannedGames():Promise<models.BannedGamesResult>;
+
+export function GetBannedGameDetail(arg1:string):Promise<models.BannedGameDetailResult>;
+
 export function GetStoreBrowseDetails(arg1:number,arg2:string,arg3:string):Promise<models.StoreBrowseDetailResult>;
 
 export function GetStoreBrowseFeatured(arg1:string,arg2:string):Promise<models.StoreBrowseFeaturedResult>;
@@ -189,6 +193,10 @@ export function PeekSteamGalList(arg1:string,arg2:number):Promise<models.SteamGa
 export function PeekDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
 
 export function PeekDlsiteProduct(arg1:string):Promise<models.DlsiteProductResult>;
+
+export function PeekBannedGames():Promise<models.BannedGamesResult>;
+
+export function PeekBannedGameDetail(arg1:string):Promise<models.BannedGameDetailResult>;
 
 export function PeekSteamNews():Promise<models.NewsResult>;
 

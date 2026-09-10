@@ -402,7 +402,7 @@ const pyBusy = ref(false)
 const pyHint = ref('')
 const cacheStats = ref({
   store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0,
-  news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0,
+  news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0, bannedgames: 0,
 })
 const settingsTab = ref('monitor')
 const formCard = ref(null)
@@ -420,6 +420,7 @@ const cachePick = ref({
   hikari: true,
   steamgal: true,
   dlsite: true,
+  bannedgames: true,
 })
 const SETTINGS_TABS = [
   { id: 'monitor', label: '折扣监控' },
@@ -452,6 +453,7 @@ const CACHE_GROUPS = [
       { key: 'hikari', label: 'Hikari Field' },
       { key: 'steamgal', label: 'SteamGal' },
       { key: 'dlsite', label: 'DLsite' },
+      { key: 'bannedgames', label: '封禁下架' },
     ],
   },
 ]
