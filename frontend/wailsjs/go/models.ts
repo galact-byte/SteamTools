@@ -790,6 +790,168 @@ export namespace models {
 		    return a;
 		}
 	}
+	export class BannedGameDetailResult {
+	    id: string;
+	    appId: number;
+	    name: string;
+	    developer: string;
+	    publisher: string;
+	    status: string;
+	    date: string;
+	    notes?: string;
+	    altNames?: string[];
+	    headerImage?: string;
+	    capsuleImage?: string;
+	    libraryImage?: string;
+	    logoImage?: string;
+	    pageBgImage?: string;
+	    heroCapsuleImage?: string;
+	    libraryHeroImage?: string;
+	    screenshots?: string[];
+	    videos?: string[];
+	    links?: string[];
+	    steamUrl?: string;
+	    sourceUrl?: string;
+	    cachedAt: string;
+	    fromCache: boolean;
+	    cacheExpired: boolean;
+	    warning: string;
+
+	    static createFrom(source: any = {}) {
+	        return new BannedGameDetailResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.appId = source["appId"];
+	        this.name = source["name"];
+	        this.developer = source["developer"];
+	        this.publisher = source["publisher"];
+	        this.status = source["status"];
+	        this.date = source["date"];
+	        this.notes = source["notes"];
+	        this.altNames = source["altNames"];
+	        this.headerImage = source["headerImage"];
+	        this.capsuleImage = source["capsuleImage"];
+	        this.libraryImage = source["libraryImage"];
+	        this.logoImage = source["logoImage"];
+	        this.pageBgImage = source["pageBgImage"];
+	        this.heroCapsuleImage = source["heroCapsuleImage"];
+	        this.libraryHeroImage = source["libraryHeroImage"];
+	        this.screenshots = source["screenshots"];
+	        this.videos = source["videos"];
+	        this.links = source["links"];
+	        this.steamUrl = source["steamUrl"];
+	        this.sourceUrl = source["sourceUrl"];
+	        this.cachedAt = source["cachedAt"];
+	        this.fromCache = source["fromCache"];
+	        this.cacheExpired = source["cacheExpired"];
+	        this.warning = source["warning"];
+	    }
+	}
+	export class BannedGameItem {
+	    id: string;
+	    appId: number;
+	    name: string;
+	    developer: string;
+	    publisher: string;
+	    status: string;
+	    date: string;
+	    notes?: string;
+	    altNames?: string[];
+	    headerImage?: string;
+	    capsuleImage?: string;
+	    libraryImage?: string;
+	    logoImage?: string;
+	    pageBgImage?: string;
+	    heroCapsuleImage?: string;
+	    libraryHeroImage?: string;
+	    screenshots?: string[];
+	    videos?: string[];
+	    links?: string[];
+	    steamUrl?: string;
+	    sourceUrl?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new BannedGameItem(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.appId = source["appId"];
+	        this.name = source["name"];
+	        this.developer = source["developer"];
+	        this.publisher = source["publisher"];
+	        this.status = source["status"];
+	        this.date = source["date"];
+	        this.notes = source["notes"];
+	        this.altNames = source["altNames"];
+	        this.headerImage = source["headerImage"];
+	        this.capsuleImage = source["capsuleImage"];
+	        this.libraryImage = source["libraryImage"];
+	        this.logoImage = source["logoImage"];
+	        this.pageBgImage = source["pageBgImage"];
+	        this.heroCapsuleImage = source["heroCapsuleImage"];
+	        this.libraryHeroImage = source["libraryHeroImage"];
+	        this.screenshots = source["screenshots"];
+	        this.videos = source["videos"];
+	        this.links = source["links"];
+	        this.steamUrl = source["steamUrl"];
+	        this.sourceUrl = source["sourceUrl"];
+	    }
+	}
+	export class BannedGamesResult {
+	    items: BannedGameItem[];
+	    total: number;
+	    removed: number;
+	    unreleased: number;
+	    unpublished: number;
+	    delisted: number;
+	    available: number;
+	    cachedAt: string;
+	    fromCache: boolean;
+	    cacheExpired: boolean;
+	    warning: string;
+
+	    static createFrom(source: any = {}) {
+	        return new BannedGamesResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], BannedGameItem);
+	        this.total = source["total"];
+	        this.removed = source["removed"];
+	        this.unreleased = source["unreleased"];
+	        this.unpublished = source["unpublished"];
+	        this.delisted = source["delisted"];
+	        this.available = source["available"];
+	        this.cachedAt = source["cachedAt"];
+	        this.fromCache = source["fromCache"];
+	        this.cacheExpired = source["cacheExpired"];
+	        this.warning = source["warning"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class BansResult {
 	    ban: BanInfo;
 	    warning: string;
@@ -838,6 +1000,7 @@ export namespace models {
 	    hikari: number;
 	    steamgal: number;
 	    dlsite: number;
+	    bannedgames: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new CacheKindStats(source);
@@ -858,6 +1021,7 @@ export namespace models {
 	        this.hikari = source["hikari"];
 	        this.steamgal = source["steamgal"];
 	        this.dlsite = source["dlsite"];
+	        this.bannedgames = source["bannedgames"];
 	    }
 	}
 	export class ClearCacheKinds {
@@ -874,6 +1038,7 @@ export namespace models {
 	    hikari: boolean;
 	    steamgal: boolean;
 	    dlsite: boolean;
+	    bannedgames: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ClearCacheKinds(source);
@@ -894,6 +1059,7 @@ export namespace models {
 	        this.hikari = source["hikari"];
 	        this.steamgal = source["steamgal"];
 	        this.dlsite = source["dlsite"];
+	        this.bannedgames = source["bannedgames"];
 	    }
 	}
 	export class CompareAccountCell {
@@ -3031,6 +3197,7 @@ export namespace models {
 	    tagIds: string;
 	    maxPrice: string;
 	    specials: boolean;
+	    hideFree: boolean;
 	    category1: string;
 	    filter: string;
 	    adultOnly: boolean;
@@ -3050,6 +3217,7 @@ export namespace models {
 	        this.tagIds = source["tagIds"];
 	        this.maxPrice = source["maxPrice"];
 	        this.specials = source["specials"];
+	        this.hideFree = source["hideFree"];
 	        this.category1 = source["category1"];
 	        this.filter = source["filter"];
 	        this.adultOnly = source["adultOnly"];
@@ -3061,6 +3229,7 @@ export namespace models {
 	    items: StoreBrowseItem[];
 	    total: number;
 	    start: number;
+	    count: number;
 	    cachedAt: string;
 	    fromCache: boolean;
 	    cacheExpired: boolean;
@@ -3075,6 +3244,7 @@ export namespace models {
 	        this.items = this.convertValues(source["items"], StoreBrowseItem);
 	        this.total = source["total"];
 	        this.start = source["start"];
+	        this.count = source["count"];
 	        this.cachedAt = source["cachedAt"];
 	        this.fromCache = source["fromCache"];
 	        this.cacheExpired = source["cacheExpired"];
@@ -3292,6 +3462,10 @@ export namespace models {
 	    discountPercent: number;
 	    isDiscounted: boolean;
 	    isFree: boolean;
+	    priceFailed: boolean;
+	    unsupported: boolean;
+	    failKind?: string;
+	    failReason?: string;
 	    cells: WishlistAccountCell[];
 	
 	    static createFrom(source: any = {}) {
@@ -3308,6 +3482,10 @@ export namespace models {
 	        this.discountPercent = source["discountPercent"];
 	        this.isDiscounted = source["isDiscounted"];
 	        this.isFree = source["isFree"];
+	        this.priceFailed = source["priceFailed"];
+	        this.unsupported = source["unsupported"];
+	        this.failKind = source["failKind"];
+	        this.failReason = source["failReason"];
 	        this.cells = this.convertValues(source["cells"], WishlistAccountCell);
 	    }
 	

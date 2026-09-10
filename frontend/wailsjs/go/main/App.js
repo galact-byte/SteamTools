@@ -182,6 +182,14 @@ export function GetBadges() {
   return window['go']['main']['App']['GetBadges']();
 }
 
+export function GetBannedGameDetail(arg1) {
+  return window['go']['main']['App']['GetBannedGameDetail'](arg1);
+}
+
+export function GetBannedGames() {
+  return window['go']['main']['App']['GetBannedGames']();
+}
+
 export function GetCacheStats() {
   return window['go']['main']['App']['GetCacheStats']();
 }
@@ -356,6 +364,14 @@ export function ListLocalSteamAccounts() {
 
 export function MatchSteamPyByApp(arg1, arg2) {
   return window['go']['main']['App']['MatchSteamPyByApp'](arg1, arg2);
+}
+
+export function PeekBannedGameDetail(arg1) {
+  return window['go']['main']['App']['PeekBannedGameDetail'](arg1);
+}
+
+export function PeekBannedGames() {
+  return window['go']['main']['App']['PeekBannedGames']();
 }
 
 export function PeekCachedAppGenres(arg1, arg2) {

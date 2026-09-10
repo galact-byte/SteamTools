@@ -52,6 +52,7 @@ import SmisExchangeView from './components/SmisExchangeView.vue'
 import HikariFieldView from './components/HikariFieldView.vue'
 import SteamGalView from './components/SteamGalView.vue'
 import DlsiteView from './components/DlsiteView.vue'
+import BannedGamesView from './components/BannedGamesView.vue'
 import StoreBrowseView from './components/StoreBrowseView.vue'
 import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
@@ -152,7 +153,7 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['appearance', 'accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['appearance', 'accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -1065,6 +1066,7 @@ onUnmounted(() => {
               <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
               <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
               <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
+              <template v-else-if="page === 'bannedgames'">无需账号。该分区为 Steam 成人向封禁下架目录，仅限年满 18 岁。</template>
               <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
               <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
               <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入游戏编号。游戏未开放成就接口时会失败。</template>
@@ -1306,6 +1308,11 @@ onUnmounted(() => {
           />
           <DlsiteView
             v-else-if="page === 'dlsite'"
+            @toast="showToast"
+            @leave="leaveLabPage"
+          />
+          <BannedGamesView
+            v-else-if="page === 'bannedgames'"
             @toast="showToast"
             @leave="leaveLabPage"
           />

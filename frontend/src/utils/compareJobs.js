@@ -105,6 +105,19 @@ async function callApi(kind, p) {
   return InspectAccounts(ids)
 }
 
+function wishlistResultHasPrices(data) {
+  const rows = [...(data?.union || []), ...(data?.intersection || [])]
+  if (!rows.length) return true
+  return rows.some(r =>
+    r?.isFree || r?.priceFailed || r?.price || Number(r?.priceCents) > 0 || r?.failKind || r?.storeFailKind
+  )
+}
+
+function compareCacheReady(kind, data) {
+  if (kind === 'wishlist') return wishlistResultHasPrices(data)
+  return true
+}
+
 function finishCounts(data, fallbackN) {
   const rows = data?.accounts || data?.rows || []
   if (!rows.length) {
@@ -173,7 +186,7 @@ export function hydrateCompareKind(kind) {
   const p = payloads[kind] || readRecent(kind)
   if (!p?.steamIds) return
   const hit = readCompareCache(kind, p)
-  if (!hit) return
+  if (!hit || !compareCacheReady(kind, hit.data)) return
   payloads[kind] = { steamIds: p.steamIds, includeZero: !!p.includeZero, appId: p.appId || 0 }
   job.result = hit.data
   job.fromCache = true
@@ -216,7 +229,7 @@ export async function replaceCompare(kind, payload) {
   payloads[kind] = next
   if (!payload.force) {
     const hit = readCompareCache(kind, next)
-    if (hit) {
+    if (hit && compareCacheReady(kind, hit.data)) {
       compareState[kind].result = hit.data
       compareState[kind].error = ''
       compareState[kind].loading = false

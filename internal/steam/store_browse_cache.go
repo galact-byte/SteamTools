@@ -112,29 +112,6 @@ func saveFeaturedCache(key string, result models.StoreBrowseFeaturedResult) {
 	saveBrowseFile(d)
 }
 
-func loadSearchCache(key string) (models.StoreBrowseSearchResult, time.Time, bool) {
-	browseFileMu.Lock()
-	defer browseFileMu.Unlock()
-	rec, ok := loadBrowseFile().Search[key]
-	if !ok || rec.At == "" {
-		return models.StoreBrowseSearchResult{}, time.Time{}, false
-	}
-	at, ok := browseAge(rec.At)
-	if !ok {
-		return models.StoreBrowseSearchResult{}, time.Time{}, false
-	}
-	return rec.Result, at, true
-}
-
-func saveSearchCache(key string, result models.StoreBrowseSearchResult) {
-	browseFileMu.Lock()
-	defer browseFileMu.Unlock()
-	d := loadBrowseFile()
-	d.Search[key] = browseSearchCache{At: result.CachedAt, Result: result}
-	pruneSearchMap(d.Search, browseCacheCap)
-	saveBrowseFile(d)
-}
-
 type adultCacheFile struct {
 	Version int                          `json:"version"`
 	Search  map[string]browseSearchCache `json:"search"`
@@ -170,29 +147,6 @@ func saveAdultFile(d adultCacheFile) {
 	_ = os.WriteFile(adultCachePath(), raw, 0o600)
 }
 
-func loadAdultSearchCache(key string) (models.StoreBrowseSearchResult, time.Time, bool) {
-	browseFileMu.Lock()
-	defer browseFileMu.Unlock()
-	rec, ok := loadAdultFile().Search[key]
-	if !ok || rec.At == "" {
-		return models.StoreBrowseSearchResult{}, time.Time{}, false
-	}
-	at, ok := browseAge(rec.At)
-	if !ok {
-		return models.StoreBrowseSearchResult{}, time.Time{}, false
-	}
-	return rec.Result, at, true
-}
-
-func saveAdultSearchCache(key string, result models.StoreBrowseSearchResult) {
-	browseFileMu.Lock()
-	defer browseFileMu.Unlock()
-	d := loadAdultFile()
-	d.Search[key] = browseSearchCache{At: result.CachedAt, Result: result}
-	pruneSearchMap(d.Search, browseCacheCap)
-	saveAdultFile(d)
-}
-
 func loadDetailCache(key string) (models.StoreBrowseDetailResult, time.Time, bool) {
 	browseFileMu.Lock()
 	defer browseFileMu.Unlock()
@@ -214,25 +168,6 @@ func saveDetailCache(key string, result models.StoreBrowseDetailResult) {
 	d.Details[key] = browseDetailCache{At: time.Now().UTC().Format(time.RFC3339), Result: result}
 	pruneDetailMap(d.Details, browseCacheCap)
 	saveBrowseFile(d)
-}
-
-func pruneSearchMap(m map[string]browseSearchCache, capn int) {
-	if len(m) <= capn {
-		return
-	}
-	type rec struct {
-		k string
-		t time.Time
-	}
-	list := make([]rec, 0, len(m))
-	for k, v := range m {
-		t, _ := browseAge(v.At)
-		list = append(list, rec{k, t})
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].t.Before(list[j].t) })
-	for i := 0; i < len(m)-capn; i++ {
-		delete(m, list[i].k)
-	}
 }
 
 func pruneDetailMap(m map[string]browseDetailCache, capn int) {

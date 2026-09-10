@@ -29,3 +29,18 @@ func TestParseSteamDisplayCents(t *testing.T) {
 		}
 	}
 }
+
+func TestParseBrowseSearchHTMLDedupsAppIDs(t *testing.T) {
+	html := `
+<a class="search_result_row" data-ds-appid="10"><span class="title">A</span><div class="discount_pct">-10%</div><div class="discount_final_price">¥9</div></a>
+<a class="search_result_row" data-ds-appid="10"><span class="title">A again</span></a>
+<a class="search_result_row" data-ds-bundleid="99"><span class="title">Bundle</span></a>
+<a class="search_result_row" data-ds-appid="20"><span class="title">B</span><div class="discount_final_price">¥8</div></a>`
+	got := parseBrowseSearchHTML(html, "CNY")
+	if len(got) != 2 {
+		t.Fatalf("len=%d want 2 unique apps (bundle skipped, duplicate dropped)", len(got))
+	}
+	if got[0].AppID != 10 || got[1].AppID != 20 {
+		t.Fatalf("ids=%d,%d", got[0].AppID, got[1].AppID)
+	}
+}

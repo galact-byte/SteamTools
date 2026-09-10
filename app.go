@@ -942,6 +942,24 @@ func (a *App) GetDlsiteProduct(workno string) (models.DlsiteProductResult, error
 	return a.steam.GetDlsiteProduct(workno)
 }
 
+func (a *App) PeekBannedGames() models.BannedGamesResult {
+	return a.steam.PeekBannedGames()
+}
+
+func (a *App) GetBannedGames() (models.BannedGamesResult, error) {
+	a.logProxy("封禁下架目录")
+	return a.steam.GetBannedGames()
+}
+
+func (a *App) PeekBannedGameDetail(id string) models.BannedGameDetailResult {
+	return a.steam.PeekBannedGameDetail(id)
+}
+
+func (a *App) GetBannedGameDetail(id string) (models.BannedGameDetailResult, error) {
+	a.logProxy("封禁下架详情")
+	return a.steam.GetBannedGameDetail(id)
+}
+
 func (a *App) GetNumberOfCurrentPlayers(appID int) (models.PlayersOnlineResult, error) {
 	if appID <= 0 {
 		return models.PlayersOnlineResult{}, steam.ErrInvalidAppID

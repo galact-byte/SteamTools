@@ -440,6 +440,10 @@ type WishlistCompareRow struct {
 	DiscountPercent int                   `json:"discountPercent"`
 	IsDiscounted    bool                  `json:"isDiscounted"`
 	IsFree          bool                  `json:"isFree"`
+	PriceFailed     bool                  `json:"priceFailed"`
+	Unsupported     bool                  `json:"unsupported"`
+	FailKind        string                `json:"failKind,omitempty"`
+	FailReason      string                `json:"failReason,omitempty"`
 	Cells           []WishlistAccountCell `json:"cells"`
 }
 
@@ -628,35 +632,37 @@ type ProxyTestResult struct {
 }
 
 type ClearCacheKinds struct {
-	Store     bool `json:"store"`
-	Wishlist  bool `json:"wishlist"`
-	Review    bool `json:"review"`
-	Genre     bool `json:"genre"`
-	FailClass bool `json:"failClass"`
-	Query     bool `json:"query"`
-	Browse    bool `json:"browse"`
-	News      bool `json:"news"`
-	Charts    bool `json:"charts"`
-	Humble    bool `json:"humble"`
-	Hikari    bool `json:"hikari"`
-	SteamGal  bool `json:"steamgal"`
-	Dlsite    bool `json:"dlsite"`
+	Store       bool `json:"store"`
+	Wishlist    bool `json:"wishlist"`
+	Review      bool `json:"review"`
+	Genre       bool `json:"genre"`
+	FailClass   bool `json:"failClass"`
+	Query       bool `json:"query"`
+	Browse      bool `json:"browse"`
+	News        bool `json:"news"`
+	Charts      bool `json:"charts"`
+	Humble      bool `json:"humble"`
+	Hikari      bool `json:"hikari"`
+	SteamGal    bool `json:"steamgal"`
+	Dlsite      bool `json:"dlsite"`
+	BannedGames bool `json:"bannedgames"`
 }
 
 type CacheKindStats struct {
-	Store     int `json:"store"`
-	Wishlist  int `json:"wishlist"`
-	Review    int `json:"review"`
-	Genre     int `json:"genre"`
-	FailClass int `json:"failClass"`
-	Query     int `json:"query"`
-	Browse    int `json:"browse"`
-	News      int `json:"news"`
-	Charts    int `json:"charts"`
-	Humble    int `json:"humble"`
-	Hikari    int `json:"hikari"`
-	SteamGal  int `json:"steamgal"`
-	Dlsite    int `json:"dlsite"`
+	Store       int `json:"store"`
+	Wishlist    int `json:"wishlist"`
+	Review      int `json:"review"`
+	Genre       int `json:"genre"`
+	FailClass   int `json:"failClass"`
+	Query       int `json:"query"`
+	Browse      int `json:"browse"`
+	News        int `json:"news"`
+	Charts      int `json:"charts"`
+	Humble      int `json:"humble"`
+	Hikari      int `json:"hikari"`
+	SteamGal    int `json:"steamgal"`
+	Dlsite      int `json:"dlsite"`
+	BannedGames int `json:"bannedgames"`
 }
 
 type EggSettings struct {
@@ -701,6 +707,7 @@ type StoreBrowseQuery struct {
 	TagIDs      string `json:"tagIds"`
 	MaxPrice    string `json:"maxPrice"`
 	Specials    bool   `json:"specials"`
+	HideFree    bool   `json:"hideFree"`
 	Category1   string `json:"category1"`
 	Filter      string `json:"filter"`
 	AdultOnly   bool   `json:"adultOnly"`
@@ -712,6 +719,7 @@ type StoreBrowseSearchResult struct {
 	Items        []StoreBrowseItem `json:"items"`
 	Total        int               `json:"total"`
 	Start        int               `json:"start"`
+	Count        int               `json:"count"`
 	CachedAt     string            `json:"cachedAt"`
 	FromCache    bool              `json:"fromCache"`
 	CacheExpired bool              `json:"cacheExpired"`
@@ -945,6 +953,52 @@ type DlsiteProductResult struct {
 	FromCache    bool     `json:"fromCache"`
 	CacheExpired bool     `json:"cacheExpired"`
 	Warning      string   `json:"warning"`
+}
+
+type BannedGameItem struct {
+	ID               string   `json:"id"`
+	AppID            int      `json:"appId"`
+	Name             string   `json:"name"`
+	Developer        string   `json:"developer"`
+	Publisher        string   `json:"publisher"`
+	Status           string   `json:"status"`
+	Date             string   `json:"date"`
+	Notes            string   `json:"notes,omitempty"`
+	AltNames         []string `json:"altNames,omitempty"`
+	HeaderImage      string   `json:"headerImage,omitempty"`
+	CapsuleImage     string   `json:"capsuleImage,omitempty"`
+	LibraryImage     string   `json:"libraryImage,omitempty"`
+	LogoImage        string   `json:"logoImage,omitempty"`
+	PageBgImage      string   `json:"pageBgImage,omitempty"`
+	HeroCapsuleImage string   `json:"heroCapsuleImage,omitempty"`
+	LibraryHeroImage string   `json:"libraryHeroImage,omitempty"`
+	Screenshots      []string `json:"screenshots,omitempty"`
+	Videos           []string `json:"videos,omitempty"`
+	Links            []string `json:"links,omitempty"`
+	SteamURL         string   `json:"steamUrl,omitempty"`
+	SourceURL        string   `json:"sourceUrl,omitempty"`
+}
+
+type BannedGamesResult struct {
+	Items        []BannedGameItem `json:"items"`
+	Total        int              `json:"total"`
+	Removed      int              `json:"removed"`
+	Unreleased   int              `json:"unreleased"`
+	Unpublished  int              `json:"unpublished"`
+	Delisted     int              `json:"delisted"`
+	Available    int              `json:"available"`
+	CachedAt     string           `json:"cachedAt"`
+	FromCache    bool             `json:"fromCache"`
+	CacheExpired bool             `json:"cacheExpired"`
+	Warning      string           `json:"warning"`
+}
+
+type BannedGameDetailResult struct {
+	BannedGameItem
+	CachedAt     string `json:"cachedAt"`
+	FromCache    bool   `json:"fromCache"`
+	CacheExpired bool   `json:"cacheExpired"`
+	Warning      string `json:"warning"`
 }
 
 type SteamPyStatusDTO struct {

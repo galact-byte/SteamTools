@@ -25,8 +25,8 @@ func main() {
 
 	err := wails.Run(&options.App{
 		Title:     "SteamTools - Steam 查询",
-		Width:     1200,
-		Height:    800,
+		Width:     1920,
+		Height:    1080,
 		MinWidth:  900,
 		MinHeight: 600,
 		AssetServer: &assetserver.Options{

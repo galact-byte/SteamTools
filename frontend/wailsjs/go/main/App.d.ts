@@ -94,6 +94,10 @@ export function GetAppReviews(arg1:string,arg2:string):Promise<models.AppReviews
 
 export function GetBadges():Promise<models.BadgesResult>;
 
+export function GetBannedGameDetail(arg1:string):Promise<models.BannedGameDetailResult>;
+
+export function GetBannedGames():Promise<models.BannedGamesResult>;
+
 export function GetCacheStats():Promise<models.CacheKindStats>;
 
 export function GetDlsiteList(arg1:models.DlsiteListQuery):Promise<models.DlsiteListResult>;
@@ -181,6 +185,10 @@ export function ListAccounts():Promise<models.AccountsStateDTO>;
 export function ListLocalSteamAccounts():Promise<models.LocalSteamAccountsResult>;
 
 export function MatchSteamPyByApp(arg1:number,arg2:string):Promise<models.SteamPyMatchResult>;
+
+export function PeekBannedGameDetail(arg1:string):Promise<models.BannedGameDetailResult>;
+
+export function PeekBannedGames():Promise<models.BannedGamesResult>;
 
 export function PeekCachedAppGenres(arg1:string,arg2:string):Promise<models.AppGenresResult>;
 

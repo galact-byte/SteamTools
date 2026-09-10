@@ -76,19 +76,20 @@ func clearGenreFileAll() int {
 
 func (c *Client) CacheStats() models.CacheKindStats {
 	return models.CacheKindStats{
-		Store:     countPriceKind(false),
-		Wishlist:  countPriceKind(true),
-		Review:    len(loadReviewFile().Items),
-		Genre:     len(loadGenreFile().Items),
-		FailClass: countFailClass(),
-		Query:     countOwnedQueryFile(),
-		Browse:    countBrowseCache(),
-		News:      extraCacheOp(&newsFileMu, newsCachePath(), false, false),
-		Charts:    extraCacheOp(&chartsFileMu, chartsCachePath(), false, false),
-		Humble:    countHumbleCache(),
-		Hikari:    countHikariCache(),
-		SteamGal:  countSteamGalCache(),
-		Dlsite:    countDlsiteCache(),
+		Store:       countPriceKind(false),
+		Wishlist:    countPriceKind(true),
+		Review:      len(loadReviewFile().Items),
+		Genre:       len(loadGenreFile().Items),
+		FailClass:   countFailClass(),
+		Query:       countOwnedQueryFile(),
+		Browse:      countBrowseCache(),
+		News:        extraCacheOp(&newsFileMu, newsCachePath(), false, false),
+		Charts:      extraCacheOp(&chartsFileMu, chartsCachePath(), false, false),
+		Humble:      countHumbleCache(),
+		Hikari:      countHikariCache(),
+		SteamGal:    countSteamGalCache(),
+		Dlsite:      countDlsiteCache(),
+		BannedGames: countBannedGamesCache(),
 	}
 }
 
@@ -132,6 +133,9 @@ func (c *Client) ClearCaches(in models.ClearCacheKinds) models.CacheKindStats {
 	}
 	if in.Dlsite {
 		out.Dlsite = clearDlsiteCache()
+	}
+	if in.BannedGames {
+		out.BannedGames = clearBannedGamesCache()
 	}
 	return out
 }

@@ -78,7 +78,13 @@ func (c *Client) CompareWishlists(ctx context.Context, steamIDsCSV string, ccByI
 	if err := abortCompare(ctx); err != nil {
 		return models.WishlistCompareResult{}, err
 	}
-	priceMap := c.peekWishlistPrices(allAppIDs, result.ValidIDs, ccByID)
+	priceMap, warn := c.ensureWishlistComparePrices(ctx, allAppIDs, result.ValidIDs, ccByID, onProgress)
+	if err := abortCompare(ctx); err != nil {
+		return models.WishlistCompareResult{}, err
+	}
+	if warn != "" {
+		result.Messages = append(result.Messages, warn)
+	}
 	result.Intersection = buildWishlistIntersection(result.ValidIDs, libraries, names, priceMap, ccByID)
 	result.Exclusive = buildWishlistExclusive(result.ValidIDs, libraries, names, priceMap, ccByID)
 	result.Union = buildWishlistUnion(result.ValidIDs, libraries, names, priceMap, ccByID)
@@ -98,16 +104,81 @@ func wishlistErrMsg(err error) string {
 	return err.Error()
 }
 
-func (c *Client) peekWishlistPrices(appIDSet map[int]bool, validIDs []string, ccByID map[string]string) map[string]map[int]models.AppDetailItem {
-	if len(appIDSet) == 0 {
-		return nil
-	}
+func wishlistAppIDsOf(appIDSet map[int]bool) []int {
 	appIDs := make([]int, 0, len(appIDSet))
 	for id := range appIDSet {
 		appIDs = append(appIDs, id)
 	}
 	sort.Ints(appIDs)
-	return c.peekWishlistPricesByCC(appIDs, ccListOf(validIDs, ccByID))
+	return appIDs
+}
+
+func uniqueCompareCCs(validIDs []string, ccByID map[string]string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0)
+	for _, cc := range ccListOf(validIDs, ccByID) {
+		key := storeCC(cc)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	return out
+}
+
+func (c *Client) ensureWishlistComparePrices(ctx context.Context, appIDSet map[int]bool, validIDs []string, ccByID map[string]string, onProgress ProgressFunc) (map[string]map[int]models.AppDetailItem, string) {
+	if len(appIDSet) == 0 {
+		return nil, ""
+	}
+	appIDs := wishlistAppIDsOf(appIDSet)
+	ccList := uniqueCompareCCs(validIDs, ccByID)
+	needAny := false
+	for _, cc := range ccList {
+		c.promoteWLCache(appIDs, cc)
+		if len(c.uncachedIDs(appIDs, cc)) > 0 {
+			needAny = true
+			break
+		}
+	}
+	if !needAny {
+		return c.peekWishlistPricesByCC(appIDs, ccList), ""
+	}
+	if err := c.acquireStoreJob(ctx); err != nil {
+		if isCanceled(err) {
+			return c.peekWishlistPricesByCC(appIDs, ccList), ""
+		}
+		return c.peekWishlistPricesByCC(appIDs, ccList), storeWaitWarn(err)
+	}
+	defer c.releaseStoreJob()
+	warn := ""
+	for _, cc := range ccList {
+		if abortCompare(ctx) != nil {
+			break
+		}
+		need := c.uncachedIDs(appIDs, cc)
+		if len(need) == 0 {
+			continue
+		}
+		emitProgress(onProgress, 0, len(need), "", "正在补全愿望单价格…")
+		_, w := c.runAppDetailsJob(ctx, appIDs, cc, cc, true, false, func(done, total, failed, success int, batch []models.AppDetailItem) {
+			emitProgress(onProgress, done, total, "", "正在补全愿望单价格…")
+		})
+		if ctx.Err() == nil {
+			failN := c.countPriceFailed(appIDs, cc)
+			okN := c.countPriceOK(appIDs, cc)
+			_ = c.classifyStoreFails(ctx, appIDs, cc, len(appIDs), len(appIDs), failN, okN, nil)
+		}
+		warn = joinWarn(warn, w)
+	}
+	return c.peekWishlistPricesByCC(appIDs, ccList), warn
+}
+
+func (c *Client) peekWishlistPrices(appIDSet map[int]bool, validIDs []string, ccByID map[string]string) map[string]map[int]models.AppDetailItem {
+	if len(appIDSet) == 0 {
+		return nil
+	}
+	return c.peekWishlistPricesByCC(wishlistAppIDsOf(appIDSet), ccListOf(validIDs, ccByID))
 }
 
 func (c *Client) peekWishlistPricesByCC(appIDs []int, ccList []string) map[string]map[int]models.AppDetailItem {
@@ -212,13 +283,17 @@ func buildWishlistRow(appID int, name string, validIDs []string, libraries map[s
 			cell.IsDiscounted = d.IsDiscounted
 			cell.IsFree = d.IsFree
 			cell.PriceFailed = d.PriceFailed
-			if row.Price == "" {
+			if row.Price == "" && !row.IsFree && !row.PriceFailed {
 				row.Price = d.Price
 				row.PriceCents = d.PriceCents
 				row.Currency = d.Currency
 				row.DiscountPercent = d.DiscountPercent
 				row.IsDiscounted = d.IsDiscounted
 				row.IsFree = d.IsFree
+				row.PriceFailed = d.PriceFailed
+				row.Unsupported = d.Unsupported
+				row.FailKind = d.FailKind
+				row.FailReason = d.FailReason
 			}
 		}
 		row.Cells = append(row.Cells, cell)

@@ -173,10 +173,3 @@ export function parseDisplayCents(text, currency) {
   const zero = ZERO_DEC.has(String(currency || '').toUpperCase())
   return zero ? Math.round(n) : Math.round(n * 100)
 }
-
-export const TAB_FILTER = {
-  topSellers: 'topsellers',
-  newReleases: 'popularnewreleases',
-  comingSoon: 'comingsoon',
-  specials: '',
-}
