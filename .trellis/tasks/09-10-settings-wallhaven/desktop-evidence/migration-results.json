@@ -1,0 +1,25 @@
+{
+  "id": 1,
+  "result": {
+    "result": {
+      "type": "object",
+      "value": {
+        "saved": {
+          "enabled": true,
+          "file": "wallpaper.png",
+          "stamp": 1789058355250,
+          "mask": 0.45,
+          "blur": 3,
+          "panel": 0.3,
+          "fillMode": "tile"
+        },
+        "legacy": [
+          null,
+          null,
+          null
+        ],
+        "css": "--wp-image: url(\"/__wallpaper?v=1789058355250\"); --wp-size: auto; --wp-repeat: repeat; --wp-position: top left; --wp-mask: 0.45; --wp-panel: 0.30; --wp-blur: 3px; --wp-scale: 1;"
+      }
+    }
+  }
+}

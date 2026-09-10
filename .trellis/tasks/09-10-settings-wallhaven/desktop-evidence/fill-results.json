@@ -1,0 +1,62 @@
+{
+  "id": 1,
+  "result": {
+    "result": {
+      "type": "object",
+      "value": [
+        {
+          "fit": "cover",
+          "saved": {
+            "enabled": true,
+            "file": "wallpaper.png",
+            "stamp": 1789057287102,
+            "mask": 0.7,
+            "blur": 0,
+            "panel": 0.62,
+            "fillMode": "cover"
+          },
+          "css": "--wp-image: url(\"/__wallpaper?v=1789057287102\"); --wp-size: cover; --wp-repeat: no-repeat; --wp-position: center; --wp-mask: 0.70; --wp-panel: 0.62; --wp-blur: 0px; --wp-scale: 1;"
+        },
+        {
+          "fit": "contain",
+          "saved": {
+            "enabled": true,
+            "file": "wallpaper.png",
+            "stamp": 1789057287102,
+            "mask": 0.7,
+            "blur": 0,
+            "panel": 0.62,
+            "fillMode": "contain"
+          },
+          "css": "--wp-image: url(\"/__wallpaper?v=1789057287102\"); --wp-size: contain; --wp-repeat: no-repeat; --wp-position: center; --wp-mask: 0.70; --wp-panel: 0.62; --wp-blur: 0px; --wp-scale: 1;"
+        },
+        {
+          "fit": "center",
+          "saved": {
+            "enabled": true,
+            "file": "wallpaper.png",
+            "stamp": 1789057287102,
+            "mask": 0.7,
+            "blur": 0,
+            "panel": 0.62,
+            "fillMode": "center"
+          },
+          "css": "--wp-image: url(\"/__wallpaper?v=1789057287102\"); --wp-size: auto; --wp-repeat: no-repeat; --wp-position: center; --wp-mask: 0.70; --wp-panel: 0.62; --wp-blur: 0px; --wp-scale: 1;"
+        },
+        {
+          "fit": "tile",
+          "saved": {
+            "enabled": true,
+            "file": "wallpaper.png",
+            "stamp": 1789057287102,
+            "mask": 0.7,
+            "blur": 0,
+            "panel": 0.62,
+            "fillMode": "tile"
+          },
+          "css": "--wp-image: url(\"/__wallpaper?v=1789057287102\"); --wp-size: auto; --wp-repeat: repeat; --wp-position: top left; --wp-mask: 0.70; --wp-panel: 0.62; --wp-blur: 0px; --wp-scale: 1;"
+        }
+      ]
+    }
+  }
+}

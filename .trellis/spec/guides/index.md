@@ -20,6 +20,7 @@ These guides help you **ask the right questions before coding**.
 ## Available Guides
 
 | Guide | Purpose | When to Use |
+| [壁纸桌面验证](./wallpaper-verification.md) | Codeg样式、配置隔离及截图边界 | 壁纸与桌面验收 |
 |-------|---------|-------------|
 | [Code Reuse Thinking Guide](./code-reuse-thinking-guide.md) | Identify patterns and reduce duplication | When you notice repeated patterns |
 | [Cross-Layer Thinking Guide](./cross-layer-thinking-guide.md) | Think through data flow across layers | Features spanning multiple layers |

@@ -1,0 +1,22 @@
+{
+  "id": 1,
+  "result": {
+    "result": {
+      "type": "object",
+      "value": {
+        "alerts": [
+          "不支持动图：动画壁纸会让界面明显卡顿"
+        ],
+        "saved": {
+          "enabled": true,
+          "file": "wallpaper.png",
+          "stamp": 1789058355250,
+          "mask": 0,
+          "blur": 0,
+          "panel": 0.3,
+          "fillMode": "tile"
+        }
+      }
+    }
+  }
+}

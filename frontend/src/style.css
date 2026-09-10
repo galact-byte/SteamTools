@@ -99,10 +99,10 @@ html.has-wallpaper .main .panel,
 html.has-wallpaper .topbar,
 html.has-wallpaper .sidebar,
 html.has-wallpaper .statusbar {
-  background: color-mix(in srgb, var(--surface) calc(var(--wp-panel) * 100%), transparent);
-  /* 保留全窗壁纸轮廓；文字可读性由主题表面与全窗遮罩承担。 */
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: color-mix(in oklch, var(--surface) calc(var(--wp-panel) * 100%), transparent);
+  /* 对齐 Codeg：面板磨砂独立于用户调节的原图模糊。 */
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 html.has-wallpaper .main thead th {
   background: color-mix(in srgb, var(--thead-bg) calc((var(--wp-panel) + 0.25) * 100%), transparent);
@@ -345,6 +345,7 @@ select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
 /* 可点击的筛选 chip：抬到 sm 控件高度，保证点击目标足够 */
 button.chip,
 a.chip {
+  border-radius: var(--radius-md);
   height: var(--control-h-sm);
   padding: 0 var(--sp-3);
   font-size: var(--fs-sm);

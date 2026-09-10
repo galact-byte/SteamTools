@@ -1055,6 +1055,7 @@ onUnmounted(() => {
             <h1><Icon v-if="pageIcon" :name="pageIcon" :size="22" class="page-ico" /><span>{{ pageTitle }}</span></h1>
             <p class="top-sub">
               <template v-if="page === 'accounts'">统一管理 SteamID 与 Web API Key</template>
+              <template v-else-if="page === 'appearance'">调整主题与工作区背景，浏览在线壁纸</template>
               <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
               <template v-else-if="page === 'gamestats'">基于当前账号游戏库的本地统计分析，补全价格/标签/评测后可展开更多维度</template>
               <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
