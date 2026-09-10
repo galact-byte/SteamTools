@@ -10,7 +10,8 @@ Windows 便携版与 NSIS 安装包见 [Releases](https://github.com/galact-byte
 
 **账号管理**
 
-- 多账号（SteamID64 / 自定义 URL 名、区服、Web API Key）；加密导出 / 导入备份
+- 弹窗添加 / 编辑账号：支持手动输入 SteamID64 / 自定义 URL，或从本机 Steam 登录记录导入，无需启动 Steam
+- Web API Key 支持全局配置与账号级覆盖；旧配置兼容迁移
 - 网络代理：系统代理、自定义 `http://` / `socks5://`，或直连；可用「测试代理连接」探测 Steam API 与商店
 - SteamPy token：本机 DPAPI 加密保存，不进入账号备份、页面不回显
 - 按类型清理本地缓存（商店价格、愿望单价格、评测、标签等）
@@ -51,18 +52,24 @@ Windows 便携版与 NSIS 安装包见 [Releases](https://github.com/galact-byte
 
 - 等级经验：升级计算、等级查经验、经验反查等级
 
+**实验室**
+
+- 实验性商店浏览，以及 Hikari Field、SteamGalgame、DLsite 公开目录
+- 封禁下架目录：支持状态 / 年份筛选、搜索与详情查看；成人向分区仅限年满 18 岁
+
 **其它**
 
 - 任务中心：后台补全商店信息、评测、标签，支持重试失败项
 - 汇率换算（公开汇率，仅供参考）
 - 浅色 / 深色主题；界面采用统一线性图标，随明暗主题自适应
-- 自设壁纸：本地图片作背景，暗度 / 模糊可调，仅存本机
+- 独立「外观」页：本地静态 PNG / JPEG / WebP 壁纸（最大 16 MB），支持填充方式、主题感知遮罩、面板不透明度与图片模糊
+- Wallhaven 壁纸市场：搜索、预览并应用壁纸，图片由后端下载保存；保存过图片后启动自动启用
 - 运行日志仅保存在本机
 
 ## 使用前须知
 
-1. 打开 **账号管理**，申请 [Steam Web API Key](https://steamcommunity.com/dev/apikey)（需登录 Steam）。
-2. 填写 SteamID64 或自定义 ID、Key，并选择商店区服。
+1. 打开 **账号管理 → 添加账号**，从本机 Steam 导入或手动填写 SteamID64 / 自定义 URL，并选择区服。本机记录不可用时可手动添加。
+2. 在账号管理的 **API Key** 设置中保存 [Steam Web API Key](https://steamcommunity.com/dev/apikey)（申请需登录 Steam），供账号共用；需要时可为单个账号覆盖。添加合法 SteamID64 本身不需要 Key，解析自定义 URL 和部分资料查询需要 Key。
 3. 在对应页面选择账号后点击 **查询**。新闻、榜单、Humble、挂刀无需账号；SteamPy CDK 需先保存 token。
 4. 访问 Steam 受限时，在账号管理中配置网络代理，并用「测试代理连接」探测 `api.steampowered.com` 与 `store.steampowered.com`。
 
@@ -76,7 +83,7 @@ Windows 便携版与 NSIS 安装包见 [Releases](https://github.com/galact-byte
 - [Wails v2](https://wails.io/) CLI
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 ```
 
 ## 快速开始
@@ -97,7 +104,7 @@ wails build
 wails build -nsis
 ```
 
-产物在 `build/bin/`。正式发布的产物由 GitHub Actions 在推送 `v*` 标签时自动构建（见 `.github/workflows/release.yml`）。
+产物在 `build/bin/`。推送 `v*` 标签会触发 GitHub Actions 构建并直接创建正式 Release（非草稿），正文来自根目录 `RELEASE_NOTES.md`，推标签前需人工更新。普通 `master` 推送不会触发发布；手动运行工作流只生成构建 artifact，不创建 Release。安装包构建失败时工作流允许仅发布便携版，须检查实际资产（见 `.github/workflows/release.yml`）。
 
 ## 数据与隐私
 
@@ -107,6 +114,7 @@ wails build -nsis
 | --- | --- |
 | `accounts.json` | 账号列表；Web API Key 经 Windows DPAPI 加密后写入 |
 | `network.json` | 代理设置 |
+| `wallpaper.json` / `wallpaper.<ext>` | 壁纸参数与本地图片；不在前端保存原始图片 base64 |
 | `steampy.json` | SteamPy token；DPAPI 加密，不进入账号备份 |
 | `store_prices.json` | 商店 / 愿望单价格缓存 |
 | `store_reviews.json` | 评测缓存 |
@@ -121,7 +129,7 @@ wails build -nsis
 - 后端：[Go](https://go.dev/) + [Wails v2](https://wails.io/)
 - 前端：[Vue 3](https://vuejs.org/) + [Vite](https://vitejs.dev/)
 - Steam Web API、商店 `appdetails` / 评测接口、部分未文档化服务（如愿望单）
-- 第三方公开页：Humble Bundle、SteamPy、smis.club
+- 第三方公开页：Humble Bundle、SteamPy、smis.club 等；壁纸源：Wallhaven
 
 ## 目录结构
 
@@ -130,7 +138,9 @@ SteamTools/
 ├── app.go / extra*.go / main.go  # Wails 绑定与窗口入口
 ├── internal/
 │   ├── steam/                    # Steam / 商店 / 第三方请求
-│   ├── settings/                 # 账号与 SteamPy 配置
+│   ├── settings/                 # 账号、SteamPy 与壁纸配置
+│   ├── steamlocal/               # 本机 Steam 登录记录导入
+│   ├── wallhaven/                # 壁纸市场与受控图片下载
 │   ├── httpx/                    # HTTP 客户端与代理
 │   ├── credential/               # Key / token 加密存储
 │   ├── fx/                       # 汇率
