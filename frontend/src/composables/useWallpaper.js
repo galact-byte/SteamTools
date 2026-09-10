@@ -72,8 +72,8 @@ function apply() {
 // migrateLegacy 把旧版 localStorage 里的壁纸搬到后端，成功与否都清掉旧键，
 // 避免每次启动都重试一个坏数据。
 async function migrateLegacy(api) {
-  const dim = Number(localStorage.getItem(LS_DIM))
-  const blur = Number(localStorage.getItem(LS_BLUR))
+  const dim = Number(localStorage.getItem(LS_DIM) ?? NaN)
+  const blur = Number(localStorage.getItem(LS_BLUR) ?? NaN)
   const image = localStorage.getItem(LS_IMAGE) || ''
   if (!image && !Number.isFinite(dim) && !Number.isFinite(blur)) return null
 
@@ -121,7 +121,9 @@ export async function loadWallpaper() {
   }
   try {
     const migrated = await migrateLegacy(api)
-    assign(migrated || (await api.GetWallpaper()))
+    const saved = migrated || (await api.GetWallpaper())
+    // 已保存的图片在每次启动时默认启用；本次运行仍可手动关闭。
+    assign({ ...saved, enabled: !!saved?.file })
   } catch {
     // 壁纸只是外观增强，读失败就当没设置，不打断启动。
   }
