@@ -139,7 +139,7 @@ async function changeImage(remove = false) {
 
 <style scoped>
 .appearance-view { display: grid; gap: 16px; max-width: 1040px; margin-inline: auto; }
-.appearance-section { padding: 24px; display: grid; gap: 16px; min-width: 0; }
+.appearance-section { padding: 24px; display: grid; align-content: start; gap: 16px; min-width: 0; }
 h2 { margin: 0; font-size: 16px; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .appearance-field, .appearance-slider { display: grid; gap: 8px; font-size: 13px; }
