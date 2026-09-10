@@ -16,11 +16,13 @@ import {
   mergePriceFields,
   logPriceEnrichStart,
 } from './storePrices.js'
-import { ensureGenreHooks, isGenreFailed, genresOf, ownedGenreJob, peekGenreCache } from './genreEnrich.js'
+import { ensureGenreHooks, isGenreFailed, genresOf, ownedGenreJob, peekGenreCache, flushGenreProgress } from './genreEnrich.js'
+import { persistGenreCacheNow } from './genreCache.js'
 import { notifyTaskProgress, notifyTaskFinished, formatOutcomeSummary } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
 import { isClassifiedFail, FAIL_KIND_REQUEST, REQUEST_LABEL, FETCH_FAIL_LABEL } from './failKind.js'
 import { enrichKey, pairCountOfGroups, uniqueIdsFromGroups } from './storeCatalog.js'
+import { createEnrichUiBatch } from './enrichUiBatch.js'
 
 export const ownedStoreJob = reactive({
   busy: false,
@@ -52,6 +54,64 @@ let storeApplyCc = ''
 let reviewProgressBase = 0
 let reviewProgressTotal = 0
 let reviewApplyCc = ''
+let storeUiPatch = {}
+let storeUiItems = []
+let storeUiProgress = null
+let reviewUiPatch = {}
+let reviewUiItems = []
+let reviewUiProgress = null
+const storeUi = createEnrichUiBatch(applyQueuedStoreProgress)
+const reviewUi = createEnrichUiBatch(applyQueuedReviewProgress)
+
+function mergeKeyedInto(target, items, cc) {
+  for (const it of items || []) {
+    if (it?.appId == null || it.pending) continue
+    const itemCc = String(it.cacheCc || cc || 'CN').toUpperCase()
+    target[enrichKey(it.appId, itemCc)] = { ...it, cacheCc: itemCc }
+  }
+  return target
+}
+
+function applyQueuedStoreProgress() {
+  const patch = storeUiPatch
+  const items = storeUiItems
+  const progress = storeUiProgress
+  storeUiPatch = {}
+  storeUiItems = []
+  storeUiProgress = null
+  if (Object.keys(patch).length) {
+    rememberGameNames(items)
+    ownedStoreJob.map = { ...ownedStoreJob.map, ...patch }
+  }
+  if (progress) {
+    ownedStoreJob.progress = progress
+    notifyTaskProgress('store', { ...progress, items })
+  }
+}
+
+function applyQueuedReviewProgress() {
+  const patch = reviewUiPatch
+  const items = reviewUiItems
+  const progress = reviewUiProgress
+  reviewUiPatch = {}
+  reviewUiItems = []
+  reviewUiProgress = null
+  if (Object.keys(patch).length) {
+    ownedReviewJob.map = { ...ownedReviewJob.map, ...patch }
+  }
+  if (progress) {
+    ownedReviewJob.progress = progress
+    notifyTaskProgress('review', { ...progress, items })
+  }
+}
+
+function flushStoreProgress() {
+  storeUi.flush()
+}
+
+function flushReviewProgress() {
+  reviewUi.flush()
+}
 
 function jobWarn(warning) {
   const s = String(warning || '')
@@ -121,19 +181,29 @@ export function ensureOwnedEnrichHooks() {
   hooked = true
   EventsOn('store-price-progress', (data) => {
     if (!data) return
-    if (data.items?.length) applyStoreItems(data.items, storeApplyCc)
+    if (data.items?.length) {
+      mergeKeyedInto(storeUiPatch, data.items, storeApplyCc)
+      storeUiItems.push(...data.items)
+      storeUi.bump()
+    }
     if (ownedStoreJob.busy) {
       const mapped = mapPairProgress(data, storeProgressBase, storeProgressTotal)
       ownedStoreJob.progress = mapped
+      storeUiProgress = mapped
       notifyTaskProgress('store', mapped)
     }
   })
   EventsOn('store-review-progress', (data) => {
     if (!data) return
-    if (data.items?.length) applyReviewItems(data.items, reviewApplyCc)
+    if (data.items?.length) {
+      mergeKeyedInto(reviewUiPatch, data.items, reviewApplyCc)
+      reviewUiItems.push(...data.items)
+      reviewUi.bump()
+    }
     if (ownedReviewJob.busy) {
       const mapped = mapPairProgress(data, reviewProgressBase, reviewProgressTotal)
       ownedReviewJob.progress = mapped
+      reviewUiProgress = mapped
       notifyTaskProgress('review', mapped)
     }
   })
@@ -176,13 +246,7 @@ export function reviewMapFromItems(items) {
 }
 
 function applyKeyedItems(map, items, cc) {
-  const next = { ...map }
-  for (const it of items || []) {
-    if (it?.appId == null || it.pending) continue
-    const itemCc = String(it.cacheCc || cc || 'CN').toUpperCase()
-    next[enrichKey(it.appId, itemCc)] = { ...it, cacheCc: itemCc }
-  }
-  return next
+  return mergeKeyedInto({ ...map }, items, cc)
 }
 
 function applyStoreItems(items, cc) {
@@ -329,6 +393,8 @@ export async function runStoreEnrich(ids, cc, toast, groups) {
       if (ownedStoreJob.cancelRequested) break
       storeApplyCc = groupCc
       const data = await EnrichStorePrices(groupIds.join(','), groupCc || cc || 'CN')
+      flushStoreProgress()
+      flushGenreProgress()
       applyStoreItems(data?.items || [], groupCc)
       await peekGenreCache(groupIds, groupCc || cc)
       lastData = data
@@ -370,6 +436,7 @@ export async function runReviewEnrich(ids, cc, toast, groups) {
       if (ownedReviewJob.cancelRequested) break
       reviewApplyCc = groupCc
       const data = await EnrichAppReviews(groupIds.join(','), groupCc || cc || 'CN')
+      flushReviewProgress()
       applyReviewItems(data?.items || [], groupCc)
       lastData = data
       reviewProgressBase += groupIds.length
@@ -384,6 +451,9 @@ export async function runReviewEnrich(ids, cc, toast, groups) {
 }
 
 function finishStoreJob(groups, data) {
+  flushStoreProgress()
+  flushGenreProgress()
+  persistGenreCacheNow()
   const ids = uniqueIdsFromGroups(groups)
   const pairs = pairCountOfGroups(groups)
   const canceled = ownedStoreJob.cancelRequested
@@ -451,6 +521,7 @@ function finishStoreJob(groups, data) {
 }
 
 function finishReviewJob(groups, data) {
+  flushReviewProgress()
   const ids = uniqueIdsFromGroups(groups)
   const pairs = pairCountOfGroups(groups)
   const canceled = ownedReviewJob.cancelRequested
