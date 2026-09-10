@@ -45,3 +45,35 @@ PR #3/#4 已被上游合并，fork master 已同步；v0.2.3 自动发布两种 
 ### Next Steps
 
 - 其余 UI 子任务需按各自验收核对后归档；规范初始化仍未完成
+
+
+## Session 2: Codeg样式收尾、桌面验收归档与v0.2.4发布
+<!-- trellis-session: v=2 fp=9bd3eadf826b2bab -->
+
+**Date**: 2026-09-11
+**Task**: Codeg样式收尾、桌面验收归档与v0.2.4发布
+**Branch**: `master`
+
+### Summary
+
+对齐Codeg的OKLCH与8px磨砂，修复筛选按钮圆角和外观页说明；补齐隔离真机验收，归档三个UI任务。v0.2.4自动发布成功。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6f39715` | fix(appearance): align Codeg glass surfaces and finish desktop verification |
+| `4564c2c` | chore(task): archive verified workspace appearance tasks |
+
+### Testing
+
+- [OK] Go build/test、前端10/10、Vite与Wails构建通过；27入口486布局观测，私人账号数据态未穷尽。
+- [OK] GitHub run 34509835897 success，正式Release正文已回读；便携版16231936字节，安装包8637537字节。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 仅规范初始化任务仍开放；无本轮产品阻断项。
