@@ -13,15 +13,37 @@ import (
 )
 
 const (
-	enrichBatchSize  = 3
-	enrichBatchGap   = 1500 * time.Millisecond
-	enrichRetryWait  = 2 * time.Second
-	enrichMaxRetries = 2
-	enrichSlowGap    = 3 * time.Second
-	enrichSlowAfter  = 3
-	enrichWorkers    = 3
-	enrichWorkerGap  = 400 * time.Millisecond
+	enrichBatchSize   = 3
+	enrichBatchGap    = 1500 * time.Millisecond
+	enrichRetryWait   = 2 * time.Second
+	enrichMaxRetries  = 2
+	enrichSlowGap     = 3 * time.Second
+	enrichSlowAfter   = 3
+	enrichWorkers     = 2
+	enrichWorkerGap   = 600 * time.Millisecond
+	storeWorkers      = 1
+	storeWorkerGap    = 900 * time.Millisecond
+	storeSlowGap      = 12 * time.Second
+	store429Wait      = 8 * time.Second
+	storeRateAbort    = 3
+	storeRateLimitMsg = "接口限流，已停止本轮补全，已有缓存仍可用。请稍后再补缺口"
 )
+
+func noteJobRateLimit(hits *atomic.Int32, stopped *atomic.Bool, stop context.CancelFunc, err error) {
+	if err == nil {
+		hits.Store(0)
+		return
+	}
+	if !isRateLimited(err) {
+		return
+	}
+	if hits.Add(1) >= storeRateAbort {
+		stopped.Store(true)
+		if stop != nil {
+			stop()
+		}
+	}
+}
 
 type enrichPace struct {
 	mu          sync.Mutex
@@ -427,9 +449,9 @@ func abortCompare(ctx context.Context) error {
 
 func (c *Client) storeGap() time.Duration {
 	if c.stretchStore.Load() {
-		return enrichSlowGap
+		return storeSlowGap
 	}
-	return enrichBatchGap
+	return storeWorkerGap
 }
 
 func (c *Client) reviewGap() time.Duration {

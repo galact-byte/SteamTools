@@ -13,7 +13,7 @@ import {
   mergeGenreItems,
   tagCacheKey,
 } from './genreCache.js'
-import { notifyTaskProgress, notifyTaskFinished } from './taskCenter.js'
+import { notifyTaskProgress, notifyTaskFinished, formatOutcomeSummary } from './taskCenter.js'
 import { rememberGameNames } from './gameNameIndex.js'
 import { FETCH_FAIL_LABEL } from './failKind.js'
 import { unnamedAppLabel } from './storePrices.js'
@@ -227,13 +227,16 @@ function finishGenreJob(appIds, data) {
       }
     }
   }
-  const fail = (appIds || []).filter(id => recOf(id)?.failed).length
-  const ok = (appIds || []).filter(id => genresOf(id).length).length
+  const failItems = failedGenreItems(appIds)
+  const fail = failItems.length
+  const ok = Math.max(0, (appIds || []).length - fail)
   ownedGenreJob.busy = false
   ownedGenreJob.kind = canceled ? '' : (data?.kind || '')
   ownedGenreJob.summary = canceled
     ? `已取消，已保存${ok}个，可继续补全`
-    : (data?.warning || `补全完成：成功${ok}个，失败${fail}个`)
+    : (data?.warning && /限流|无法连接|网络/.test(data.warning)
+      ? data.warning
+      : formatOutcomeSummary(ok, failItems))
   ownedGenreJob.progress = {
     current: appIds.length,
     total: appIds.length,

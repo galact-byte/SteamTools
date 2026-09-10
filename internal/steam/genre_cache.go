@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	genreCacheTTL     = 7 * 24 * time.Hour
 	genreCacheVersion = 3
 )
 
@@ -57,13 +56,9 @@ func loadGenreFileLocked() genreFile {
 		return emptyGenreFile()
 	}
 	migrated := map[string]cachedGenreRec{}
-	now := time.Now()
 	for _, rec := range d.Items {
 		rec = normalizeGenreRec(rec)
 		if rec.AppID <= 0 || len(rec.Tags) == 0 {
-			continue
-		}
-		if now.Sub(recTime(rec)) > genreCacheTTL {
 			continue
 		}
 		migrated[genreKey(rec.AppID)] = rec
@@ -78,10 +73,9 @@ func saveGenreFileLocked(d genreFile) {
 	if d.Items == nil {
 		d.Items = map[string]cachedGenreRec{}
 	}
-	now := time.Now()
 	for k, rec := range d.Items {
 		rec = normalizeGenreRec(rec)
-		if rec.AppID <= 0 || len(rec.Tags) == 0 || now.Sub(recTime(rec)) > genreCacheTTL {
+		if rec.AppID <= 0 || len(rec.Tags) == 0 {
 			delete(d.Items, k)
 			continue
 		}
@@ -171,7 +165,6 @@ func lookupGenreRec(items map[string]cachedGenreRec, id int) (cachedGenreRec, bo
 
 func (c *Client) hydrateGenreCache(appIDs []int) {
 	file := loadGenreFile()
-	now := time.Now()
 	c.genreMu.Lock()
 	defer c.genreMu.Unlock()
 	for _, id := range appIDs {
@@ -183,7 +176,7 @@ func (c *Client) hydrateGenreCache(appIDs []int) {
 			continue
 		}
 		rec = normalizeGenreRec(rec)
-		if len(rec.Tags) == 0 || now.Sub(recTime(rec)) > genreCacheTTL {
+		if len(rec.Tags) == 0 {
 			continue
 		}
 		c.genres[id] = recToGenre(rec)

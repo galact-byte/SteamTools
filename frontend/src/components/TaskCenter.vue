@@ -18,6 +18,7 @@ import {
   ignoreFailedItems,
   clearAccountIgnored,
   statusLabel,
+  taskOutcomeView,
 } from '../utils/taskCenter.js'
 import { gameNameOf } from '../utils/gameNameIndex.js'
 import { realAppName, unnamedAppLabel } from '../utils/storePrices.js'
@@ -27,8 +28,10 @@ import {
   hasIgnored,
   isEmptyDataFail,
   isIgnored,
+  globalIgnoreAccount,
 } from '../utils/enrichIgnore.js'
 import { failKindOf } from '../utils/failKind.js'
+import { isGlobalTaskAccount } from '../utils/storeCatalog.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -36,6 +39,9 @@ const props = defineProps({
 
 function taskAccountTitle(t) {
   if (String(t.type || '').startsWith('cmp_')) return ''
+  if (isGlobalTaskAccount(t.accountId) && (t.type === 'store' || t.type === 'review' || t.type === 'genre')) {
+    return '全部账号'
+  }
   const acc = props.accounts.find(a => a.id === t.accountId)
   if (acc) return formatAccountSelectLabel(acc, props.accounts)
   const raw = t.accountId || ''
@@ -106,12 +112,8 @@ function formatTime(ts) {
   return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
-function remainingOf(t) {
-  const n = t.pending != null
-    ? Number(t.pending) || 0
-    : Math.max(0, (t.total || 0) - (t.success || 0) - (t.failed || 0))
-  if (t.status === 'success' || (t.status === 'failed' && n <= 0)) return 0
-  return Math.max(0, n)
+function outcomeOf(t) {
+  return taskOutcomeView(t, failRows(t))
 }
 
 function failRows(t) {
@@ -120,7 +122,10 @@ function failRows(t) {
     ? t.failedItems
     : (t.failedList || []).map(id => ({ appId: id, name: '', reason: '' }))
   return raw
-    .filter(f => !isIgnored(t.type, f.appId, t.accountId))
+    .filter(f => {
+      if (f.cc && isIgnored(t.type, f.appId, globalIgnoreAccount(f.cc))) return false
+      return !isIgnored(t.type, f.appId, t.accountId)
+    })
     .map(f => ({
       ...f,
       name: gameNameOf(f.appId) || realAppName(f.name) || unnamedAppLabel(f.appId),
@@ -163,8 +168,8 @@ function openStore(appId) {
   BrowserOpenURL(`https://store.steampowered.com/app/${id}/`)
 }
 
-function ignoreOne(taskId, appId) {
-  ignoreFailedItems(taskId, [appId])
+function ignoreOne(taskId, appId, cc) {
+  ignoreFailedItems(taskId, [appId], cc)
 }
 
 async function onClearIgnored() {
@@ -237,14 +242,16 @@ async function onClearIgnored() {
               <span class="pct">{{ Math.min(100, t.progress || 0) }}%</span>
             </div>
             <p class="stats">
-              成功 {{ t.success || 0 }}
-              / 失败 {{ failRows(t).length }}
-              <template v-if="remainingOf(t) > 0"> / 剩余 {{ remainingOf(t) }}</template>
-              / 总计 {{ t.total || 0 }}
+              成功 {{ outcomeOf(t).success }}
+              <template v-if="outcomeOf(t).region"> / 区域限制 {{ outcomeOf(t).region }}</template>
+              <template v-if="outcomeOf(t).nodata"> / 无数据 {{ outcomeOf(t).nodata }}</template>
+              / 失败 {{ outcomeOf(t).request }}
+              <template v-if="outcomeOf(t).pending > 0"> / 剩余 {{ outcomeOf(t).pending }}</template>
+              / 总计 {{ outcomeOf(t).total }}
             </p>
             <div v-if="failRows(t).length" class="fails">
               <div class="fail-head">
-                <span>失败项 {{ failRows(t).length }}</span>
+                <span>结果明细 {{ failRows(t).length }}</span>
                 <button type="button" class="text-btn" @click="copyFailedTask(t.taskId)">复制名单</button>
               </div>
               <section v-if="failGroups(t).region.length" class="fail-group">
@@ -253,12 +260,12 @@ async function onClearIgnored() {
                   <span class="chev">{{ isGroupOpen(t.taskId, 'region') ? '▾' : '▸' }}</span>
                 </button>
                 <ul v-if="isGroupOpen(t.taskId, 'region')">
-                  <li v-for="f in failGroups(t).region" :key="'r'+f.appId" class="fail-row">
+                  <li v-for="f in failGroups(t).region" :key="'r'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
                 </ul>
               </section>
@@ -268,12 +275,12 @@ async function onClearIgnored() {
                   <span class="chev">{{ isGroupOpen(t.taskId, 'nodata') ? '▾' : '▸' }}</span>
                 </button>
                 <ul v-if="isGroupOpen(t.taskId, 'nodata')">
-                  <li v-for="f in failGroups(t).nodata" :key="'n'+f.appId" class="fail-row">
+                  <li v-for="f in failGroups(t).nodata" :key="'n'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
                 </ul>
               </section>
@@ -283,13 +290,13 @@ async function onClearIgnored() {
                   <span class="chev">{{ isGroupOpen(t.taskId, 'request') ? '▾' : '▸' }}</span>
                 </button>
                 <ul v-if="isGroupOpen(t.taskId, 'request')">
-                  <li v-for="f in failGroups(t).request" :key="'q'+f.appId" class="fail-row">
+                  <li v-for="f in failGroups(t).request" :key="'q'+ (f.cc || '') + f.appId" class="fail-row">
                     <div class="fail-main">
                       <a class="fail-name" href="#" title="打开 Steam 商店页面" @click.prevent="openStore(f.appId)">{{ f.name || f.appId }}</a>
                       <span v-if="f.name" class="fail-id">{{ f.appId }}</span>
                       <span v-if="f.reason" class="fail-reason request">{{ f.reason }}</span>
                     </div>
-                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId)">忽略</button>
+                    <button type="button" class="ignore-btn" @click="ignoreOne(t.taskId, f.appId, f.cc)">忽略</button>
                   </li>
                 </ul>
               </section>

@@ -1,4 +1,5 @@
 import { readQueryCache } from './queryCache.js'
+import { storeCC } from './regions.js'
 
 export function ownedGamesFromCache(steamId) {
   const hit = readQueryCache('owned', steamId)
@@ -39,13 +40,13 @@ export function ownerRegionOf(game, accounts, fallback) {
   for (const o of game?.owners || []) {
     const acc = (accounts || []).find(a => a.id === o.accountId || a.steamId === o.steamId)
     const r = String(acc?.region || o.region || '').trim()
-    if (r) return r.toUpperCase()
+    if (r) return storeCC(r)
   }
-  return String(fallback || 'CN').toUpperCase()
+  return storeCC(fallback || 'CN')
 }
 
 export function storeCcByAppId(ownedGames, familyGames, accounts, currentCc) {
-  const cur = String(currentCc || 'CN').toUpperCase() || 'CN'
+  const cur = storeCC(currentCc || 'CN')
   const map = {}
   for (const g of ownedGames || []) {
     const id = Number(g.appId)
@@ -59,12 +60,12 @@ export function storeCcByAppId(ownedGames, familyGames, accounts, currentCc) {
 }
 
 export function groupIdsByCc(ids, ccById, defaultCc) {
-  const fallback = String(defaultCc || 'CN').toUpperCase() || 'CN'
+  const fallback = storeCC(defaultCc || 'CN')
   const groups = {}
   for (const raw of ids || []) {
     const id = Number(raw)
     if (!(id > 0)) continue
-    const cc = String(ccById?.[id] || ccById?.[String(id)] || fallback).toUpperCase()
+    const cc = storeCC(ccById?.[id] || ccById?.[String(id)] || fallback)
     if (!groups[cc]) groups[cc] = []
     groups[cc].push(id)
   }

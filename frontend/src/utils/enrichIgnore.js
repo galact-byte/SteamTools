@@ -58,6 +58,10 @@ function ensureType(accountId, type) {
   return data[aid][type]
 }
 
+export function globalIgnoreAccount(cc) {
+  return `all:${String(cc || 'CN').toUpperCase()}`
+}
+
 export function ignoredSet(type, accountId) {
   void enrichIgnore.rev
   const b = asBuckets(data[aidOf(accountId)]?.[type])

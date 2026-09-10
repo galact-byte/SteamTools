@@ -1,9 +1,13 @@
 package steam
 
 import (
+	"context"
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"SteamTools/internal/models"
 )
 
 func TestEnrichPaceIgnoresBusinessFail(t *testing.T) {
@@ -69,5 +73,46 @@ func TestIsPaceTransient(t *testing.T) {
 	}
 	if isPaceTransient(errors.New("无数据")) {
 		t.Fatal("business reason is not pace transient")
+	}
+}
+
+func TestStorePaceIsSerial(t *testing.T) {
+	if storeWorkers != 1 {
+		t.Fatalf("store workers = %d, want 1", storeWorkers)
+	}
+	if storeWorkerGap < 800*time.Millisecond {
+		t.Fatalf("store gap %v too aggressive", storeWorkerGap)
+	}
+	if storeRateAbort < 3 {
+		t.Fatalf("rate abort %d too low", storeRateAbort)
+	}
+}
+
+func TestDropPriceResultsKeepsSuccess(t *testing.T) {
+	c := NewClient()
+	c.details[detailKey(1, "CN")] = models.AppDetailItem{AppID: 1, Price: "¥1"}
+	c.details[detailKey(2, "CN")] = models.AppDetailItem{AppID: 2, PriceFailed: true, Pending: true}
+	c.dropPriceResults([]int{1, 2}, "CN")
+	if _, ok := c.details[detailKey(2, "CN")]; ok {
+		t.Fatal("pending/failed should be dropped before refetch")
+	}
+	if _, ok := c.details[detailKey(1, "CN")]; !ok {
+		t.Fatal("successful store cache must survive drop")
+	}
+}
+
+func TestNoteJobRateLimitAborts(t *testing.T) {
+	var hits atomic.Int32
+	var stopped atomic.Bool
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	noteJobRateLimit(&hits, &stopped, stop, ErrRateLimited)
+	noteJobRateLimit(&hits, &stopped, stop, ErrRateLimited)
+	if stopped.Load() || ctx.Err() != nil {
+		t.Fatal("need 3 consecutive 429s")
+	}
+	noteJobRateLimit(&hits, &stopped, stop, ErrRateLimited)
+	if !stopped.Load() || ctx.Err() == nil {
+		t.Fatal("3rd 429 should abort the round")
 	}
 }

@@ -42,11 +42,7 @@ function recTimeMs(rec) {
 }
 
 export function isFreshGenreRec(rec) {
-  const tags = recTags(rec)
-  if (!tags.length) return false
-  const ts = recTimeMs(rec)
-  if (!ts) return true
-  return Date.now() - ts <= GENRE_TTL_MS
+  return recTags(rec).length > 0
 }
 
 function toRec(item) {
@@ -96,7 +92,7 @@ export function mergeGenreItems(items) {
   }
   const cleaned = {}
   for (const [key, rec] of Object.entries(map)) {
-    if (!isFreshGenreRec(rec)) continue
+    if (!recTags(rec).length) continue
     const id = String(key).startsWith('tag:') ? String(key).slice(4) : key
     const n = Number(id)
     if (!Number.isFinite(n)) continue

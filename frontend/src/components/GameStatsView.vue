@@ -14,8 +14,6 @@ import {
 import { fxEnabled, fxUnify } from '../composables/useFx.js'
 import { logExport } from '../utils/errorLog.js'
 import {
-  ownedStoreJob,
-  ownedReviewJob,
   ensureOwnedEnrichHooks,
   overlayOwnedGame,
   peekStoreCache,
@@ -24,9 +22,12 @@ import {
   peekReviewFallbacks,
   failedStoreIds,
   failedReviewIds,
+  storeItemOf,
+  reviewItemOf,
 } from '../utils/ownedEnrich.js'
 import { peekGenreFallbacks } from '../utils/genreEnrich.js'
 import { accountExtraCcs } from '../utils/familyLibrary.js'
+import { storeCC } from '../utils/regions.js'
 import { enqueueStoreTask, enqueueReviewTask, enqueueGenreTask } from '../utils/enrichTasks.js'
 import {
   computeLibraryStats,
@@ -78,26 +79,28 @@ const cachedOwned = computed(() => {
   return hit?.data || null
 })
 const rawGames = computed(() => props.ownedResult?.games || cachedOwned.value?.games || [])
-const games = computed(() => rawGames.value.map(g => overlayOwnedGame(g, true, true)))
+const games = computed(() => rawGames.value.map(g => overlayOwnedGame(g, true, true, storeCC(props.region || 'CN'))))
 const stats = computed(() => computeLibraryStats(games.value, ownedGenreJob.map, {
   fxOn: fxEnabled.value,
   unify: fxUnify.value,
 }))
 const missingTags = computed(() => missingGenreIdsFromMap(rawGames.value.map(g => g.appId), ownedGenreJob.map))
 const storeCoverage = computed(() => {
+  const cc = storeCC(props.region || 'CN')
   return rawGames.value.filter(g => {
-    const it = ownedStoreJob.map[g.appId]
+    const it = storeItemOf(g.appId, cc)
     return it && !it.priceFailed && !it.pending
   }).length
 })
 const reviewCoverage = computed(() => {
+  const cc = storeCC(props.region || 'CN')
   return rawGames.value.filter(g => {
-    const it = ownedReviewJob.map[g.appId]
+    const it = reviewItemOf(g.appId, cc)
     return it && !it.reviewFailed && !it.pending
   }).length
 })
-const storeFailedCount = computed(() => failedStoreIds(rawGames.value.map(g => g.appId)).length)
-const reviewFailedCount = computed(() => failedReviewIds(rawGames.value.map(g => g.appId)).length)
+const storeFailedCount = computed(() => failedStoreIds(rawGames.value.map(g => g.appId), storeCC(props.region || 'CN')).length)
+const reviewFailedCount = computed(() => failedReviewIds(rawGames.value.map(g => g.appId), storeCC(props.region || 'CN')).length)
 const genreFailedCount = computed(() => failedGenreIds(rawGames.value.map(g => g.appId)).length)
 const needStore = computed(() => rawGames.value.length > 0 && storeCoverage.value === 0 && storeFailedCount.value === 0)
 const needReviews = computed(() => rawGames.value.length > 0 && reviewCoverage.value === 0 && reviewFailedCount.value === 0)
@@ -109,7 +112,7 @@ async function peekAll() {
   const seq = ++peekSeq
   computing.value = list.length >= 1000
   const ids = list.map(g => g.appId)
-  const cc = props.region || 'CN'
+  const cc = storeCC(props.region || 'CN')
   await Promise.all([
     peekStoreCache(ids, cc),
     peekReviewCache(ids, cc),
@@ -143,7 +146,13 @@ function refreshFromSteam() {
 }
 
 function statsEnrichOpts(extra = {}) {
-  return { extraCcs: accountExtraCcs(props.accounts), ...extra }
+  const cc = storeCC(props.region || 'CN')
+  const ccById = {}
+  for (const g of rawGames.value) {
+    const id = Number(g.appId)
+    if (id > 0) ccById[id] = cc
+  }
+  return { extraCcs: accountExtraCcs(props.accounts), accounts: props.accounts, ccById, ...extra }
 }
 
 async function peekFallbacks(ids, cc) {

@@ -11,8 +11,6 @@ import (
 	"SteamTools/internal/settings"
 )
 
-const reviewCacheTTL = 12 * time.Hour
-
 type reviewFile struct {
 	Version int                        `json:"version"`
 	Items   map[string]cachedReviewRec `json:"items"`
@@ -62,13 +60,6 @@ func saveReviewFileLocked(d reviewFile) {
 	d.Version = 1
 	if d.Items == nil {
 		d.Items = map[string]cachedReviewRec{}
-	}
-	now := time.Now()
-	for k, rec := range d.Items {
-		at, err := time.Parse(time.RFC3339, rec.At)
-		if err != nil || now.Sub(at) > reviewCacheTTL {
-			delete(d.Items, k)
-		}
 	}
 	dir := settings.ConfigDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -123,7 +114,6 @@ func dropReviewFileKey(appID int, cc string) {
 
 func (c *Client) hydrateReviewCache(appIDs []int, cc string) {
 	file := loadReviewFile()
-	now := time.Now()
 	c.reviewMu.Lock()
 	defer c.reviewMu.Unlock()
 	for _, id := range appIDs {
@@ -132,11 +122,7 @@ func (c *Client) hydrateReviewCache(appIDs []int, cc string) {
 			continue
 		}
 		rec, ok := file.Items[key]
-		if !ok {
-			continue
-		}
-		at, err := time.Parse(time.RFC3339, rec.At)
-		if err != nil || now.Sub(at) > reviewCacheTTL {
+		if !ok || rec.AppID <= 0 {
 			continue
 		}
 		c.reviews[key] = recToReview(rec)
