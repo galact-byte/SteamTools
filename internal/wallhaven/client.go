@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"SteamTools/internal/httpx"
 )
@@ -66,6 +67,32 @@ func New() *Client {
 	}
 	return c
 }
+
+// 只重试明确的临时网关状态，不掩盖鉴权、限流、校验或代理配置错误。
+func (c *Client) request(req *http.Request) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
+		resp, err := c.Do(req.Clone(req.Context()))
+		if err != nil {
+			return resp, err
+		}
+		transient := resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504
+		if !transient || attempt == 2 || resp.Header.Get("Retry-After") != "" {
+			return resp, nil
+		}
+		resp.Body.Close()
+		timer := time.NewTimer(time.Duration(attempt+1) * 500 * time.Millisecond)
+		select {
+		case <-req.Context().Done():
+			timer.Stop()
+			return nil, req.Context().Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func DefaultAllowURL(u *url.URL) error {
 	if u == nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
 		return errors.New("不允许的壁纸地址")
@@ -107,7 +134,7 @@ func (c *Client) Search(ctx context.Context, o SearchOptions) (SearchResult, err
 	u.RawQuery = q.Encode()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	req.Header.Set("User-Agent", "SteamTools/1.0")
-	resp, err := c.Do(req)
+	resp, err := c.request(req)
 	if err != nil {
 		return SearchResult{}, err
 	}
@@ -154,7 +181,7 @@ func (c *Client) FetchImage(ctx context.Context, raw string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "SteamTools/1.0")
-	resp, err := c.Do(req)
+	resp, err := c.request(req)
 	if err != nil {
 		return nil, err
 	}

@@ -58,8 +58,7 @@ async function searchMarket(page = 1) {
     results.value = r.items || []; marketPage.value = r.page || page; marketLastPage.value = r.lastPage || page
   } catch (e) {
     if (seq !== requestSeq) return
-    results.value = []
-    marketError.value = e?.message || String(e)
+    marketError.value = `${e?.message || String(e)}${results.value.length ? '；仍显示上次成功加载的结果。' : ''}`
   } finally { if (seq === requestSeq) marketBusy.value = false }
 }
 async function applyOnline(item) {
@@ -129,7 +128,7 @@ async function changeImage(remove = false) {
       <header class="market-toolbar"><h2 id="market-title">壁纸市场</h2><button class="btn sm" :disabled="busy" @click="closeMarket">关闭</button></header>
       <p class="hint">仅显示 SFW 壁纸。图片下载后由本机后端校验并保存。</p>
       <div class="market-toolbar"><input v-model="query" aria-label="搜索壁纸关键词" placeholder="搜索壁纸关键词" @keyup.enter="searchMarket(1)" /><select aria-label="壁纸分类" v-model="category" @change="searchMarket(1)"><option value="all">全部</option><option value="general">风景</option><option value="anime">动漫</option><option value="people">人物</option></select><button class="btn" :disabled="marketBusy" @click="searchMarket(1)">搜索</button></div>
-      <p v-if="marketError" role="alert" class="appearance-error">{{ marketError }}</p><p v-if="marketBusy" class="hint">正在加载壁纸…</p><p v-else-if="!results.length && !marketError" class="hint">没有找到壁纸，请换个关键词或分类。</p>
+      <p v-if="marketError" role="alert" class="appearance-error">{{ marketError }} <button class="btn sm" :disabled="marketBusy" @click="searchMarket(marketPage)">重新加载</button></p><p v-if="marketBusy" class="hint">正在加载壁纸…</p><p v-else-if="!results.length && !marketError" class="hint">没有找到壁纸，请换个关键词或分类。</p>
       <div class="market-grid"><article v-for="item in results" :key="item.id" class="market-item"><div v-if="failedThumbnails[item.id]" class="thumbnail-error"><span>图片加载失败</span><button class="btn sm" @click="retryThumbnail(item.id)">重试</button></div><button v-else type="button" class="market-image" :disabled="busy" :aria-label="`应用壁纸 ${item.id}`" :aria-busy="applyingId === item.id" @click="applyOnline(item)"><img :src="`/__wallhaven/thumbnail/${encodeURIComponent(item.id)}?url=${encodeURIComponent(item.thumbURL)}&retry=${thumbnailAttempts[item.id] || 0}`" :alt="`Wallhaven ${item.id}`" loading="lazy" @error="failedThumbnails[item.id] = true" /><span v-if="applyingId === item.id" class="market-progress" role="status"><span class="market-spinner" />正在应用…</span></button><a :href="item.url" target="_blank" rel="noreferrer">Wallhaven · {{ item.width }}×{{ item.height }}</a></article></div>
       <div v-if="results.length" class="market-pages"><button class="btn sm" :disabled="marketPage <= 1 || marketBusy" @click="searchMarket(marketPage - 1)">上一页</button><span>第 {{ marketPage }} / {{ marketLastPage }} 页</span><button class="btn sm" :disabled="marketPage >= marketLastPage || marketBusy" @click="searchMarket(marketPage + 1)">下一页</button></div>
     </section>
