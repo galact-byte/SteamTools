@@ -329,29 +329,29 @@ async function onClearIgnored() {
               <button
                 v-if="v.t.status === 'running' || v.t.status === 'pending'"
                 type="button"
-                class="btn"
+                class="btn sm"
                 @click="cancelTask(v.t.taskId)"
               >取消</button>
               <template v-else>
                 <button
                   v-if="String(v.t.type || '').startsWith('cmp_')"
                   type="button"
-                  class="btn"
+                  class="btn sm"
                   @click="restartTask(v.t.taskId)"
                 >重新比对</button>
                 <button
                   v-else-if="v.t.status === 'canceled' || v.t.status === 'suspended'"
                   type="button"
-                  class="btn"
+                  class="btn sm"
                   @click="restartTask(v.t.taskId)"
                 >继续补全</button>
                 <button
                   v-else-if="v.groups.request.length"
                   type="button"
-                  class="btn"
+                  class="btn sm"
                   @click="retryFailedTask(v.t.taskId)"
                 >重试失败项</button>
-                <button type="button" class="btn" @click="dismissTask(v.t.taskId)">关闭</button>
+                <button type="button" class="btn sm" @click="dismissTask(v.t.taskId)">关闭</button>
               </template>
             </div>
           </article>
@@ -593,15 +593,6 @@ async function onClearIgnored() {
 #task-center-panel .summary { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 #task-center-panel .time { margin-top: 4px; font-size: 11px; color: var(--muted); }
 #task-center-panel .actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
-#task-center-panel .btn {
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 12px;
-  cursor: pointer;
-  color: inherit;
-}
 [data-theme="dark"] #task-center-panel .tag.running,
 [data-theme="dark"] #task-center-panel .tag.pending { color: #7ec8ff; }
 </style>

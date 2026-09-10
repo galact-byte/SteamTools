@@ -4,6 +4,7 @@ import { ExportTableSheetsXLSX } from '../../wailsjs/go/main/App'
 import { useQueryHotkey } from '../composables/useAppConfirm.js'
 import { readQueryCache } from '../utils/queryCache.js'
 import { missingGenreIdsFromMap } from '../utils/genreCache.js'
+import Icon from './Icon.vue'
 import {
   ownedGenreJob,
   ensureGenreHooks,
@@ -520,7 +521,7 @@ function submitSingle() {
 
     <details class="fold" :open="singleOpen" @toggle="singleOpen = $event.target.open">
       <summary>单游戏详细统计查询（原功能）</summary>
-      <div class="warn-banner">⚠️ 大量游戏不开放游戏统计 API，返回失败属于正常现象。</div>
+      <div class="warn-banner"><Icon name="alert" :size="15" class="warn-ico" /><span>大量游戏不开放游戏统计 API，返回失败属于正常现象。</span></div>
       <div class="appid-bar">
         <label>游戏编号</label>
         <input v-model="appId" type="text" inputmode="numeric" placeholder="例如 730" />
@@ -551,11 +552,7 @@ function submitSingle() {
 .toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); }
 .field { display:flex; flex-direction:column; gap:6px; min-width:320px; flex:1; max-width:560px; }
 .field label { font-size:12px; font-weight:600; color:var(--muted); }
-.actions { margin-left:auto; display:flex; gap:8px; }
-.btn { padding:8px 14px; border-radius:8px; border:1px solid var(--border); background:var(--surface); font-size:13px; }
-.btn:disabled { opacity:.55; }
-.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-.block { padding:16px; border-bottom:1px solid var(--border); }
+.actions { margin-left:auto; display:flex; gap:8px; }.block { padding:16px; border-bottom:1px solid var(--border); }
 .block h3 { font-size:15px; margin-bottom:12px; }
 .block h4 { font-size:13px; margin-bottom:10px; color:var(--muted); }
 .cards { display:grid; gap:10px; }

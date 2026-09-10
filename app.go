@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -14,10 +15,27 @@ import (
 	"SteamTools/internal/models"
 	"SteamTools/internal/settings"
 	"SteamTools/internal/steam"
+	"SteamTools/internal/steamlocal"
+	"SteamTools/internal/wallhaven"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+type WallhavenSearchOptions = wallhaven.SearchOptions
+type WallhavenSearchResult = wallhaven.SearchResult
+
+func (a *App) SearchWallhaven(o wallhaven.SearchOptions) (wallhaven.SearchResult, error) {
+	return wallhaven.New().Search(context.Background(), o)
+}
+
+func (a *App) ApplyWallhavenWallpaper(imageURL string) (settings.WallpaperSettings, error) {
+	data, err := wallhaven.New().FetchImage(context.Background(), imageURL)
+	if err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.SaveWallpaperImage(data)
+}
 
 type App struct {
 	ctx    context.Context
@@ -46,12 +64,12 @@ func (a *App) ListAccounts() models.AccountsStateDTO {
 		ActiveAccountID: a.config.ActiveAccountID,
 	}
 	for _, acc := range a.config.Accounts {
-		out.Accounts = append(out.Accounts, toAccountDTO(acc, acc.ID == a.config.ActiveAccountID))
+		out.Accounts = append(out.Accounts, toAccountDTO(acc, acc.ID == a.config.ActiveAccountID, settings.HasWebKey(a.config, acc)))
 	}
 	return out
 }
 
-func toAccountDTO(acc settings.Account, active bool) models.AccountDTO {
+func toAccountDTO(acc settings.Account, active, hasKey bool) models.AccountDTO {
 	label := acc.Label
 	if label == "" {
 		label = acc.SteamID
@@ -61,7 +79,7 @@ func toAccountDTO(acc settings.Account, active bool) models.AccountDTO {
 		Label:     label,
 		SteamID:   acc.SteamID,
 		Region:    settings.NormalizeRegion(acc.Region),
-		HasWebKey: acc.WebKeyCipher != "",
+		HasWebKey: hasKey,
 		IsActive:  active,
 		Level:     acc.Level,
 		GameCount: acc.GameCount,
@@ -98,10 +116,10 @@ func (a *App) refreshAccountCache(idx int) {
 		return
 	}
 	acc := &a.config.Accounts[idx]
-	if acc.WebKeyCipher == "" || acc.SteamID == "" {
+	if acc.SteamID == "" || !settings.HasWebKey(a.config, *acc) {
 		return
 	}
-	key, err := settings.GetWebKey(*acc)
+	key, err := settings.ResolveWebKey(a.config, *acc)
 	if err != nil || key == "" {
 		return
 	}
@@ -135,10 +153,16 @@ func (a *App) AddAccount(label, steamIDInput, webKey, region string) (models.Acc
 	steamIDInput = strings.TrimSpace(steamIDInput)
 	webKey = strings.TrimSpace(webKey)
 	label = strings.TrimSpace(label)
-	if webKey == "" {
-		return models.AccountDTO{}, steam.ErrWebKeyRequired
+	// key 仅用于把自定义 URL 名解析为 SteamID；输入已是合法 SteamID64 时不需要联网，
+	// 因此从本地 Steam 导入的账号可以在尚未填写任何 key 时先行添加。
+	resolveKey := webKey
+	if resolveKey == "" {
+		resolveKey, _ = settings.GlobalWebKey(a.config)
 	}
-	resolved, err := a.steam.ResolveSteamIDInput(webKey, steamIDInput)
+	if resolveKey == "" && steam.ValidateSteamID(steamIDInput) != nil {
+		return models.AccountDTO{}, settings.ErrNoWebKey
+	}
+	resolved, err := a.steam.ResolveSteamIDInput(resolveKey, steamIDInput)
 	if err != nil {
 		return models.AccountDTO{}, err
 	}
@@ -152,8 +176,17 @@ func (a *App) AddAccount(label, steamIDInput, webKey, region string) (models.Acc
 		Region:    settings.NormalizeRegion(region),
 		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
-	if err := settings.SetWebKey(&acc, webKey); err != nil {
-		return models.AccountDTO{}, err
+	// 只有显式填写了账号级 key 才存账号级覆盖，否则留空走全局 key
+	if webKey != "" {
+		if err := settings.SetWebKey(&acc, webKey); err != nil {
+			return models.AccountDTO{}, err
+		}
+		// 首次填写时顺带作为全局 key，避免用户下一个账号又要重填
+		if a.config.GlobalWebKeyCipher == "" {
+			if err := settings.SetGlobalWebKey(&a.config, webKey); err != nil {
+				return models.AccountDTO{}, err
+			}
+		}
 	}
 	a.config.Accounts = append(a.config.Accounts, acc)
 	if a.config.ActiveAccountID == "" {
@@ -162,7 +195,196 @@ func (a *App) AddAccount(label, steamIDInput, webKey, region string) (models.Acc
 	if err := settings.Save(a.config); err != nil {
 		return models.AccountDTO{}, err
 	}
-	return toAccountDTO(acc, acc.ID == a.config.ActiveAccountID), nil
+	return toAccountDTO(acc, acc.ID == a.config.ActiveAccountID, settings.HasWebKey(a.config, acc)), nil
+}
+
+// ListLocalSteamAccounts 读取本机 Steam 的登录记录，列出可一键导入的账号。
+//
+// 只读磁盘上的静态文件，不与 Steam 进程通信、不会拉起 Steam。
+// 探测失败一律返回 Available=false + 说明文案，让前端静默降级到手动输入，
+// 而不是抛错打断添加账号的流程。
+// GetWallpaper 返回当前工作区背景设置，读不到时回落默认值。
+func (a *App) GetWallpaper() settings.WallpaperSettings {
+	return settings.LoadWallpaper()
+}
+
+// SaveWallpaperSettings 只写参数（遮罩/模糊/面板透明度/填充方式/开关），不动图片。
+func (a *App) SaveWallpaperSettings(s settings.WallpaperSettings) (settings.WallpaperSettings, error) {
+	cur := settings.LoadWallpaper()
+	// 图片归属由后端掌握，前端传什么都不能改写。
+	s.File = cur.File
+	s.Stamp = cur.Stamp
+	if err := settings.SaveWallpaper(s); err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.LoadWallpaper(), nil
+}
+
+// ChooseWallpaperImage 弹文件选择框并落盘。取消选择时原样返回当前设置。
+func (a *App) ChooseWallpaperImage() (settings.WallpaperSettings, error) {
+	if a.ctx == nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("应用未就绪")
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "选择背景图片",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "图片 (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		},
+	})
+	if err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	if path == "" {
+		return settings.LoadWallpaper(), nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("读取图片失败: %w", err)
+	}
+	// 先看体积再读，避免把一个巨文件整个吹进内存。
+	if info.Size() > settings.MaxWallpaperBytes {
+		return settings.WallpaperSettings{}, settings.ErrWallpaperTooLarge
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("读取图片失败: %w", err)
+	}
+	return settings.SaveWallpaperImage(data)
+}
+
+// ImportWallpaperDataURL 用于把旧版存在 localStorage 里的 base64 壁纸迁到磁盘，
+// 迁移失败不应阻断启动，前端静默处理错误即可。
+func (a *App) ImportWallpaperDataURL(dataURL string) (settings.WallpaperSettings, error) {
+	idx := strings.Index(dataURL, ",")
+	if idx < 0 || !strings.HasPrefix(dataURL, "data:image/") {
+		return settings.WallpaperSettings{}, fmt.Errorf("不是合法的图片数据")
+	}
+	data, err := base64.StdEncoding.DecodeString(dataURL[idx+1:])
+	if err != nil {
+		return settings.WallpaperSettings{}, fmt.Errorf("图片数据损坏: %w", err)
+	}
+	return settings.SaveWallpaperImage(data)
+}
+
+// ClearWallpaperImage 删图但保留用户调好的参数。
+func (a *App) ClearWallpaperImage() (settings.WallpaperSettings, error) {
+	if err := settings.ClearWallpaper(); err != nil {
+		return settings.WallpaperSettings{}, err
+	}
+	return settings.LoadWallpaper(), nil
+}
+
+func (a *App) ListLocalSteamAccounts() models.LocalSteamAccountsResult {
+	accounts, err := steamlocal.ListAccounts()
+	if err != nil {
+		return models.LocalSteamAccountsResult{Available: false, Message: err.Error()}
+	}
+	if len(accounts) == 0 {
+		return models.LocalSteamAccountsResult{Available: false, Message: "本机 Steam 没有登录过的账号记录"}
+	}
+
+	existing := make(map[string]bool, len(a.config.Accounts))
+	for _, acc := range a.config.Accounts {
+		existing[acc.SteamID] = true
+	}
+
+	out := models.LocalSteamAccountsResult{Available: true, Accounts: make([]models.LocalSteamAccountDTO, 0, len(accounts))}
+	for _, acc := range accounts {
+		item := models.LocalSteamAccountDTO{
+			SteamID:      acc.SteamID64,
+			AccountName:  acc.AccountName,
+			PersonaName:  acc.PersonaName,
+			AlreadyAdded: existing[acc.SteamID64],
+		}
+		if acc.LastLogin > 0 {
+			item.LastLogin = time.Unix(acc.LastLogin, 0).UTC().Format(time.RFC3339)
+		}
+		out.Accounts = append(out.Accounts, item)
+	}
+	return out
+}
+
+// ImportLocalSteamAccounts 按 SteamID 批量导入本机 Steam 账号。
+// 导入的账号不带账号级 key，统一走全局 key。
+func (a *App) ImportLocalSteamAccounts(items []models.ImportLocalAccountRequest) (models.ImportLocalAccountsResult, error) {
+	result := models.ImportLocalAccountsResult{}
+	if len(items) == 0 {
+		return result, nil
+	}
+
+	local, err := steamlocal.ListAccounts()
+	if err != nil {
+		return result, err
+	}
+	byID := make(map[string]steamlocal.LocalAccount, len(local))
+	for _, acc := range local {
+		byID[acc.SteamID64] = acc
+	}
+	existing := make(map[string]bool, len(a.config.Accounts))
+	for _, acc := range a.config.Accounts {
+		existing[acc.SteamID] = true
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, item := range items {
+		id := strings.TrimSpace(item.SteamID)
+		if id == "" {
+			continue
+		}
+		if existing[id] {
+			result.Skipped++
+			continue
+		}
+		source, ok := byID[id]
+		if !ok {
+			result.Failed = append(result.Failed, id)
+			continue
+		}
+		if err := steam.ValidateSteamID(id); err != nil {
+			result.Failed = append(result.Failed, id)
+			continue
+		}
+		label := strings.TrimSpace(source.PersonaName)
+		if label == "" {
+			label = strings.TrimSpace(source.AccountName)
+		}
+		if label == "" {
+			label = id
+		}
+		acc := settings.Account{
+			ID:        uuid.NewString(),
+			Label:     label,
+			SteamID:   id,
+			Region:    settings.NormalizeRegion(item.Region),
+			UpdatedAt: now,
+		}
+		a.config.Accounts = append(a.config.Accounts, acc)
+		if a.config.ActiveAccountID == "" {
+			a.config.ActiveAccountID = acc.ID
+		}
+		existing[id] = true
+		result.Imported++
+	}
+
+	if result.Imported > 0 {
+		if err := settings.Save(a.config); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
+// HasGlobalWebKey 告诉前端全局 key 是否已配置（不回传明文）。
+func (a *App) HasGlobalWebKey() bool {
+	return a.config.GlobalWebKeyCipher != ""
+}
+
+// SetGlobalWebKey 保存全局 Web API Key；传空串表示清除。
+func (a *App) SetGlobalWebKey(webKey string) error {
+	if err := settings.SetGlobalWebKey(&a.config, webKey); err != nil {
+		return err
+	}
+	return settings.Save(a.config)
 }
 
 func (a *App) UpdateAccount(id, label, steamIDInput, webKey, region string) error {
@@ -178,7 +400,7 @@ func (a *App) UpdateAccount(id, label, steamIDInput, webKey, region string) erro
 		key := webKey
 		if key == "" {
 			var err error
-			key, err = settings.GetWebKey(acc)
+			key, err = settings.ResolveWebKey(a.config, acc)
 			if err != nil {
 				return err
 			}
@@ -228,13 +450,19 @@ func (a *App) ResolveVanityURL(vanity, webKey string) (models.ResolveVanityResul
 	vanity = strings.TrimSpace(vanity)
 	webKey = strings.TrimSpace(webKey)
 	if webKey == "" {
+		// 首次添加账号时还没有任何账号，因此先用全局 key，再回落到活动账号
+		var kerr error
+		if webKey, kerr = settings.GlobalWebKey(a.config); kerr != nil {
+			return models.ResolveVanityResult{}, kerr
+		}
+	}
+	if webKey == "" {
 		acc, err := a.activeAccount()
 		if err != nil {
-			return models.ResolveVanityResult{}, err
+			return models.ResolveVanityResult{}, settings.ErrNoWebKey
 		}
 		var kerr error
-		webKey, kerr = settings.GetWebKey(acc)
-		if kerr != nil {
+		if webKey, kerr = settings.ResolveWebKey(a.config, acc); kerr != nil {
 			return models.ResolveVanityResult{}, kerr
 		}
 	}
@@ -255,7 +483,7 @@ func (a *App) RefreshAccountCache(id string) (models.AccountDTO, error) {
 		return models.AccountDTO{}, err
 	}
 	acc := a.config.Accounts[idx]
-	return toAccountDTO(acc, acc.ID == a.config.ActiveAccountID), nil
+	return toAccountDTO(acc, acc.ID == a.config.ActiveAccountID, settings.HasWebKey(a.config, acc)), nil
 }
 
 func (a *App) ExportAccountsBackup(password string) (models.AccountsExportDTO, error) {
@@ -508,7 +736,7 @@ func (a *App) activeCredentials() (steamID, webKey string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	key, err := settings.GetWebKey(acc)
+	key, err := settings.ResolveWebKey(a.config, acc)
 	if err != nil {
 		return "", "", err
 	}
@@ -569,10 +797,13 @@ func (a *App) GetWishlist() (models.WishlistResult, error) {
 
 func (a *App) firstWebKey() (string, error) {
 	if acc, err := a.activeAccount(); err == nil {
-		key, err := settings.GetWebKey(acc)
+		key, err := settings.ResolveWebKey(a.config, acc)
 		if err == nil && key != "" {
 			return key, nil
 		}
+	}
+	if key, err := settings.GlobalWebKey(a.config); err == nil && key != "" {
+		return key, nil
 	}
 	for _, acc := range a.config.Accounts {
 		key, err := settings.GetWebKey(acc)

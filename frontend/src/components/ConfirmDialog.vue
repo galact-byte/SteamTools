@@ -72,14 +72,4 @@ const emit = defineEmits(['confirm', 'cancel'])
   gap: 8px;
   padding: 14px 18px;
   border-top: 1px solid var(--border);
-}
-.btn {
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-}
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-</style>
+}</style>

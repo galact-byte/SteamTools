@@ -55,7 +55,7 @@ function validAppId(appId) {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="📊"
+    empty-icon="trending-up"
     empty-title="Steam 官方公开榜单"
     empty-description="无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。"
   >
@@ -115,17 +115,7 @@ function validAppId(appId) {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.btn {
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-}
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+}.muted { font-size: 12px; color: var(--muted); }
 .inner { margin: 12px 16px 0; }
 .tabs {
   display: flex;

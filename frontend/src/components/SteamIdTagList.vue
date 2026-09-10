@@ -16,7 +16,7 @@ const emit = defineEmits(['remove'])
     <span
       v-for="t in tokens"
       :key="t.steamId"
-      class="id-tag"
+      class="chip accent id-tag"
       :class="{ invalid: !t.valid }"
       :title="t.valid ? t.steamId : t.error"
     >
@@ -41,15 +41,10 @@ const emit = defineEmits(['remove'])
 }
 
 .id-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   max-width: 100%;
-  padding: 4px 6px 4px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  border: 1px solid #b8dcf5;
-  font-size: 12px;
+  padding: 4px var(--sp-2) 4px var(--sp-3);
+  height: auto;
+  font-size: var(--fs-sm);
 }
 
 .id-tag.invalid {

@@ -73,7 +73,7 @@ async function openDetail(item) {
     :loading="loading"
     :error="error"
     :has-result="!!result"
-    empty-icon="🎁"
+    empty-icon="gift"
     empty-title="Humble 游戏捆绑"
     empty-description="无需账号与 Web API Key。读取 Humble 当前 /games 捆绑，价格跟随站点地区。"
   >
@@ -132,11 +132,7 @@ async function openDetail(item) {
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
+.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }.muted { font-size: 12px; color: var(--muted); }
 .muted :deep(.price-text), h4 :deep(.price-text) { display: inline-flex; }
 .hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
@@ -147,7 +143,7 @@ async function openDetail(item) {
 .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .name { font-size: 14px; font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.chip { font-size: var(--fs-xs); }
 .meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
 .blurb { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }

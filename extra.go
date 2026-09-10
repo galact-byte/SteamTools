@@ -238,7 +238,7 @@ func (a *App) GetAccountsOverview() (models.AccountsOverviewResult, error) {
 
 func (a *App) overviewOne(acc settings.Account) models.OverviewAccount {
 	row := models.OverviewAccount{AccountID: acc.ID, Label: acc.Label, Status: "failed"}
-	key, err := settings.GetWebKey(acc)
+	key, err := settings.ResolveWebKey(a.config, acc)
 	if err != nil || key == "" {
 		row.Message = "缺少 Web Key"
 		return row

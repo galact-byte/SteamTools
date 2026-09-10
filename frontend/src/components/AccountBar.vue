@@ -142,30 +142,4 @@ label {
   display: flex;
   gap: 8px;
   margin-left: auto;
-}
-
-.btn {
-  padding: 9px 16px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.btn:hover:not(:disabled) { background: var(--surface-2); }
-
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
-</style>
+}</style>

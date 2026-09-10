@@ -7,6 +7,7 @@ import {
   GetStoreBrowseDetails,
 } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime'
+import Icon from './Icon.vue'
 import { ownedGamesFromCache } from '../utils/familyLibrary.js'
 import { currencyForRegion } from '../utils/regions.js'
 import { fxEnabled, fxUnify } from '../composables/useFx.js'
@@ -502,7 +503,7 @@ watch(sentinel, (el, prev) => {
 
 <template>
   <div class="browse" @click="menu = null">
-    <div class="warn">{{ adultMode ? '该分区对应 Steam 成人内容商店，仅限年满 18 岁。实验性功能，商店接口存在限流、不稳定风险。' : '⚠️ 实验性功能，商店接口存在限流、不稳定风险，仅供探索' }}</div>
+    <div class="warn"><Icon name="alert" :size="14" class="warn-ico" /><span>{{ adultMode ? '该分区对应 Steam 成人内容商店，仅限年满 18 岁。实验性功能，商店接口存在限流、不稳定风险。' : '实验性功能，商店接口存在限流、不稳定风险，仅供探索' }}</span></div>
     <div class="toolbar">
       <select v-model="cc" class="ctl">
         <option v-for="c in CCS" :key="c.code" :value="c.code">{{ c.label }}</option>
@@ -639,9 +640,11 @@ watch(sentinel, (el, prev) => {
 <style scoped>
 .browse { display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 0 4px 16px; }
 .warn {
-  margin: 0; padding: 8px 12px; font-size: 12px; color: var(--warn);
+  display: flex; align-items: center; gap: 7px;
+  margin: 0; padding: 8px 12px; font-size: 12px; color: var(--muted);
   background: var(--surface-2); border-radius: 8px;
 }
+.warn .warn-ico { flex: 0 0 auto; color: var(--warn); }
 .toolbar, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .filters {
   display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: stretch;
@@ -657,14 +660,15 @@ watch(sentinel, (el, prev) => {
 .filter-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
 .tags .search { flex: 1; min-width: 220px; }
-.ctl, .search, .btn {
+.ctl, .search {
   padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); font-size: 12px;
 }
 .search { flex: 1; min-width: 160px; }
 .chip {
-  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface); font-size: 12px; color: var(--muted);
+  padding: 0 var(--sp-3); height: var(--control-h-sm); display: inline-flex; align-items: center;
+  border-radius: var(--radius-pill); border: 1px solid var(--border);
+  background: var(--surface); font-size: var(--fs-sm); color: var(--muted);
 }
 .chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
@@ -675,9 +679,9 @@ watch(sentinel, (el, prev) => {
 .card {
   position: relative; border: 1px solid var(--border); border-radius: 10px;
   background: var(--surface); overflow: hidden; cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.card:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
 .card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
 .card.sk { min-height: 180px; }
 .name { padding: 8px 10px 0; font-size: 13px; font-weight: 600; min-height: 40px; }

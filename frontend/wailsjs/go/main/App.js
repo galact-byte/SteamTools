@@ -481,3 +481,47 @@ export function UpdateAccount(arg1, arg2, arg3, arg4, arg5) {
 export function ValidateSteamID(arg1) {
   return window['go']['main']['App']['ValidateSteamID'](arg1);
 }
+
+export function ApplyWallhavenWallpaper(arg1) {
+  return window['go']['main']['App']['ApplyWallhavenWallpaper'](arg1);
+}
+
+export function ChooseWallpaperImage() {
+  return window['go']['main']['App']['ChooseWallpaperImage']();
+}
+
+export function ClearWallpaperImage() {
+  return window['go']['main']['App']['ClearWallpaperImage']();
+}
+
+export function GetWallpaper() {
+  return window['go']['main']['App']['GetWallpaper']();
+}
+
+export function HasGlobalWebKey() {
+  return window['go']['main']['App']['HasGlobalWebKey']();
+}
+
+export function ImportLocalSteamAccounts(arg1) {
+  return window['go']['main']['App']['ImportLocalSteamAccounts'](arg1);
+}
+
+export function ImportWallpaperDataURL(arg1) {
+  return window['go']['main']['App']['ImportWallpaperDataURL'](arg1);
+}
+
+export function ListLocalSteamAccounts() {
+  return window['go']['main']['App']['ListLocalSteamAccounts']();
+}
+
+export function SaveWallpaperSettings(arg1) {
+  return window['go']['main']['App']['SaveWallpaperSettings'](arg1);
+}
+
+export function SearchWallhaven(arg1) {
+  return window['go']['main']['App']['SearchWallhaven'](arg1);
+}
+
+export function SetGlobalWebKey(arg1) {
+  return window['go']['main']['App']['SetGlobalWebKey'](arg1);
+}

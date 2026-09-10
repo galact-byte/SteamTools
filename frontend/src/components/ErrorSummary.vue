@@ -58,7 +58,7 @@ code { font-family: var(--mono); font-size: 11px; }
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #fff;
+  background: var(--surface);
   color: var(--danger);
 }
 

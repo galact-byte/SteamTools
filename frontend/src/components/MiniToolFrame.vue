@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { miniToolOf } from '../utils/minitools.js'
+import Icon from './Icon.vue'
 
 const props = defineProps({
   tool: { type: String, default: 'minitools' },
@@ -18,7 +19,7 @@ const meta = computed(() => miniToolOf(props.tool))
   <div class="minitool">
     <div class="minitool-bar">
       <div class="titles">
-        <strong>{{ meta.icon }} {{ meta.label }}</strong>
+        <strong><Icon v-if="meta.icon" :name="meta.icon" :size="16" class="tool-ico" /><span>{{ meta.label }}</span></strong>
         <span>{{ meta.desc }}</span>
       </div>
       <div class="acts">
@@ -31,6 +32,11 @@ const meta = computed(() => miniToolOf(props.tool))
     <slot />
   </div>
 </template>
+
+<style scoped>
+.titles strong { display: inline-flex; align-items: center; gap: 6px; }
+.tool-ico { color: var(--accent); }
+</style>
 
 <style>
 .minitool {
@@ -101,19 +107,8 @@ const meta = computed(() => miniToolOf(props.tool))
 .minitool .error { color: var(--danger); font-size: 13px; }
 .minitool .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .minitool .live { font-size: 12px; color: var(--accent); font-weight: 600; }
-.minitool .btn {
-  padding: 8px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-}
-.minitool .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-  align-self: flex-start;
-}
+/* 布局特例：不跟随容器拉伸。尺寸与配色由全局 .btn 接管 */
+.minitool .btn.primary { align-self: flex-start; }
 .minitool .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 .minitool .out {
   display: grid;

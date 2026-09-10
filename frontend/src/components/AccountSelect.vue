@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useEscapeTick } from '../composables/useAppConfirm.js'
 import { accountSelectMeta } from '../utils/accountCaption.js'
+import Icon from './Icon.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -159,7 +160,7 @@ onUnmounted(() => {
             <span class="as-title">{{ row.meta.title }}</span>
             <span v-if="row.meta.sub" class="as-sub">{{ row.meta.sub }}</span>
           </span>
-          <span v-if="row.account.id === selected?.id" class="as-check">✓</span>
+          <span v-if="row.account.id === selected?.id" class="as-check"><Icon name="check" :size="16" :stroke="2.25" /></span>
         </li>
       </ul>
     </Teleport>
@@ -298,8 +299,7 @@ onUnmounted(() => {
 
 .as-check {
   flex-shrink: 0;
+  display: inline-flex;
   color: var(--accent);
-  font-weight: 700;
-  font-size: 14px;
 }
 </style>

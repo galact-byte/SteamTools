@@ -92,8 +92,8 @@ function cardClass(row) {
             <span v-else>—</span>
           </div>
           <div class="tags">
-            <span class="tag" :class="row.vacBanned ? 'bad' : 'ok'">{{ row.vacBanned ? 'VAC 封禁' : '无 VAC' }}</span>
-            <span v-if="!row.isPublic || row.status !== 'ok'" class="tag warn">{{ row.message || '资料异常' }}</span>
+            <span class="chip tag" :class="row.vacBanned ? 'bad' : 'ok'">{{ row.vacBanned ? 'VAC 封禁' : '无 VAC' }}</span>
+            <span v-if="!row.isPublic || row.status !== 'ok'" class="chip tag warn">{{ row.message || '资料异常' }}</span>
           </div>
         </div>
       </div>
@@ -113,8 +113,6 @@ function cardClass(row) {
 }
 .toolbar { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .hint { flex: 1; font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
-.btn { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; }
-.btn:disabled { opacity: 0.5; }
 .totals { display: flex; gap: 10px; padding: 12px 16px; flex-wrap: wrap; }
 .tile { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); min-width: 120px; }
 .num { font-size: 18px; font-weight: 700; }
@@ -138,7 +136,7 @@ function cardClass(row) {
 .jump { color: var(--accent); cursor: pointer; }
 .jump:hover { text-decoration: underline; }
 .tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
-.tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--surface); }
+.tag { font-size: var(--fs-xs); }
 .tag.ok { background: var(--success-soft); color: var(--success); }
 .tag.bad { background: var(--danger-soft); color: var(--danger); }
 .tag.warn { background: var(--warn-soft); color: var(--warn); }
