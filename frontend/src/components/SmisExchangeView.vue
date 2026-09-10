@@ -150,7 +150,7 @@ defineExpose({ loadList })
   >
     <template #toolbar>
       <div class="tools">
-        <div class="row">
+        <div class="row segs">
           <div class="group">
             <span class="glabel">方向</span>
             <div class="tabs">
@@ -173,8 +173,10 @@ defineExpose({ loadList })
               <button type="button" class="tab" :class="{ on: appId === '570' }" :disabled="loading" @click="appId = '570'; loadList(1)">Dota 2</button>
             </div>
           </div>
-          <div class="group plats">
-            <span class="glabel">平台</span>
+        </div>
+        <div class="row plats-row">
+          <span class="glabel">平台</span>
+          <div class="chips">
             <button
               v-for="p in SMIS_PLATS"
               :key="p.id"
@@ -187,27 +189,36 @@ defineExpose({ loadList })
           </div>
         </div>
         <form class="row filters" @submit.prevent="loadList(1)">
-          <label class="field">名称
-            <input v-model="nameQ" type="search" class="name-q" placeholder="筛选本页饰品名" />
+          <label class="field-inline grow">
+            <span>名称</span>
+            <input v-model="nameQ" type="search" class="sm name-q" placeholder="筛选本页饰品名" />
           </label>
-          <label class="field" title="接口 minPrice / maxPrice，按 Steam 市场价（人民币）筛选">{{ smisPriceFilterLabel() }}
-            <input v-model.number="minPrice" type="number" min="0" />
-            <span class="dash">–</span>
-            <input v-model.number="maxPrice" type="number" min="0" />
+          <label class="field-inline" title="接口 minPrice / maxPrice，按 Steam 市场价（人民币）筛选">
+            <span>{{ smisPriceFilterLabel() }}</span>
+            <span class="pair">
+              <input v-model.number="minPrice" class="sm" type="number" min="0" />
+              <span class="dash">–</span>
+              <input v-model.number="maxPrice" class="sm" type="number" min="0" />
+            </span>
           </label>
-          <label class="field">日成交 ≥
-            <input v-model.number="minQty" type="number" min="0" />
+          <label class="field-inline">
+            <span>日成交 ≥</span>
+            <input v-model.number="minQty" class="sm" type="number" min="0" />
           </label>
-          <label class="field">比例
-            <input v-model.number="minRate" type="number" min="0" step="0.01" />
-            <span class="dash">–</span>
-            <input v-model.number="maxRate" type="number" min="0" step="0.01" />
+          <label class="field-inline">
+            <span>比例</span>
+            <span class="pair">
+              <input v-model.number="minRate" class="sm" type="number" min="0" step="0.01" />
+              <span class="dash">–</span>
+              <input v-model.number="maxRate" class="sm" type="number" min="0" step="0.01" />
+            </span>
           </label>
-          <label class="field" title="只显示该时间内更新过的条目">更新 ≤
-            <input v-model.number="minutes" type="number" min="5" max="1440" />
-            分钟
+          <label class="field-inline">
+            <span title="只显示该时间内更新过的条目">更新 ≤</span>
+            <input v-model.number="minutes" class="sm" type="number" min="5" max="1440" />
+            <span>分钟</span>
           </label>
-          <button type="submit" class="btn primary" :disabled="loading">{{ loading ? '查询中…' : '查询' }}</button>
+          <button type="submit" class="btn sm primary" :disabled="loading">{{ loading ? '查询中…' : '查询' }}</button>
         </form>
       </div>
     </template>
@@ -313,11 +324,13 @@ defineExpose({ loadList })
 </template>
 
 <style scoped>
-.tools { display: flex; flex-direction: column; gap: 10px; padding: 0 4px; }
+.tools { display: flex; flex-direction: column; gap: 10px; }
 .row { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
-.group { display: flex; align-items: center; gap: 8px; }
+.group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .glabel { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; flex-shrink: 0; }
-.tabs, .plats { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tabs, .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.plats-row { align-items: flex-start; }
+.plats-row .chips { flex: 1; min-width: 0; }
 .tab, .chip {
   display: inline-flex;
   align-items: center;
@@ -332,9 +345,11 @@ defineExpose({ loadList })
 .tab.on, .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tab:disabled, .chip:disabled { opacity: 0.55; }
 .filters { padding-top: 2px; }
-.field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.field input { width: 72px; background: var(--surface-2); }
-.field input.name-q { width: 148px; }
+.field-inline { white-space: nowrap; flex-shrink: 0; }
+.field-inline.grow { flex: 1 1 180px; min-width: 160px; }
+.field-inline .name-q { flex: 1; min-width: 140px; width: auto; background: var(--surface-2); }
+.pair { display: inline-flex; align-items: center; gap: 6px; }
+.pair input, .field-inline input:not(.name-q) { width: 72px; background: var(--surface-2); }
 .dash { color: var(--muted); }
 .layout { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .muted { font-size: 12px; color: var(--muted); }

@@ -37,3 +37,18 @@ func TestBrowseSearchParamsOmitsIdleFlags(t *testing.T) {
 		t.Fatalf("idle flags set: specials=%q hidef2p=%q", p.Get("specials"), p.Get("hidef2p"))
 	}
 }
+
+func TestBrowseSearchParamsMaxPriceFree(t *testing.T) {
+	zero := browseSearchParams(models.StoreBrowseQuery{CC: "CN", MaxPrice: "0"})
+	if zero.Get("maxprice") != "free" {
+		t.Fatalf("maxprice=0 should map to free, got %q", zero.Get("maxprice"))
+	}
+	named := browseSearchParams(models.StoreBrowseQuery{CC: "CN", MaxPrice: "free"})
+	if named.Get("maxprice") != "free" {
+		t.Fatalf("maxprice=free got %q", named.Get("maxprice"))
+	}
+	num := browseSearchParams(models.StoreBrowseQuery{CC: "CN", MaxPrice: "70"})
+	if num.Get("maxprice") != "70" {
+		t.Fatalf("maxprice=70 got %q", num.Get("maxprice"))
+	}
+}
