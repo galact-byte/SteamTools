@@ -159,6 +159,33 @@ export async function pickWallpaperImage() {
   }
 }
 
+// 在线下载也必须走 assign/apply，单独更新 reactive 对象不会更新根节点 CSS。
+export async function applyOnlineWallpaper(url) {
+  try {
+    const api = bindings()
+    if (!api?.ApplyWallhavenWallpaper) throw new Error('桌面接口尚未就绪')
+    const saved = await api.ApplyWallhavenWallpaper(url)
+    if (!saved?.enabled || !saved.file || !saved.stamp) throw new Error('后端未返回有效壁纸')
+    await new Promise((resolve, reject) => {
+      const image = new Image()
+      const timer = setTimeout(() => finish(new Error('壁纸显示加载超时，请重试')), 20000)
+      function finish(error) {
+        clearTimeout(timer)
+        image.onload = image.onerror = null
+        if (error) reject(error)
+        else resolve()
+      }
+      image.onload = () => finish()
+      image.onerror = () => finish(new Error('壁纸已下载，但显示加载失败，请重试'))
+      image.src = `/__wallpaper?v=${saved.stamp}`
+    })
+    assign(saved)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e?.message || String(e) }
+  }
+}
+
 export async function clearWallpaper() {
   const api = bindings()
   if (!api?.ClearWallpaperImage) {
