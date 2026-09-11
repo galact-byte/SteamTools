@@ -1,126 +1,26 @@
-# Bootstrap Task: Fill Project Development Guidelines
+# 项目开发规范初始化
 
-**You (the AI) are running this task. The developer does not read this file.**
+## 目标
 
-The developer just ran `trellis init` on this project for the first time.
-`.trellis/` now exists with empty spec scaffolding, and this bootstrap task
-exists under `.trellis/tasks/`. When they want to work on it, they should start
-this task from a session that provides Trellis session identity.
+用真实源码可追溯的中文规范替换后端模板，让后续开发遵循SteamTools现有Go/Wails结构，而非泛化Web服务模板。用户已要求完成现有任务；本轮仅文档，不改产品行为、不发布版本。
 
-**Your job**: help them populate `.trellis/spec/` with the team's real
-coding conventions. Every future AI session — this project's
-`trellis-implement` and `trellis-check` sub-agents — auto-loads spec files
-listed in per-task jsonl manifests. Empty spec = sub-agents write generic
-code. Real spec = sub-agents match the team's actual patterns.
+## 范围
 
-Don't dump instructions. Open with a short greeting, figure out if the repo
-has any existing convention docs (CLAUDE.md, .cursorrules, etc.), and drive
-the rest conversationally.
+- 六份后端规范：索引、目录、本地持久化、错误、日志、质量。
+- 保留database-guidelines.md文件名兼容引用，但明确没有SQL/ORM，实际使用JSON配置与缓存。
+- 给出真实路径、符号和短示例；区分现状、风险和开发约束。
+- 不把本轮扩为前端规范重建、存储改造或日志系统重构。
 
----
+## 验收
 
-## Status (update the checkboxes as you complete each item)
+- [x] 五份后端专题和索引无模板占位。
+- [x] 含真实代码示例，41处internal/frontend/workflow引用存在；相对Markdown链接有效。
+- [x] 说明配置直接写入而非事务、缓存尽力写入、可选探测降级、日志两条通道等真实边界。
+- [x] 索引包含开发前检查与质量检查；测试命令与package.json/工作流一致。
+- [x] 本轮只改规范与任务记录，未修改产品代码。
 
-- [ ] Fill backend guidelines
-- [ ] Add code examples
+## 验证记录
 
----
+编写前扫描到五份模板共24处 `To be filled by the team` 及索引To fill状态。编写后脚本检查六份文档、41处代码引用与相对链接，错误0；git diff --check通过。未运行产品构建/业务测试，因为没有产品代码变更；命令本身根据现有源码、已验证流程和发布工作流复核，不把历史测试结果冒充本轮执行。
 
-## Spec files to populate
-
-
-### Backend guidelines
-
-| File | What to document |
-|------|------------------|
-| `.trellis/spec/backend/directory-structure.md` | Where different file types go (routes, services, utils) |
-| `.trellis/spec/backend/database-guidelines.md` | ORM, migrations, query patterns, naming conventions |
-| `.trellis/spec/backend/error-handling.md` | How errors are caught, logged, and returned |
-| `.trellis/spec/backend/logging-guidelines.md` | Log levels, format, what to log |
-| `.trellis/spec/backend/quality-guidelines.md` | Code review standards, testing requirements |
-
-
-### Thinking guides (already populated)
-
-`.trellis/spec/guides/` contains general thinking guides pre-filled with
-best practices. Customize only if something clearly doesn't fit this project.
-
----
-
-## How to fill the spec
-
-### Step 1: Import from existing convention files first (preferred)
-
-Search the repo for existing convention docs. If any exist, read them and
-extract the relevant rules into the matching `.trellis/spec/` files —
-usually much faster than documenting from scratch.
-
-| File / Directory | Tool |
-|------|------|
-| `CLAUDE.md` / `CLAUDE.local.md` | Claude Code |
-| `AGENTS.md` | Codex / Claude Code / agent-compatible tools |
-| `.cursorrules` | Cursor |
-| `.cursor/rules/*.mdc` | Cursor (rules directory) |
-| `.windsurfrules` | Windsurf |
-| `.clinerules` | Cline |
-| `.roomodes` | Roo Code |
-| `.github/copilot-instructions.md` | GitHub Copilot |
-| `.vscode/settings.json` → `github.copilot.chat.codeGeneration.instructions` | VS Code Copilot |
-| `CONVENTIONS.md` / `.aider.conf.yml` | aider |
-| `CONTRIBUTING.md` | General project conventions |
-| `.editorconfig` | Editor formatting rules |
-
-### Step 2: Analyze the codebase for anything not covered by existing docs
-
-Scan real code to discover patterns. Before writing each spec file:
-- Find 2-3 real examples of each pattern in the codebase.
-- Reference real file paths (not hypothetical ones).
-- Document anti-patterns the team clearly avoids.
-
-### Step 3: Document reality, not ideals
-
-**Critical**: write what the code *actually does*, not what it should do.
-Sub-agents match the spec, so aspirational patterns that don't exist in the
-codebase will cause sub-agents to write code that looks out of place.
-
-If the team has known tech debt, document the current state — improvement
-is a separate conversation, not a bootstrap concern.
-
----
-
-## Quick explainer of the runtime (share when they ask "why do we need spec at all")
-
-- Every AI coding task spawns two sub-agents: `trellis-implement` (writes
-  code) and `trellis-check` (verifies quality).
-- Each task has `implement.jsonl` / `check.jsonl` manifests listing which
-  spec files to load.
-- The platform hook auto-injects those spec files + the task's `prd.md`
-  into every sub-agent prompt, so the sub-agent codes/reviews per team
-  conventions without anyone pasting them manually.
-- Source of truth: `.trellis/spec/`. That's why filling it well now pays
-  off forever.
-
----
-
-## Completion
-
-When the developer confirms the checklist items above are done with real
-examples (not placeholders), guide them to run:
-
-```bash
-python ./.trellis/scripts/task.py finish
-python ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
-```
-
-After archive, every new developer who joins this project will get a
-`00-join-<slug>` onboarding task instead of this bootstrap task.
-
----
-
-## Suggested opening line
-
-"Welcome to Trellis! Your init just set me up to help you fill the project
-spec — a one-time setup so every future AI session follows the team's
-conventions instead of writing generic code. Before we start, do you have
-any existing convention docs (CLAUDE.md, .cursorrules, CONTRIBUTING.md,
-etc.) I can pull from, or should I scan the codebase from scratch?"
+现有模板中“每次必须开两个子代理”描述不适用于当前规范；本轮主代理直接完成，没有启动子代理。
