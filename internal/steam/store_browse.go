@@ -202,6 +202,9 @@ func browseSearchParams(q models.StoreBrowseQuery) url.Values {
 		params.Set("tags", tags)
 	}
 	if maxp := strings.TrimSpace(q.MaxPrice); maxp != "" {
+		if maxp == "0" {
+			maxp = "free"
+		}
 		params.Set("maxprice", maxp)
 	}
 	if q.Specials {

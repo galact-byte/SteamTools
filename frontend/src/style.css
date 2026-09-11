@@ -175,6 +175,12 @@ textarea {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* 全局 input 的左右 padding 会让 WebView2 按 content box 算拇指行程，
+   轨道却画满整宽，拖不到两端。只清 padding，高度/边框保持原样。 */
+input[type="range"] {
+  padding: 0;
+}
+
 textarea {
   height: auto;
   min-height: 72px;

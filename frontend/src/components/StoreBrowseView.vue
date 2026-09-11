@@ -22,6 +22,7 @@ import {
   priceStepOf,
   sliderMaxOf,
   isAnyPrice,
+  steamMaxPriceOf,
   formatNativePrice,
   formatCapCNY,
   parseDisplayCents,
@@ -139,10 +140,12 @@ const emptyText = computed(() => {
     if (looked.status === 'miss') return `未找到游戏编号 ${id}（已查询商店详情）`
     if (looked.status === 'error') return `未能查询游戏编号 ${id} 的商店详情`
   }
+  if (!category1.value) return '请至少选择一种产品类型'
   return '没有找到符合条件的游戏'
 })
 
 const hasMorePages = computed(() => {
+  if (!category1.value) return false
   if (lastGot.value === 0 && start.value > 0) return false
   if (total.value > 0) return start.value < total.value
   return lastGot.value > 0
@@ -257,30 +260,40 @@ function sentinelInView() {
 }
 
 function maybeLoadMore() {
+  if (!category1.value) return
   if (loading.value || loadingMore.value) return
   if (!hasMorePages.value) return
   if (sentinelInView()) runSearch(false)
 }
 
+function resetBrowsePaging() {
+  start.value = 0
+  lastGot.value = 0
+  total.value = 0
+  loading.value = false
+  loadingMore.value = false
+  if (list.value.length) list.value = []
+}
+
 async function runSearch(reset, force) {
   if (adultMode.value && !ready.value) return
   if (!category1.value) {
-    list.value = []
-    total.value = 0
-    loading.value = false
-    loadingMore.value = false
+    reqSeq += 1
+    resetBrowsePaging()
     return
   }
+  const my = ++reqSeq
   if (reset) {
     start.value = 0
     list.value = []
     lastGot.value = 0
+    loadingMore.value = false
+    loading.value = true
     if (!parseGameNumber(search.value.trim())) appIdLookup.value = null
+  } else {
+    loadingMore.value = true
   }
-  const busy = reset ? loading : loadingMore
-  busy.value = true
   error.value = ''
-  const my = ++reqSeq
   let got = 0
   try {
     const data = await SearchStoreBrowse({
@@ -289,7 +302,7 @@ async function runSearch(reset, force) {
       lang: lang.value,
       start: start.value,
       tagIds: tagCSV.value,
-      maxPrice: anyPrice.value ? '' : String(priceValue.value),
+      maxPrice: steamMaxPriceOf(priceValue.value, cc.value),
       specials: onlyDiscount.value,
       hideFree: hideFree.value,
       category1: category1.value,
@@ -328,7 +341,8 @@ async function runSearch(reset, force) {
     if (!reset) lastGot.value = 0
   } finally {
     if (my === reqSeq) {
-      busy.value = false
+      loading.value = false
+      loadingMore.value = false
       await nextTick()
       if (my === reqSeq) maybeLoadMore()
     }

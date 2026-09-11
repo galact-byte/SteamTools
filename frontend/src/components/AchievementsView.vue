@@ -119,14 +119,25 @@ async function copySummary() {
   >
     <template #toolbar>
       <div class="lib-pick">
-        <label>
-          当前账号游戏库
-          <input v-if="games.length > 80" v-model="libQ" type="search" placeholder="筛选游戏名 / 游戏编号" />
-          <select v-model="pickedId" :disabled="!games.length || loading" @change="onPickGame">
+        <div class="lib-label">当前账号游戏库</div>
+        <div class="lib-row">
+          <input
+            v-if="games.length > 80"
+            v-model="libQ"
+            type="search"
+            class="lib-search"
+            placeholder="筛选游戏名 / 游戏编号"
+          />
+          <select
+            v-model="pickedId"
+            class="lib-select"
+            :disabled="!games.length || loading"
+            @change="onPickGame"
+          >
             <option value="">{{ games.length ? `已缓存 ${games.length} 款，按时长排序` : '暂无本账号游戏库缓存' }}</option>
             <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ realAppName(g.name) || unnamedAppLabel(g.appId) }} ({{ g.appId }})</option>
           </select>
-        </label>
+        </div>
         <p v-if="!games.length" class="lib-hint">请先在「拥有游戏」查询以缓存游戏库，或在下方手动输入游戏编号。</p>
         <p v-else-if="libQ && !filteredGames.length" class="lib-hint">没有匹配的缓存游戏。</p>
       </div>
@@ -231,24 +242,30 @@ async function copySummary() {
   gap: 6px;
   margin-bottom: 10px;
 }
-.lib-pick label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.lib-label {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
-.lib-pick select,
-.lib-pick input[type='search'] {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--text);
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-.lib-pick select:disabled { opacity: 0.55; background: var(--surface-2); }
+.lib-search {
+  flex: 0 1 240px;
+  min-width: 160px;
+  max-width: 280px;
+  background: var(--surface-2);
+}
+.lib-select {
+  flex: 1 1 240px;
+  min-width: 200px;
+  max-width: 420px;
+  background: var(--surface-2);
+}
+.lib-select:disabled { opacity: 0.55; }
 .lib-hint { margin: 0; font-size: 12px; color: var(--muted); }
 .inner { margin: 12px 16px 0; }
 .stats {

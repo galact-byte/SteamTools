@@ -60,6 +60,14 @@ export function isAnyPrice(value, cc) {
   return Number(value) >= sliderMaxOf(cc)
 }
 
+export function steamMaxPriceOf(value, cc) {
+  if (isAnyPrice(value, cc)) return ''
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return ''
+  if (n === 0) return 'free'
+  return String(n)
+}
+
 export function formatNativePrice(value, cc) {
   const cur = currencyOfCC(cc)
   const n = Number(value) || 0
