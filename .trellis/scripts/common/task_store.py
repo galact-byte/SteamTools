@@ -26,6 +26,7 @@ from pathlib import Path
 
 from .config import (
     get_codex_dispatch_mode,
+    get_dispatch_mode,
     get_packages,
     get_session_auto_commit,
     is_monorepo,
@@ -68,6 +69,7 @@ from .task_utils import (
     resolve_task_dir,
     run_task_hooks,
 )
+from .workflow_selection import DIR_WORKFLOWS, WORKFLOW_ID_RE
 
 
 # =============================================================================
@@ -196,6 +198,40 @@ def _report_write_failure(path: Path) -> None:
     )
 
 
+def _restore_child_links(unlinked: dict[Path, str | None]) -> None:
+    """Put back the parent links this archive attempt already removed.
+
+    The unlink loop below walks a parent's children one at a time, so a
+    failure part-way through leaves the earlier children carrying
+    ``parent: null`` while their parent is still in the active tree. That is
+    the mirror image of the dangling reference the same loop already refuses
+    to create, and nothing repairs it later either, so undo it before the
+    failure is reported.
+
+    Restoring is best-effort: if a child cannot be written back, name it so
+    the caller can re-link it by hand instead of guessing which one broke.
+    """
+    broken: list[str] = []
+    for child_json, original_parent in unlinked.items():
+        child_data, _ = read_json_checked(child_json)
+        if child_data is None:
+            broken.append(child_json.parent.name)
+            continue
+        child_data["parent"] = original_parent
+        if not write_json(child_json, child_data):
+            broken.append(child_json.parent.name)
+    if broken:
+        print(
+            colored(
+                f"Warning: could not restore the parent link on: {', '.join(broken)}. "
+                "Re-link each one with `node .trellis/scripts/python.cjs .trellis/scripts/task.py "
+                "add-subtask <parent> <child>`.",
+                Colors.RED,
+            ),
+            file=sys.stderr,
+        )
+
+
 # =============================================================================
 # Sub-agent platform detection + JSONL context files
 # =============================================================================
@@ -222,6 +258,7 @@ _SUBAGENT_CONFIG_DIRS: tuple[str, ...] = (
     ".zcode",     # ZCode
     ".grok",      # Grok Build
     ".kimi-code", # Kimi Code
+    ".dsh",       # DeepSeek Harness
 )
 _CODEX_CONFIG_DIR = ".codex"
 
@@ -232,11 +269,13 @@ def _has_subagent_platform(repo_root: Path) -> bool:
     Detected by probing well-known config directories at the repo root. Codex
     counts by default through ``codex.dispatch_mode: auto`` (including the
     legacy ``sub-agent`` alias); explicit inline mode loads context through
-    skills, not JSONL.
+    skills, not JSONL. A top-level ``dispatch_mode: inline`` applies the same
+    opt-out to every platform (``codex.dispatch_mode`` still overrides it).
     """
-    for config_dir in _SUBAGENT_CONFIG_DIRS:
-        if (repo_root / config_dir).is_dir():
-            return True
+    if get_dispatch_mode(repo_root) == "auto":
+        for config_dir in _SUBAGENT_CONFIG_DIRS:
+            if (repo_root / config_dir).is_dir():
+                return True
     if (repo_root / _CODEX_CONFIG_DIR).is_dir():
         return get_codex_dispatch_mode(repo_root) == "auto"
     return False
@@ -340,6 +379,31 @@ def cmd_create(args: argparse.Namespace) -> int:
     else:
         # Inferred: default_package → None (no task.json yet for create)
         package = resolve_package(repo_root=repo_root)
+
+    # Validate --workflow (CLI source: fail-fast on invalid id; a missing
+    # library file only warns — it may be saved later via `trellis workflow --save`)
+    workflow_id: str | None = getattr(args, "workflow", None)
+    if workflow_id:
+        if not WORKFLOW_ID_RE.match(workflow_id):
+            print(
+                colored(
+                    f"Error: invalid workflow id '{workflow_id}' (allowed: letters, digits, '-', '_')",
+                    Colors.RED,
+                ),
+                file=sys.stderr,
+            )
+            return 1
+        workflow_md = repo_root / DIR_WORKFLOW / DIR_WORKFLOWS / f"{workflow_id}.md"
+        if not workflow_md.is_file():
+            print(
+                colored(
+                    f"Warning: {DIR_WORKFLOW}/{DIR_WORKFLOWS}/{workflow_id}.md does not exist yet; "
+                    "default workflow resolution is used until it is saved "
+                    "(trellis workflow --save).",
+                    Colors.YELLOW,
+                ),
+                file=sys.stderr,
+            )
 
     # Default assignee to current developer
     assignee = args.assignee
@@ -517,6 +581,10 @@ def cmd_create(args: argparse.Namespace) -> int:
         "notes": "",
         "meta": meta,
     }
+    # Optional per-task workflow selection: key present only when opted in,
+    # so tasks without a selection keep today's task.json shape byte-for-byte.
+    if workflow_id:
+        task_data["workflow"] = workflow_id
 
     # A directory without task.json is not a task: `list` hides it and every
     # lifecycle command refuses it. Fail here rather than printing "Created
@@ -604,7 +672,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         )
     else:
         try:
-            from .active_task import resolve_context_key, set_active_task
+            from .active_task import resolve_active_task, resolve_context_key, set_active_task
         except Exception as exc:
             print(
                 colored(f"Warning: session activation unavailable (import failed: {exc})", Colors.YELLOW),
@@ -613,6 +681,11 @@ def cmd_create(args: argparse.Namespace) -> int:
         else:
             try:
                 context_key = resolve_context_key()
+                if context_key:
+                    current = resolve_active_task(repo_root)
+                    if current.task_path and not current.stale:
+                        print(f"Keeping current task: {current.task_path}. Switch with task.py start {dir_name}", file=sys.stderr)
+                        context_key = None
             except Exception as exc:
                 print(
                     colored(f"Warning: session activation failed (context resolution: {exc})", Colors.YELLOW),
@@ -664,7 +737,7 @@ def cmd_create(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         print(
-            "      list available specs: python .trellis/scripts/get_context.py --mode packages",
+            "      list available specs: node .trellis/scripts/python.cjs .trellis/scripts/get_context.py --mode packages",
             file=sys.stderr,
         )
     print("  - Use /trellis:continue or phase context to decide the next step", file=sys.stderr)
@@ -1332,7 +1405,13 @@ def cmd_archive(args: argparse.Namespace) -> int:
             # missing from the active set are treated as completed.
             task_children = data.get("children", [])
 
-            # If this is a parent, clear parent field in all children
+            # If this is a parent, clear parent field in all children.
+            # Remember each link removed so a later failure in this loop can
+            # put it back (see _restore_child_links). Keyed by the child's
+            # task.json: a `children` list that names the same child twice
+            # would otherwise record a second, already-cleared snapshot and
+            # the restore would write that `null` back over the real parent.
+            unlinked_children: dict[Path, str | None] = {}
             if task_children:
                 for child_name in task_children:
                     child_dir_path = find_task_by_name(child_name, tasks_dir)
@@ -1351,13 +1430,29 @@ def cmd_archive(args: argparse.Namespace) -> int:
                                     file=sys.stderr,
                                 )
                                 continue
+                            # Only the first visit to a child records its original
+                            # parent: a `children` list naming the same child twice
+                            # would otherwise snapshot the already-cleared value and
+                            # the restore would write that `null` back over the link.
+                            first_visit = child_json not in unlinked_children
+                            original_parent = child_data.get("parent")
+                            if first_visit:
+                                unlinked_children[child_json] = original_parent
                             child_data["parent"] = None
                             if not write_json(child_json, child_data):
                                 # Stop before the move: a child pointing at a
                                 # parent that has left .trellis/tasks/ is a
                                 # dangling reference nothing repairs later.
+                                # Put back the children already unlinked above —
+                                # their parent is staying, so losing the link the
+                                # other way round is just as unrecoverable.
                                 # Retrying is safe — every step so far is
                                 # idempotent.
+                                if first_visit:
+                                    # The link never came off, so there is nothing
+                                    # to put back for this child.
+                                    del unlinked_children[child_json]
+                                _restore_child_links(unlinked_children)
                                 _report_write_failure(child_json)
                                 print(
                                     f"Not archived: {_repo_relative_path(task_dir, repo_root)} is "
@@ -1382,7 +1477,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
 
         # Auto-commit unless --no-commit
         if not getattr(args, "no_commit", False):
-            if not _auto_commit_archive(dir_name, repo_root, modified_children):
+            if not _auto_commit_archive(dir_name, repo_root, archive_dest, modified_children):
                 print(
                     colored(
                         "Archive moved on disk, but git auto-commit did not complete. "
@@ -1407,6 +1502,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
 def _auto_commit_archive(
     task_name: str,
     repo_root: Path,
+    archive_dest: Path,
     modified_children: list[str] | None = None,
 ) -> bool:
     """Stage Trellis-owned task paths and commit after archive.
@@ -1440,7 +1536,8 @@ def _auto_commit_archive(
     source_was_tracked = rc == 0 and bool(tracked_out.strip())
 
     paths = safe_archive_paths_to_add(
-        repo_root, task_name=task_name, modified_children=modified_children
+        repo_root, task_name=task_name, modified_children=modified_children,
+        archive_dest=archive_dest,
     )
     if not paths:
         print("[OK] No task changes to commit.", file=sys.stderr)
@@ -1482,8 +1579,14 @@ def _auto_commit_archive(
         )
         return not source_was_tracked
 
+    # `source_rel` may only appear in a pathspec while git still knows that
+    # path. `git commit -- <pathspec>` rejects the whole argument list with
+    # "did not match any file(s) known to git" as soon as one entry matches
+    # nothing, and a task that was never committed before archiving has no
+    # source-side deletions staged either (see the `--ignore-unmatch` above).
+    commit_paths = [*paths, source_rel] if source_was_tracked else list(paths)
     rc, _, _ = run_git(
-        ["diff", "--cached", "--quiet", "--", *paths, source_rel],
+        ["diff", "--cached", "--quiet", "--", *commit_paths],
         cwd=repo_root,
     )
     if rc == 0:
@@ -1496,7 +1599,7 @@ def _auto_commit_archive(
     # chore commit (#579). `source_rel` is included so the source-side
     # deletions staged above land in the same commit.
     rc, _, err = run_git_retry_index_lock(
-        ["commit", "-m", commit_msg, "--", *paths, source_rel], cwd=repo_root
+        ["commit", "-m", commit_msg, "--", *commit_paths], cwd=repo_root
     )
     if rc == 0:
         print(f"[OK] Auto-committed: {commit_msg}", file=sys.stderr)
@@ -1666,6 +1769,10 @@ def cmd_remove_subtask(args: argparse.Namespace) -> int:
     child_data, child_reason = read_json_checked(child_json_path)
     if child_data is None:
         _report_read_failure(child_json_path, child_reason)
+        return 1
+
+    if child_data.get("parent") and child_data["parent"] != parent_dir.name:
+        print("Error: child belongs to a different parent", file=sys.stderr)
         return 1
 
     # Remove child from parent's children list
