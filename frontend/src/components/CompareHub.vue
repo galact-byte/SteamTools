@@ -1,3 +1,8 @@
+<script>
+// 任务排队时 payload 已切换，但旧结果会一直保留到新请求成功。
+const resultKeys = new WeakMap()
+</script>
+
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { COMPARE_CONFIGS, COMPARE_HUB_KINDS } from '../compareConfigs.js'
@@ -9,6 +14,11 @@ import WishlistCompareView from './WishlistCompareView.vue'
 import AchievementCompareView from './AchievementCompareView.vue'
 import FriendsCompareView from './FriendsCompareView.vue'
 import PlaytimeStatsView from './PlaytimeStatsView.vue'
+import CompareInspectResult from './CompareInspectResult.vue'
+import { compareCacheKey } from '../utils/compareResultCache.js'
+
+const labels = { library: '游戏库', wishlist: '愿望单', achievement: '成就进度', friends: '好友', playtime: '游玩时长' }
+const kinds = [...COMPARE_HUB_KINDS.map(({ id, label }) => ({ id, label: labels[id] || label })), { id: 'inspect', label: '账号检查' }]
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
@@ -18,12 +28,11 @@ const props = defineProps({
 const emit = defineEmits(['toast', 'navigate', 'update:kind'])
 
 function hubKind(id) {
-  return COMPARE_HUB_KINDS.some(k => k.id === id) ? id : 'library'
+  return kinds.some(k => k.id === id) ? id : 'library'
 }
 
 const kind = ref(hubKind(props.initialKind))
-const revealed = ref(!!(compareState[hubKind(props.initialKind)]?.result))
-const viewGen = ref(Object.fromEntries(COMPARE_HUB_KINDS.map(k => [k.id, 0])))
+const viewGen = ref(Object.fromEntries(kinds.map(k => [k.id, 0])))
 
 function payloadKey(p) {
   if (!p) return ''
@@ -33,7 +42,6 @@ function payloadKey(p) {
 watch(() => props.initialKind, (v) => { kind.value = hubKind(v) })
 watch(kind, (k) => {
   hydrateCompareKind(k)
-  revealed.value = !!(compareState[k]?.result)
   emit('update:kind', k)
 }, { immediate: true })
 
@@ -43,12 +51,19 @@ const VIEW_BY_KIND = {
   achievement: AchievementCompareView,
   friends: FriendsCompareView,
   playtime: PlaytimeStatsView,
+  inspect: CompareInspectResult,
 }
 const resultView = computed(() => VIEW_BY_KIND[kind.value] || LibraryCompareView)
 
 const config = computed(() => COMPARE_CONFIGS[kind.value])
 const job = computed(() => compareState[kind.value] || {})
 const failures = computed(() => failuresFromResult(job.value.result))
+const resultKey = computed(() => {
+  const result = job.value.result
+  if (!result) return ''
+  if (!resultKeys.has(result)) resultKeys.set(result, compareCacheKey(kind.value, comparePayloadOf(kind.value)))
+  return resultKeys.get(result)
+})
 const restoreAppId = computed(() => {
   if (kind.value !== 'achievement') return ''
   return job.value.result?.appId || comparePayloadOf('achievement')?.appId || ''
@@ -59,7 +74,6 @@ async function onSubmit(payload) {
   const prevKey = payloadKey(comparePayloadOf(k))
   const mode = await replaceCompare(k, payload)
   if (kind.value !== k) return
-  revealed.value = true
   const nextKey = payloadKey(comparePayloadOf(k))
   if (mode === 'run' || prevKey !== nextKey) {
     viewGen.value = { ...viewGen.value, [k]: (viewGen.value[k] || 0) + 1 }
@@ -75,23 +89,25 @@ async function onSubmit(payload) {
     :config="config"
     :loading="!!job.loading"
     :error="job.error || ''"
-    :has-result="revealed && !!job.result"
+    :result-key="resultKey"
     :failures="failures"
     :restore-app-id="restoreAppId"
     :from-cache="!!job.fromCache"
     :cached-at="job.cachedAt || ''"
-    :progress-kind="kind"
-    :kinds="COMPARE_HUB_KINDS"
+    v-slot="{ hasResult }"
+    :kinds="kinds"
     :kind="kind"
     @update:kind="kind = $event"
+    @navigate="emit('navigate', $event)"
     @submit="onSubmit"
     @cancel="cancelCompare(kind)"
     @toast="emit('toast', $event)"
   >
-    <KeepAlive :max="5">
+    <KeepAlive :max="6">
       <component
+        v-if="hasResult"
         :is="resultView"
-        :key="kind + '-' + (viewGen[kind] || 0)"
+        :key="resultKey + '-' + (viewGen[kind] || 0)"
         :accounts="accounts"
         @toast="emit('toast', $event)"
         @navigate="emit('navigate', $event)"

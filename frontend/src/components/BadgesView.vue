@@ -1,19 +1,15 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import { isPrivateError } from '../utils/errorMapper.js'
 import {
-  ownedBadgeNames,
-  isGameBadge,
-  badgeHref,
-  badgeIcon,
-  badgeDisplayName,
-  badgeTags,
-  levelProgress,
-  formatXP,
+  ownedBadgeNames, isGameBadge, badgeHref, badgeIcon, badgeDisplayName,
+  badgeTags, levelProgress, formatXP,
 } from '../utils/badgeMeta.js'
+import { useDataTable } from '../composables/useDataTable.js'
+import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import EmptyState from './EmptyState.vue'
-import DataTable from './DataTable.vue'
+import ExportPicker from './ExportPicker.vue'
 import Icon from './Icon.vue'
 
 const props = defineProps({
@@ -22,395 +18,114 @@ const props = defineProps({
   error: { type: String, default: '' },
   steamId: { type: String, default: '' },
 })
-
 const emit = defineEmits(['toast'])
-
 const badges = computed(() => props.result?.badges || [])
 const owned = computed(() => ownedBadgeNames(props.steamId))
-const hasAppIdInfo = computed(() => badges.value.some(b => Number(b.appId) > 0))
-const gameBadgeCount = computed(() => {
-  if (!hasAppIdInfo.value) return null
-  return badges.value.filter(isGameBadge).length
-})
+const gameBadgeCount = computed(() => badges.value.some(isGameBadge) ? badges.value.filter(isGameBadge).length : null)
 const progress = computed(() => levelProgress(props.result))
-
-const tableRows = computed(() => {
-  const list = badges.value.map((b, i) => {
-    const name = badgeDisplayName(b, owned.value.names)
-    return {
-      ...b,
-      _key: `${b.appId || 0}-${b.badgeId}-${b.level}-${i}`,
-      name,
-      icon: badgeIcon(b, owned.value.icons),
-      href: badgeHref(b, props.steamId),
-      tags: badgeTags(b),
-      subtitle: isGameBadge(b)
-        ? `游戏编号 ${b.appId}`
-        : (b.badgeId ? `徽章 ID ${b.badgeId}` : ''),
-    }
-  })
-  return list
-})
-
+const tableRows = computed(() => badges.value.map((b, i) => ({
+  ...b,
+  _key: `${b.appId || 0}-${b.badgeId}-${b.level}-${i}`,
+  name: badgeDisplayName(b, owned.value.names),
+  icon: badgeIcon(b, owned.value.icons),
+  href: badgeHref(b, props.steamId),
+  tags: badgeTags(b),
+  subtitle: isGameBadge(b) ? `游戏编号 ${b.appId}` : (b.badgeId ? `徽章 ID ${b.badgeId}` : ''),
+})))
 const columns = [
-  { key: 'name', label: '徽章', sortable: false },
-  { key: 'level', label: '等级', width: '88px' },
-  { key: 'xp', label: '经验', width: '108px', accessor: r => Number(r.xp) || 0 },
-  { key: 'completionTime', label: '获得时间', width: '140px' },
+  { key: 'name', label: '徽章' },
+  { key: 'level', label: '等级' },
+  { key: 'xp', label: '经验', accessor: r => Number(r.xp) || 0 },
+  { key: 'completionTime', label: '获得时间' },
 ]
+const exportOpen = ref(false)
+const {
+  search, sortKey, sortDir, filteredRows, visibleRows, hasMore, remaining,
+  loadMore, toggleSort, exportCSV, exportJSON,
+} = useDataTable(tableRows, columns, { sortKey: 'completionTime', sortDir: 'desc', pageSize: 200 })
+const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
 
 function openBadge(row) {
-  if (!row?.href) return
-  BrowserOpenURL(row.href)
-}
-
-function onImgError(e) {
-  e.target.classList.add('is-hidden')
-  const ph = e.target.nextElementSibling
-  if (ph) ph.classList.add('shown')
-}
-
-function formatXPCell(n) {
-  return formatXP(n)
+  if (row?.href) BrowserOpenURL(row.href)
 }
 </script>
 
 <template>
-  <div class="panel">
-    <div v-if="loading && !result" class="loading-wrap">
-      <div class="cards four">
-        <div v-for="i in 4" :key="'c'+i" class="tile skeleton-tile skeleton" />
-      </div>
-      <div class="level-card skeleton-level skeleton" />
-      <div v-for="i in 6" :key="'r'+i" class="skeleton-row skeleton" />
-    </div>
-    <EmptyState
-      v-else-if="error && !result"
-      title="查询失败"
-      :description="error"
-      :private="isPrivateError(error)"
-    />
-    <EmptyState
-      v-else-if="!result"
-      title="尚未查询"
-      description="点击「查询」获取 Steam 等级与徽章"
-    />
+  <div class="collection">
+    <template v-if="loading && !result">
+      <div v-for="i in 4" :key="i" class="skeleton" />
+    </template>
+    <EmptyState v-else-if="error && !result" title="查询失败" :description="error" :private="isPrivateError(error)" />
+    <EmptyState v-else-if="!result" title="尚未查询" description="点击「查询」获取 Steam 等级与徽章" />
     <template v-else>
       <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
-      <div v-if="loading" class="refresh-hint">正在刷新最新数据…</div>
-
-      <section class="block">
-        <div class="cards four">
-          <div class="tile">
-            <div class="lab">Steam等级</div>
-            <div class="num">{{ progress.level }}</div>
-            <div class="hint">账号当前Steam等级</div>
+      <div v-if="loading" role="status">正在刷新最新数据…</div>
+      <div class="level"><span>等级 {{ progress.level }}</span><strong>{{ formatXP(progress.totalXP) }} XP</strong></div>
+      <progress aria-label="等级进度" :value="progress.pct" max="100" :title="progress.pct + '%'" />
+      <div class="summary">
+        <span>徽章 {{ result.count ?? badges.length }} 枚 · 游戏徽章 {{ gameBadgeCount ?? '—' }}</span>
+        <span :title="`下一等级所需：${formatXP(progress.nextNeed)} XP`">还差 {{ formatXP(progress.remain) }} XP 升级</span>
+      </div>
+      <small v-if="badges.length && gameBadgeCount == null">刷新后可区分游戏和活动徽章</small>
+      <EmptyState v-if="!badges.length" title="暂无徽章数据" />
+      <template v-else>
+        <details>
+          <summary>搜索、排序与导出</summary>
+          <div class="tools">
+            <input v-model="search" class="sm" type="search" aria-label="搜索徽章" placeholder="搜索徽章" />
+            <button v-for="col in columns.slice(1)" :key="col.key" type="button" class="btn sm" @click="toggleSort(col.key)">
+              {{ col.label }}{{ sortKey === col.key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '' }}
+            </button>
           </div>
-          <div class="tile">
-            <div class="lab">徽章总数</div>
-            <div class="num">{{ result.count ?? badges.length }}</div>
-            <div class="hint">已解锁徽章总个数</div>
+          <div class="tools">
+            <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportCSV('steam-badges')">导出 CSV</button>
+            <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportJSON('steam-badges')">导出 JSON</button>
+            <button type="button" class="btn sm" :disabled="!filteredRows.length" @click="exportOpen = true">导出 Excel</button>
           </div>
-          <div class="tile">
-            <div class="lab">总经验</div>
-            <div class="num">{{ formatXP(progress.totalXP) }}</div>
-            <div class="hint">全部徽章累计经验值</div>
-          </div>
-          <div class="tile">
-            <div class="lab">游戏徽章数</div>
-            <div class="num">{{ gameBadgeCount == null ? '—' : gameBadgeCount }}</div>
-            <div class="hint">{{ gameBadgeCount == null ? '刷新后可区分游戏 / 活动徽章' : '排除事件、社区等特殊徽章' }}</div>
-          </div>
-        </div>
-      </section>
-
-      <section class="block">
-        <div class="level-card">
-          <div class="lv">Lv. {{ progress.level }}</div>
-          <div class="lv-main">
-            <div class="bar-track" :title="progress.pct + '%'">
-              <div class="bar-fill" :style="{ width: progress.pct + '%' }" />
-            </div>
-            <p class="lv-meta">
-              当前总经验：{{ formatXP(progress.totalXP) }}
-              <span class="sep">/</span>
-              下一等级所需：{{ formatXP(progress.nextNeed) }}
-              <span class="remain">（还差 {{ formatXP(progress.remain) }} 经验升级）</span>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section class="block table-block">
-        <EmptyState v-if="!badges.length" title="暂无徽章数据" />
-        <DataTable
-          v-else
-          class="badge-table"
-          :columns="columns"
-          :rows="tableRows"
-          export-name="steam-badges"
-          empty-title="无匹配徽章"
-          initial-sort-key="completionTime"
-          initial-sort-dir="desc"
-          @toast="emit('toast', $event)"
-        >
-          <template #cell-name="{ row }">
-            <div class="badge-cell">
-              <img
-                v-if="row.icon"
-                class="badge-icon"
-                :src="row.icon"
-                alt=""
-                loading="lazy"
-                @error="onImgError"
-              />
-              <span class="badge-ph" :class="{ shown: !row.icon, foil: Number(row.borderColor) === 1 }"><Icon name="award" :size="22" :stroke="1.6" /></span>
-              <div class="badge-text">
-                <button type="button" class="badge-name" :title="'打开 ' + row.name" @click="openBadge(row)">
-                  {{ row.name }}
-                </button>
-                <div class="badge-sub">
-                  <span v-if="row.subtitle" class="muted">{{ row.subtitle }}</span>
-                  <span v-for="t in row.tags" :key="t.id" class="chip mark" :class="t.id">{{ t.label }}</span>
-                </div>
-              </div>
-            </div>
-          </template>
-          <template #cell-xp="{ value }">{{ formatXPCell(value) }}</template>
-          <template #cell-completionTime="{ value }">{{ value || '—' }}</template>
-        </DataTable>
-      </section>
+        </details>
+        <p v-if="!filteredRows.length" role="status">无匹配徽章</p>
+        <ul v-else>
+          <li v-for="row in visibleRows" :key="row._key">
+            <button type="button" class="badge" :title="'打开 ' + row.name" @click="openBadge(row)">
+              <span class="seal">
+                <img v-if="row.icon" :key="row.icon" :src="row.icon" alt="" loading="lazy" @error="$event.target.hidden = true" />
+                <Icon :name="row.appId ? 'gamepad' : 'award'" :size="28" />
+              </span>
+              <strong>{{ row.name }}</strong>
+              <span>{{ formatXP(row.xp) }} XP</span>
+            </button>
+            <details>
+              <summary>Lv.{{ row.level }}</summary>
+              <div>{{ row.subtitle }}</div>
+              <div>{{ row.completionTime || '—' }}</div>
+              <span v-for="t in row.tags" :key="t.id">{{ t.label }} </span>
+            </details>
+          </li>
+        </ul>
+        <div v-if="hasMore" ref="sentinel">还有 {{ remaining }} 枚</div>
+        <ExportPicker :open="exportOpen" file-name="steam-badges" :fields="columns" :rows="filteredRows"
+          @close="exportOpen = false" @toast="emit('toast', $event)" />
+      </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-.panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.block {
-  padding: 16px 16px 0;
-  flex-shrink: 0;
-}
-
-.table-block {
-  flex: 1;
-  min-height: 0;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.cards {
-  display: grid;
-  gap: 10px;
-}
-
-.cards.four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 1100px) {
-  .cards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.tile {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-2);
-  min-width: 0;
-}
-
-.lab {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.num {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-  margin-top: 6px;
-  letter-spacing: -0.02em;
-  word-break: break-word;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
-.level-card {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-}
-
-.lv {
-  flex-shrink: 0;
-  font-size: 32px;
-  font-weight: 800;
-  color: var(--accent);
-  letter-spacing: -0.03em;
-  line-height: 1;
-  min-width: 88px;
-}
-
-.lv-main { flex: 1; min-width: 0; }
-
-.bar-track {
-  height: 10px;
-  background: rgba(26, 159, 255, 0.16);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-  transition: width 0.25s ease;
-}
-
-:global([data-theme="dark"]) .bar-fill {
-  background: #4cbcff;
-}
-
-:global([data-theme="dark"]) .bar-track {
-  background: rgba(76, 188, 255, 0.18);
-}
-
-.lv-meta {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-
-.sep { margin: 0 6px; opacity: 0.5; }
-.remain { color: var(--text); }
-
-.badge-table :deep(.data-table th),
-.badge-table :deep(.data-table td) {
-  padding: 12px 14px;
-  vertical-align: middle;
-}
-
-.badge-table :deep(.data-table.zebra tbody tr:nth-child(even)) {
-  background: rgba(238, 242, 246, 0.55);
-}
-
-:global([data-theme="dark"]) .badge-table :deep(.data-table.zebra tbody tr:nth-child(even)) {
-  background: rgba(36, 48, 68, 0.45);
-}
-
-.badge-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.badge-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.badge-icon.is-hidden { display: none; }
-
-.badge-ph {
-  display: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-.badge-ph.shown { display: flex; }
-
-.badge-ph.foil {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.badge-text { min-width: 0; }
-
-.badge-name {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  max-width: 100%;
-}
-
-.badge-name:hover { text-decoration: underline; }
-
-.badge-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 3px;
-}
-
-.muted { color: var(--muted); font-size: 11px; }
-
-.mark {
-  font-size: var(--fs-xs);
-  background: var(--accent-soft);
-  border-color: transparent;
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.mark.foil { background: var(--warn-soft); color: var(--warn); }
-.mark.max, .mark.leader { background: var(--success-soft); color: var(--success); }
-.mark.rare, .mark.veteran { background: var(--warn-soft); color: var(--warn); }
-
-.loading-wrap {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.skeleton-tile { height: 92px; }
-.skeleton-level { height: 88px; border-radius: var(--radius); }
-.skeleton-row { height: 44px; }
-.refresh-hint {
-  padding: 0 16px;
-  font-size: 12px;
-  color: var(--accent);
-}
-.info-banner { margin: 12px 16px 0; }
+.collection { color:var(--ink); font-size:14px; overflow-wrap:anywhere; }
+.skeleton { height:48px; margin-bottom:10px; }
+.level,.summary,.tools { display:flex; gap:5px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+progress { display:block; width:100%; height:8px; margin:10px 0; accent-color:var(--pine); }
+.summary,details { font-size:12px; }
+summary { cursor:pointer; color:var(--pine); padding:5px 0; }
+.tools { justify-content:flex-start; margin:5px 0; }
+.tools input { flex:1 1 90px; min-width:0; }
+ul { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); list-style:none; gap:14px 8px; margin:8px 0; padding:0; }
+li { text-align:center; }
+.badge { width:100%; display:flex; flex-direction:column; align-items:center; gap:4px; border:none; background:none; color:inherit; font-size:13px; cursor:pointer; padding:0; }
+.badge:hover strong,summary:hover { text-decoration:underline; }
+.seal { display:grid; place-items:center; width:52px; height:52px; border:4px double currentColor; border-radius:50%; color:var(--pine); }
+li:nth-child(odd) .seal { color:var(--page-accent); }
+.seal img { width:36px; height:36px; object-fit:cover; border-radius:50%; }
+.seal img:not([hidden]) + * { display:none; }
+li details { border-bottom:1px solid var(--line); }
 </style>

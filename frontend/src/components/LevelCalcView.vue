@@ -34,11 +34,15 @@ const steamId = computed(() => sidRef.value?.steamId?.() || '')
 const knownLevel = computed(() => (preview.value?.steamId === steamId.value ? preview.value.level : null))
 const minTarget = computed(() => (Number.isInteger(knownLevel.value) ? knownLevel.value + 1 : 1))
 
-watch([source, accountId], () => {
+// 等选择器收到新属性后再读取 SteamID，旧请求不得覆盖新选择。
+watch([source, accountId, manualId], () => {
+  gen++
+  loading.value = false
+  fieldError.value = error.value = ''
   result.value = null
   preview.value = null
   if (mode.value === 'upgrade' && source.value === 'account') loadLevel()
-})
+}, { flush: 'post' })
 
 async function loadLevel() {
   const sid = steamId.value
@@ -78,6 +82,8 @@ function refresh() {
 }
 
 function switchMode(next) {
+  gen++
+  loading.value = false
   mode.value = next
   error.value = ''
   fieldError.value = ''
@@ -114,12 +120,14 @@ async function calculate() {
   if (sidErr) { fieldError.value = sidErr; return }
   const sid = steamId.value
   const target = parseInt(String(targetLevel.value).trim(), 10)
+  const g = ++gen
   loading.value = true
   try {
     let current = knownLevel.value
     let id = sid
     if (!Number.isInteger(current)) {
       const dto = await GetSteamLevel(sid)
+      if (g !== gen) return
       current = Number(dto.playerLevel)
       id = dto.steamId || sid
       preview.value = { steamId: id, level: current }
@@ -140,10 +148,11 @@ async function calculate() {
     result.value = { steamId: id, currentLevel: current, targetLevel: target, xpNeeded: xp, cardSets: cardSetsNeeded(xp) }
     logApp('info', 'levelcalc', '等级计算', `${id} ${current} → ${target}`)
   } catch (e) {
+    if (g !== gen) return
     error.value = mapSteamError(e)
     logApp('error', 'levelcalc', '等级计算', e)
   } finally {
-    loading.value = false
+    if (g === gen) loading.value = false
   }
 }
 
@@ -155,12 +164,15 @@ function submit() {
 
 <template>
   <MiniToolFrame tool="levelcalc" :loading="loading" :error="error" :show-back="showBack" @back="emit('back')" @refresh="refresh" @reset="reset">
-    <form class="form" @submit.prevent="submit">
-      <div class="source">
-        <label class="radio"><input :checked="mode === 'upgrade'" type="radio" @change="switchMode('upgrade')" /> 升级计算</label>
-        <label class="radio"><input :checked="mode === 'byLevel'" type="radio" @change="switchMode('byLevel')" /> 等级查经验</label>
-        <label class="radio"><input :checked="mode === 'byXp'" type="radio" @change="switchMode('byXp')" /> 经验反查等级</label>
-      </div>
+    <form class="level-form" @submit.prevent="submit">
+      <label class="tool-field">
+        模式
+        <select :value="mode" @change="switchMode($event.target.value)">
+          <option value="upgrade">升级计算</option>
+          <option value="byLevel">等级查经验</option>
+          <option value="byXp">经验反查等级</option>
+        </select>
+      </label>
 
       <template v-if="mode === 'upgrade'">
         <SteamIdSource
@@ -174,31 +186,30 @@ function submit() {
           @update:account-id="accountId = $event"
           @update:manual-id="manualId = $event"
         />
-        <span v-if="knownLevel != null" class="live">当前等级 {{ knownLevel }}</span>
-        <label>
-          目标 Steam 等级
+        <div v-if="knownLevel != null" class="tool-value">当前等级 <strong>{{ knownLevel }}</strong></div>
+        <label class="tool-field">
+          目标等级
           <input v-model="targetLevel" type="number" :min="minTarget" :max="MAX_TARGET_LEVEL" step="1" placeholder="须大于当前等级" :class="{ invalid: fieldError }" />
         </label>
-        <button type="submit" class="btn primary" :disabled="loading">{{ loading ? '正在获取等级…' : '开始计算' }}</button>
-        <p class="hint">一套卡牌合成徽章获得 100 经验。Key 仅在后端使用。</p>
+        <div class="tool-actions"><button type="submit" class="btn primary lg" :disabled="loading">{{ loading ? '正在获取等级…' : '开始计算' }}</button></div>
+        <p class="tool-note">一套卡牌合成徽章获得 100 经验。Key 仅在后端使用。</p>
       </template>
 
       <template v-else-if="mode === 'byLevel'">
-        <label>
+        <label class="tool-field">
           目标等级
           <input v-model="lookupLevel" type="number" min="0" :max="MAX_TARGET_LEVEL" placeholder="例如 42" :class="{ invalid: fieldError }" />
         </label>
-        <button type="submit" class="btn primary">开始查询</button>
       </template>
 
       <template v-else>
-        <label>
+        <label class="tool-field">
           总经验
           <input v-model="lookupXp" type="number" min="0" placeholder="例如 3600" :class="{ invalid: fieldError }" />
         </label>
-        <button type="submit" class="btn primary">开始查询</button>
       </template>
-      <span v-if="fieldError" class="field-error">{{ fieldError }}</span>
+      <div v-if="mode !== 'upgrade'" class="tool-actions"><button type="submit" class="btn primary lg">开始查询</button></div>
+      <span v-if="fieldError" class="tool-error" role="alert">{{ fieldError }}</span>
     </form>
 
     <div v-if="mode === 'upgrade' && result" class="out">
@@ -237,3 +248,19 @@ function submit() {
     </div>
   </MiniToolFrame>
 </template>
+
+<style scoped>
+.level-form .tool-actions { margin-block: 8px; }
+.out .tile {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lbl { margin-right: auto; }
+.accent strong { color: var(--pine); }
+.sub { font-size: 12px; }
+.sub em { color: var(--page-accent); font-style: normal; }
+</style>

@@ -19,7 +19,7 @@ var (
 	ErrBansUnavailable     = errors.New("VAC信息查询失败，请检查网络或稍后重试")
 	ErrBrowseUnavailable   = errors.New("商店浏览失败，请检查代理或稍后重试")
 	ErrHumbleUnavailable   = errors.New("Humble 捆绑获取失败，请检查代理或稍后重试")
-	ErrSteamPyNoToken      = errors.New("请先在账号管理中填写 SteamPy token")
+	ErrSteamPyNoToken      = errors.New("请先在「设置 → SteamPy」填写 token")
 	ErrSteamPyAuth         = errors.New("SteamPy 未登录或 token 已失效，请重新填写")
 	ErrSteamPyUnavailable  = errors.New("SteamPy 请求失败，请检查代理或稍后重试")
 	ErrSmisAuth            = errors.New("SMIS 签名失效，站点可能改了鉴权")

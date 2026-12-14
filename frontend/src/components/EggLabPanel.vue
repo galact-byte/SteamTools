@@ -60,7 +60,7 @@ defineExpose({ refresh })
         <input type="checkbox" :checked="!!egg.labNav[it.id]" @change="setLabNav(it.id, $event.target.checked)" />
         {{ it.label }}
       </label>
-      <p class="hint">勾选后出现在侧栏「全局游戏工具」</p>
+      <p class="hint">勾选后可在「工具」书签下找到</p>
     </section>
     <section v-if="adultLabItems.length" class="block">
       <h4>成人内容</h4>
@@ -68,7 +68,7 @@ defineExpose({ refresh })
         <input type="checkbox" :checked="!!egg.labNav[it.id]" @change="setLabNav(it.id, $event.target.checked)" />
         {{ it.label }}
       </label>
-      <p class="hint">勾选后出现在侧栏「成人内容」，需已解锁双重彩蛋</p>
+      <p class="hint">解锁双重彩蛋并勾选后，可在「工具」书签下找到</p>
     </section>
     <section class="block meta">
       <p>v{{ APP_VERSION }} · {{ APP_BUILD_TIME }}</p>

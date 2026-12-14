@@ -72,23 +72,20 @@ async function onExport() {
 </script>
 
 <template>
-  <div class="panel">
-    <div class="toolbar">
+  <div class="log-page">
+    <div class="log-controls">
       <div class="filters">
         <button
           v-for="f in filters"
           :key="f.id"
           type="button"
-          class="chip"
-          :class="{ active: level === f.id }"
+          :aria-pressed="level === f.id"
           @click="level = f.id"
         >{{ f.label }}</button>
       </div>
-      <input v-model="q" type="search" class="search-input" placeholder="搜索页面 / 动作 / 摘要" />
-      <div class="actions">
-        <button type="button" class="btn sm" :disabled="!hasAny" @click="onClear">清空</button>
-        <button type="button" class="btn sm" @click="onExport">导出 txt</button>
-      </div>
+      <input v-model="q" type="search" class="sm" aria-label="搜索运行日志" placeholder="搜索页面 / 动作 / 摘要" />
+      <button type="button" class="btn sm" @click="onExport">导出 txt</button>
+      <button type="button" class="btn sm" :disabled="!hasAny" @click="onClear">清空</button>
     </div>
 
     <EmptyState
@@ -102,74 +99,39 @@ async function onExport() {
     <ul v-else class="log-list">
       <li v-if="truncated" class="cap-hint">仅显示最近 {{ LOG_VIEW_LIMIT }} 条，共 {{ filteredRows.length }} 条匹配；搜索与筛选仍覆盖全部日志</li>
       <li v-for="(e, i) in rows" :key="e.at + i" class="log-row">
-        <time>{{ fmtTime(e.at) }}</time>
-        <span class="lvl" :class="e.level">{{ levelText(e.level) }}</span>
-        <span class="page">{{ pageLabel(e.page) }}</span>
-        <span class="sum"><b>{{ e.action }}</b> {{ e.summary }}</span>
+        <time :datetime="e.at">{{ fmtTime(e.at) }}</time>
+        <div class="log-entry">
+          <span class="lvl" :class="e.level">{{ levelText(e.level) }}</span>
+          <b>{{ pageLabel(e.page) }} · {{ e.action }}</b>
+          <div v-if="e.summary">{{ e.summary }}</div>
+        </div>
       </li>
     </ul>
   </div>
 </template>
 
 <style scoped>
-.panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.toolbar {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.filters { display: flex; gap: 6px; }
-.chip.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.search-input {
-  flex: 1;
-  min-width: 160px;
-  height: var(--control-h-sm);
-}
-.actions { display: flex; gap: 6px; margin-left: auto; }
-
-.log-list { list-style: none; padding: 0 0 12px; }
-.cap-hint {
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--muted);
-  border-bottom: 1px solid var(--border);
-}
+.log-page { color: var(--ink); }
+.log-controls, .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.log-controls { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.filters button { color: var(--ink); min-width: 44px; min-height: 44px; }
+.filters button:hover { text-decoration: underline; }
+.filters [aria-pressed=true] { color: var(--page-accent); font-weight: 700; border-bottom: 2px solid currentColor; }
+.log-controls input { flex: 1 1 140px; min-width: 0; color: var(--ink); background: var(--paper); border-color: var(--line); }
+.log-list { list-style: none; padding: 0; margin: 0; }
+.cap-hint { padding-block: 8px; font-size: 12px; color: var(--pine); }
 .log-row {
   display: grid;
-  grid-template-columns: 132px 52px 88px 1fr;
+  grid-template-columns: min(31%, 132px) minmax(0, 1fr);
   gap: 8px;
-  align-items: start;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.log-row time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.page { color: var(--muted); }
-.sum { line-height: 1.5; min-width: 0; word-break: break-word; }
-.sum b { font-weight: 600; margin-right: 6px; }
-.lvl {
-  display: inline-block;
-  text-align: center;
-  padding: 1px 0;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-.lvl.info { color: var(--success); background: var(--success-soft); }
-.lvl.warn { color: var(--warn); background: var(--warn-soft); }
-.lvl.error { color: var(--danger); background: var(--danger-soft); }
-@media (max-width: 900px) {
-  .log-row { grid-template-columns: 1fr 1fr; }
-  .sum { grid-column: 1 / -1; }
-}
+.log-row time { color: var(--pine); font-size: 12px; font-variant-numeric: tabular-nums; }
+.log-entry { text-align: right; }
+.lvl { color: var(--pine); font-size: 12px; margin-right: 6px; }
+.lvl.warn { color: var(--warn); }
+.lvl.error { color: var(--danger); }
 </style>

@@ -8,5 +8,8 @@ test('可点击chip使用控件圆角而不是标签圆角', () => {
  assert.match(rule, /border-radius: var\(--radius-md\)/)
 })
 test('独立外观页不显示账号查询提示', () => {
- assert.match(app, /v-else-if="page === 'appearance'">[^<]*主题[^<]*背景/)
+ const appearance = readFileSync(new URL('../src/components/AppearanceView.vue', import.meta.url), 'utf8')
+ assert.match(app, /<AppearanceView\s+v-else-if="page === 'appearance'"/)
+ assert.match(appearance, /theme-toggle[\s\S]*工作区背景/)
+ assert.doesNotMatch(appearance, /选择账号|<AccountBar|点击「查询」/)
 })

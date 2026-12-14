@@ -1,4 +1,7 @@
 <script setup>
+import { SETTINGS_TABS } from '../utils/journal.js'
+import SettingsLeaves from './SettingsLeaves.vue'
+import { validateSteamId64 } from '../utils/steamIdList.js'
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import {
@@ -36,17 +39,22 @@ import Icon from './Icon.vue'
 import EggLabPanel from './EggLabPanel.vue'
 import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
-import { fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
+import { fxEnabled, fxUnify, setFxEnabled, setFxUnify, fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
 import { frontendQueryCount, clearFrontendCaches } from '../utils/cacheClear.js'
 
 const ratesMeta = fxMeta
 
-const emit = defineEmits(['changed', 'toast', 'navigate-compare', 'monitor-changed', 'caches-cleared'])
+const props = defineProps({ section: { type: String, default: 'accounts' } })
+const emit = defineEmits(['changed', 'toast', 'navigate-compare', 'monitor-changed', 'caches-cleared', 'section-change'])
 const confirm = useAppConfirm()
 const escapeTick = useEscapeTick()
 
 const accounts = ref([])
 const activeId = ref('')
+const detailId = ref('')
+const active = computed(() => accounts.value.find(a => a.id === activeId.value))
+const detail = computed(() => accounts.value.find(a => a.id === detailId.value) || active.value || accounts.value[0])
+watch(activeId, () => { detailId.value = '' })
 const loading = ref(false)
 const selectedIds = ref([])
 
@@ -86,9 +94,10 @@ watch(escapeTick, () => {
 
 const isEditing = computed(() => !!editingId.value)
 const title = computed(() => (isEditing.value ? '编辑账号' : '添加账号'))
+watch(() => [form.value.steamId, form.value.webKey], () => { fieldErrors.value.webKey = '' })
 const webKeyPlaceholder = computed(() => {
   if (isEditing.value) return '留空则不修改'
-  return globalKeyHas.value ? '留空则使用全局 Key' : '必填，保存后作为全局 Key'
+  return globalKeyHas.value ? '留空则使用全局 Key' : '使用 17 位 SteamID64 可留空'
 })
 const allSelected = computed(() => accounts.value.length > 0 && selectedIds.value.length === accounts.value.length)
 const canCompare = computed(() => selectedIds.value.length >= 2)
@@ -129,11 +138,10 @@ function startEdit(acc) {
   accountModalOpen.value = true
 }
 
-// 打开添加账号弹窗：默认停在导入页，探测不到本机 Steam 时直接进手动输入
-async function openAccountModal() {
+async function openAccountModal(tab) {
   resetForm()
   accountModalOpen.value = true
-  accountTab.value = 'import'
+  accountTab.value = tab
   await loadLocalAccounts()
   if (!localAvailable.value) accountTab.value = 'manual'
 }
@@ -284,9 +292,8 @@ async function submit() {
     fieldErrors.value.steamId = '请填写 SteamID64 或自定义 ID'
     return
   }
-  // Key 不再是账号级必填项：已配置全局 Key 时直接复用
-  if (!isEditing.value && !form.value.webKey.trim() && !globalKeyHas.value) {
-    fieldErrors.value.webKey = '请填写 Web API Key（保存后将作为全局 Key 对所有账号生效）'
+  if (!isEditing.value && !form.value.webKey.trim() && !globalKeyHas.value && !validateSteamId64(form.value.steamId.trim()).valid) {
+    fieldErrors.value.webKey = '解析自定义 ID 需先填写 Web Key'
     return
   }
   loading.value = true
@@ -355,7 +362,7 @@ async function setActive(id) {
 
 async function resolveVanity() {
   const v = form.value.steamId.trim()
-  if (!v || /^\d{17}$/.test(v)) return
+  if (!v || validateSteamId64(v).valid) return
   const key = form.value.webKey.trim()
   if (!key && !isEditing.value && !globalKeyHas.value) {
     fieldErrors.value.webKey = '解析自定义 ID 需先填写 Web Key'
@@ -549,7 +556,7 @@ const cacheStats = ref({
   store: 0, wishlist: 0, review: 0, genre: 0, failClass: 0, query: 0, browse: 0,
   news: 0, charts: 0, humble: 0, hikari: 0, steamgal: 0, dlsite: 0, bannedgames: 0,
 })
-const settingsTab = ref('monitor')
+const settingsTab = computed(() => SETTINGS_TABS.find(t => t.id === props.section)?.id)
 const cachePick = ref({
   store: true,
   wishlist: true,
@@ -566,14 +573,6 @@ const cachePick = ref({
   dlsite: true,
   bannedgames: true,
 })
-const SETTINGS_TABS = [
-  { id: 'webkey', label: 'API Key' },
-  { id: 'monitor', label: '折扣监控' },
-  { id: 'proxy', label: '网络代理' },
-  { id: 'steampy', label: 'SteamPy' },
-  { id: 'fx', label: '汇率' },
-  { id: 'cache', label: '本地缓存' },
-]
 const CACHE_GROUPS = [
   {
     id: 'steam',
@@ -893,103 +892,69 @@ async function onClearCache() {
 </script>
 
 <template>
-  <div class="page">
-    <section class="card list-card">
-      <header class="card-head">
-        <div class="card-title">
-          <h3>已保存账号</h3>
-          <span class="count">{{ accounts.length }} 个</span>
-          <span v-if="selectedIds.length" class="count">已选 {{ selectedIds.length }}</span>
+  <div v-if="!settingsTab" class="leaf-pair">
+    <section class="leaf">
+      <header class="leaf-head"><h1>切换账号</h1><Icon name="users" :size="24" /></header>
+      <div class="leaf-body">
+        <EmptyState v-if="!accounts.length" title="暂无账号" description="在右页添加账号、从本机导入或恢复备份" />
+        <div v-for="a in accounts" :key="a.id" class="account-line">
+          <input type="checkbox" :aria-label="`勾选 ${a.label || a.steamId}`" :checked="selectedIds.includes(a.id)" @change="toggleSelect(a.id)" />
+          <div class="leaf-lines">
+            <button type="button" :class="{ marked: a.id === activeId }" :disabled="loading"
+              :aria-current="a.id === activeId ? 'true' : undefined" :title="a.id === activeId ? '查看当前账号' : '设为当前账号'"
+              @click="a.id === activeId ? detailId = a.id : setActive(a.id)">
+              <Icon name="user" :size="18" /><strong>{{ a.label || a.steamId }}</strong>
+              <span v-if="a.id === activeId">当前</span><span v-else-if="a.cachedAt">{{ a.gameCount ?? 0 }} 款</span>
+            </button>
+          </div>
+          <button type="button" class="btn ghost" :aria-pressed="detail?.id === a.id" :aria-label="`管理 ${a.label || a.steamId}`" @click="detailId = a.id">管理</button>
         </div>
-        <div class="toolbar">
-          <button type="button" class="btn sm primary" :disabled="loading" @click="openAccountModal">添加账号</button>
-          <button type="button" class="btn sm" :disabled="loading" @click="exportBackup">导出</button>
-          <button type="button" class="btn sm" :disabled="loading" @click="importBackup">导入</button>
-          <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">比对</button>
-          <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">巡检</button>
-          <button type="button" class="btn sm ghost" :disabled="loading" @click="exportErrorLog">导出日志</button>
-        </div>
-      </header>
-
-      <EmptyState v-if="!accounts.length" title="暂无账号" description="点右上角「添加账号」从本机 Steam 导入，或导入备份" />
-
-      <div v-else class="table-wrap">
-        <table class="acc-table">
-          <thead>
-            <tr>
-              <th class="col-check">
-                <input
-                  type="checkbox"
-                  :checked="allSelected"
-                  :indeterminate.prop="someSelected"
-                  title="全选"
-                  @change="toggleSelectAll"
-                />
-              </th>
-              <th>备注</th>
-              <th>SteamID64</th>
-              <th>区服</th>
-              <th class="num">等级</th>
-              <th class="num">游戏</th>
-              <th>密钥</th>
-              <th>缓存时间</th>
-              <th class="col-actions">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="a in accounts"
-              :key="a.id"
-              :class="{ active: a.id === activeId, selected: selectedIds.includes(a.id) }"
-              @click="toggleSelect(a.id)"
-            >
-              <td class="col-check" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="selectedIds.includes(a.id)"
-                  @change="toggleSelect(a.id)"
-                />
-              </td>
-              <td>
-                <div class="acc-name-row">
-                  <span class="acc-name">{{ a.label || a.steamId }}</span>
-                  <span v-if="a.id === activeId" class="current-badge">当前</span>
-                </div>
-              </td>
-              <td><code class="sid">{{ a.steamId }}</code></td>
-              <td><span class="region-badge">{{ regionShort(a.region) }}</span></td>
-              <td class="num">{{ a.cachedAt ? (a.level ?? 0) : '—' }}</td>
-              <td class="num">{{ a.cachedAt ? (a.gameCount ?? 0) : '—' }}</td>
-              <td><span class="chip tag" :class="{ ok: a.hasWebKey }">{{ a.hasWebKey ? '已保存' : '缺密钥' }}</span></td>
-              <td class="cache-time">{{ a.cachedAt ? formatCachedAt(a.cachedAt) : '未缓存' }}</td>
-              <td class="col-actions" @click.stop>
-                <div class="acc-actions">
-                  <button v-if="a.id !== activeId" type="button" class="icon-btn" title="设为当前" aria-label="设为当前账号" :disabled="loading" @click="setActive(a.id)"><Icon name="star" :size="15" /></button>
-                  <button type="button" class="icon-btn" title="刷新缓存" aria-label="刷新缓存" :disabled="loading" @click="refreshCache(a.id)"><Icon name="refresh" :size="15" /></button>
-                  <button type="button" class="icon-btn" title="编辑" aria-label="编辑账号" :disabled="loading" @click="startEdit(a)"><Icon name="edit" :size="15" /></button>
-                  <button type="button" class="icon-btn" :class="{ on: monitor.accountIds.includes(a.id) }" title="监控愿望单折扣" aria-label="切换愿望单折扣监控" :disabled="loading" @click="toggleMonitorAccount(a.id)"><Icon name="percent" :size="15" /></button>
-                  <button type="button" class="icon-btn danger" title="删除" aria-label="删除账号" :disabled="loading" @click="remove(a.id)"><Icon name="trash" :size="15" /></button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </div>
+      <footer class="leaf-foot account-actions" v-if="accounts.length">
+        <label class="check"><input type="checkbox" :checked="allSelected" :indeterminate.prop="someSelected" @change="toggleSelectAll" />全选（{{ selectedIds.length }}/{{ accounts.length }}）</label>
+        <button type="button" class="btn sm" :disabled="loading || !canCompare" title="请勾选至少 2 个账号" @click="goCompare('compare')">比对</button>
+        <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">巡检</button>
+      </footer>
     </section>
-
-    <div class="work-stack">
-      <section class="card settings-card">
-        <div class="tabs" role="tablist">
-          <button
-            v-for="t in SETTINGS_TABS"
-            :key="t.id"
-            type="button"
-            class="tab"
-            :class="{ on: settingsTab === t.id }"
-            @click="settingsTab = t.id"
-          >{{ t.label }}</button>
+    <section class="leaf">
+      <header class="leaf-head"><h2>账号管理</h2><Icon name="settings" :size="24" /></header>
+      <div class="leaf-body">
+        <div class="account-actions">
+          <button type="button" class="btn ghost" :disabled="loading" @click="openAccountModal('manual')">添加账号</button>
+          <button type="button" class="btn ghost" :disabled="loading" @click="openAccountModal('import')">本机导入</button>
         </div>
-        <div class="tab-body">
+        <template v-if="detail">
+          <div class="account-summary">
+            <div>{{ detail.id === activeId ? '当前账号' : '管理账号' }}<strong>{{ detail.label || detail.steamId }}</strong></div>
+            <div><code>{{ detail.steamId }}</code><span>{{ regionShort(detail.region) }} · {{ detail.hasWebKey ? '已保存密钥' : '缺密钥' }}</span></div>
+            <div v-if="detail.cachedAt">{{ detail.level ?? 0 }} 级 · {{ detail.gameCount ?? 0 }} 款游戏<span>缓存于 {{ formatCachedAt(detail.cachedAt) }}</span></div>
+            <div v-else>未缓存</div>
+          </div>
+          <div class="account-actions">
+            <button type="button" class="btn ghost" :disabled="loading" @click="startEdit(detail)">编辑账号</button>
+            <button type="button" class="btn ghost" :disabled="loading" @click="refreshCache(detail.id)">刷新缓存</button>
+            <button type="button" class="btn ghost" :disabled="loading" @click="remove(detail.id)">移出手账</button>
+            <label class="check"><input type="checkbox" :checked="monitor.accountIds.includes(detail.id)" :disabled="loading" @change="toggleMonitorAccount(detail.id)" />监控愿望单折扣</label>
+          </div>
+        </template>
+        <div class="account-actions">
+          <button type="button" class="btn ghost" :disabled="loading" @click="exportBackup">备份账号</button>
+          <button type="button" class="btn ghost" :disabled="loading" @click="importBackup">恢复备份</button>
+          <button type="button" class="btn ghost" :disabled="loading" @click="exportErrorLog">导出日志</button>
+        </div>
+        <section v-if="egg.pinned" class="egg-dock">
+          <header class="card-head">
+            <h3>本机统计与实验功能</h3>
+            <button type="button" class="link" @click="hideEggDock">从本页隐藏</button>
+          </header>
+          <p class="hint">隐藏后实验菜单开关仍保留。</p>
+          <EggLabPanel embedded :accounts="accounts" />
+        </section>
+      </div>
+      <footer class="leaf-foot"><button type="button" class="btn ghost" @click="emit('section-change', 'appearance')">设置 〉</button></footer>
+    </section>
+  </div>
+  <SettingsLeaves v-else :section="settingsTab" :tabs="SETTINGS_TABS" :account-label="active?.label || active?.steamId" @section-change="emit('section-change', $event)">
           <div v-if="settingsTab === 'webkey'" class="stack">
             <p class="cache-time">{{ globalKeyHas ? '本机已保存 Key' : '尚未填写 Key' }}</p>
             <a v-if="!globalKeyHas" class="key-banner" href="#" @click.prevent="openKeyPage">
@@ -1082,6 +1047,8 @@ async function onClearCache() {
             <p class="hint">测试只验证、不保存，通过后再点保存。明文不落盘：本机用 Windows DPAPI 加密写入 steampy.json，不进入账号备份，页面也不回显。货架与详情每次实时请求，不缓存。</p>
           </div>
           <div v-else-if="settingsTab === 'fx'" class="stack">
+            <label class="check"><input type="checkbox" :checked="fxEnabled" @change="setFxEnabled($event.target.checked)" />显示参考汇率</label>
+            <label class="check"><input type="checkbox" :checked="fxUnify" @change="setFxUnify($event.target.checked)" />统一币种</label>
             <p class="hint">填写「1 外币 ≈ 人民币」。接口失败时用此处或 12 小时内缓存。不上传账号数据。</p>
             <div v-if="visibleFxCurrencies.length" class="fx-grid">
               <label v-for="c in visibleFxCurrencies" :key="c">
@@ -1116,18 +1083,7 @@ async function onClearCache() {
               </button>
             </div>
           </div>
-        </div>
-      </section>
-    </div>
-
-    <section v-if="egg.pinned" class="card egg-dock">
-      <header class="card-head">
-        <h3>本机统计与实验功能</h3>
-        <button type="button" class="link" @click="hideEggDock">从本页隐藏</button>
-      </header>
-      <p class="hint">连点侧栏作者名 10 次可再次打开浮动面板。隐藏后实验菜单开关仍保留。</p>
-      <EggLabPanel embedded :accounts="accounts" />
-    </section>
+  </SettingsLeaves>
 
     <Teleport to="body">
       <div v-if="accountModalOpen" class="modal-backdrop" @click.self="closeAccountModal">
@@ -1190,7 +1146,7 @@ async function onClearCache() {
               <span class="row">
                 <input v-model="form.steamId" type="text" placeholder="76561198xxxxxxxx 或自定义 URL 名" :class="{ invalid: fieldErrors.steamId }" />
                 <button
-                  v-if="form.steamId.trim() && !/^\d{17}$/.test(form.steamId.trim())"
+                  v-if="form.steamId.trim() && !validateSteamId64(form.steamId.trim()).valid"
                   type="button"
                   class="btn"
                   :disabled="loading"
@@ -1201,7 +1157,7 @@ async function onClearCache() {
             </label>
             <RegionSelect v-model="form.region" />
             <label class="field">
-              Web API Key{{ isEditing || globalKeyHas ? '（可选）' : '' }}
+              Web API Key{{ isEditing || globalKeyHas || validateSteamId64(form.steamId.trim()).valid ? '（可选）' : '（解析自定义 ID 时必填）' }}
               <input
                 v-model="form.webKey"
                 type="password"
@@ -1209,7 +1165,7 @@ async function onClearCache() {
                 autocomplete="off"
                 :class="{ invalid: fieldErrors.webKey }"
               />
-              <span v-if="fieldErrors.webKey" class="field-error">{{ fieldErrors.webKey }}</span>
+              <span v-if="fieldErrors.webKey" role="alert" class="field-error">{{ fieldErrors.webKey }}</span>
               <span class="field-hint">{{ globalKeyHas ? '已配置全局 Key，留空即可；填写则仅对本账号生效。' : '首次填写会保存为全局 Key，以后添加账号无需再填。' }}</span>
             </label>
             <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
@@ -1281,25 +1237,21 @@ async function onClearCache() {
         </div>
       </div>
     </Teleport>
-  </div>
 </template>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  padding-bottom: 8px;
-}
-
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  min-width: 0;
-}
+.account-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.account-line .leaf-lines button { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 44px; }
+.account-line strong { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-line [aria-pressed="true"] { text-decoration: underline; }
+.account-summary { display: grid; gap: 8px; padding-block: 12px; overflow-wrap: anywhere; }
+.account-summary > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.account-summary > div:not(:first-child), .cache-time { font-size: 12px; color: var(--muted); }
+.account-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.leaf-body .account-actions { border-block-end: 1px solid var(--line); padding-block: 8px; }
+.leaf-body .account-actions + .account-actions { padding-block-start: 12px; }
+.account-actions button.ghost { color: var(--page-accent); padding-inline: 6px; }
+.stack { padding-block: 12px; overflow-wrap: anywhere; }
 
 .card-head {
   display: flex;
@@ -1311,146 +1263,7 @@ async function onClearCache() {
   border-bottom: 1px solid var(--border);
 }
 
-.card-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .card-head h3 { font-size: 14px; font-weight: 700; }
-.count { font-size: 12px; color: var(--muted); }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
-
-.work-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.list-card { overflow: hidden; }
-.list-card :deep(.empty-state),
-.list-card :deep(.empty) { padding: 28px 16px; }
-
-.table-wrap { overflow: auto; }
-
-.acc-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.acc-table th,
-.acc-table td {
-  padding: 7px 10px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.acc-table th {
-  background: var(--thead-bg);
-  font-weight: 600;
-  color: var(--muted);
-  font-size: 11px;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-
-.acc-table tbody tr { cursor: pointer; }
-.acc-table tbody tr:hover { background: var(--row-hover); }
-.acc-table tbody tr:nth-child(even) { background: var(--surface-2); }
-.acc-table tbody tr:nth-child(even):hover { background: var(--row-hover); }
-.acc-table tbody tr.active { background: var(--accent-soft); }
-.acc-table tbody tr.selected { box-shadow: inset 3px 0 0 var(--accent); }
-.acc-table tbody tr:last-child td { border-bottom: none; }
-
-.col-check { width: 36px; text-align: center; }
-.col-check input { cursor: pointer; }
-.col-actions { width: 1%; }
-
-.acc-actions { display: flex; align-items: center; gap: 4px; }
-
-.acc-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.acc-name {
-  font-weight: 600;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 180px;
-}
-
-.sid {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.num {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text);
-  text-align: right;
-}
-
-.acc-table th.num { text-align: right; }
-
-.current-badge {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-
-.region-badge {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-family: var(--mono);
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.cache-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
-
-.tag {
-  background: var(--danger-soft);
-  border-color: transparent;
-  color: var(--danger);
-}
-.tag .tag-ico { margin-top: -1px; }
-
-.tag.ok { background: var(--success-soft); color: var(--success); }
-
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  line-height: 1;
-  color: var(--muted);
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.icon-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.icon-btn.danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-  color: var(--danger);
-  border-color: var(--danger);
-}
-
-.icon-btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 
 .tabs {
   display: flex;
@@ -1469,8 +1282,7 @@ async function onClearCache() {
 
 .tab.on { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
 
-.tab-body { padding: 14px 16px 16px; }
-.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
 /* 设置面板的输入框不随卡片拉通，避免宽屏下一条长空白条 */
 .stack .field { max-width: 460px; }
 .stack .key-banner { max-width: 620px; }
@@ -1484,8 +1296,8 @@ async function onClearCache() {
 }
 .cache-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 8px 12px;
 }
 
 .wp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1499,9 +1311,9 @@ async function onClearCache() {
 .min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
 
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110;
+  position: fixed; inset: 0; background: color-mix(in srgb, var(--text) 35%, transparent); display: grid; place-items: center; z-index: 2000;
 }
-.modal { width: min(420px, 92vw); background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.modal { width: min(420px, 92vw); max-height: 94vh; overflow: auto; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
 .modal-wide { width: min(520px, 94vw); }
 .modal-tabs { padding: 0 18px; }
 .modal-body.field-group { color: var(--text); }
@@ -1621,7 +1433,7 @@ async function onClearCache() {
 
 .fx-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
   gap: 8px;
 }
 .fx-grid label {
@@ -1672,6 +1484,5 @@ async function onClearCache() {
   background: none;
   border: none;
 }
-@media (max-width: 1100px) {
-}
+
 </style>

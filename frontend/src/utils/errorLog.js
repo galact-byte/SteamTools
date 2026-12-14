@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { bumpQuery } from './egg.js'
+import { chapters, SETTINGS_TABS } from './journal.js'
 
 const OLD_KEY = 'steamtools-error-log'
 const KEY = 'steamtools-app-log'
@@ -8,6 +9,9 @@ const MAX = 300
 export const appLogTick = ref(0)
 
 export const PAGE_LABELS = {
+  ...chapters,
+  ...Object.fromEntries(SETTINGS_TABS.map(({ id, label }) => [`prefs-${id}`, label])),
+  appearance: '外观', about: '关于 SteamTools',
   dashboard: '账号总览', profile: '用户资料', badges: '等级徽章', bans: 'VAC 封禁',
   friends: '好友列表', owned: '拥有游戏', recent: '最近游玩', gamestats: '游戏统计',
   compare: '多账号比对中心', wishcompare: '愿望单比对', achcompare: '成就比对',

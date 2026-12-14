@@ -3,14 +3,13 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { GetBannedGameDetail, GetBannedGames, PeekBannedGameDetail, PeekBannedGames } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
-import ToolShell from './ToolShell.vue'
 import AppIdLink from './AppIdLink.vue'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
 import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
 
 const emit = defineEmits(['leave', 'toast'])
-const { confirm } = useAppConfirm()
+const confirm = useAppConfirm()
 
 const PAGE = 48
 const STATUSES = [
@@ -226,52 +225,44 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ToolShell
-    v-if="ready"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    skeleton="cards"
-    empty-icon="shield"
-    empty-title="Steam 封禁下架"
-    empty-description="无需账号。成人向目录，收录 Steam 被封禁、移除与下架游戏，仅限年满 18 岁。"
-    hint="该分区含成人截图与资料，仅限年满 18 岁。数据来自第三方爱好者站点，无官方接口。商店页对已下架游戏可能打不开。"
-  >
-    <template #toolbar>
+  <div v-if="ready" class="shop-list">
       <div class="tools">
         <input
           v-model="search"
           class="inp"
           type="search"
+          aria-label="搜索名称、开发商、AppID"
           placeholder="搜索名称、开发商、AppID"
           :disabled="loading && !result"
         />
-        <select class="sel" :value="year" :disabled="loading && !result" @change="year = $event.target.value">
+        <select aria-label="年份" class="sel" :value="year" :disabled="loading && !result" @change="year = $event.target.value">
           <option value="">全部年份</option>
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </select>
         <button
           type="button"
           class="tab"
-          :class="{ on: oldestFirst }"
+          :aria-pressed="oldestFirst"
           :disabled="loading && !result"
           @click="oldestFirst = !oldestFirst"
         >{{ oldestFirst ? '最早优先' : '最新优先' }}</button>
         <button type="button" class="btn primary" :disabled="loading" @click="loadList(true)">刷新</button>
         <span v-if="cacheHint()" class="muted">{{ cacheHint() }}</span>
       </div>
-      <div class="tabs">
+      <div class="choices">
         <button
           v-for="s in STATUSES"
           :key="s.id || 'all'"
           type="button"
           class="tab"
-          :class="{ on: status === s.id }"
+          :aria-pressed="status === s.id"
           :disabled="loading && !result"
           @click="status = s.id"
         >{{ s.label }} {{ statusCount(s.countKey) }}</button>
       </div>
-    </template>
+    <p class="note-line">该分区含成人截图与资料，仅限年满 18 岁。无需账号，数据来自第三方爱好者站点，无官方接口。已下架游戏的商店页可能打不开。</p>
+    <p v-if="loading" role="status">{{ result ? '正在刷新最新数据…' : '加载目录…' }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="result">
       <p v-if="result.warning" class="hint">{{ result.warning }}</p>
       <p class="hint">显示 {{ visible.length }} / {{ filtered.length }} 条<template v-if="filtered.length !== items.length">（已筛选）</template></p>
@@ -279,24 +270,24 @@ onMounted(async () => {
       <div v-else class="groups">
         <section v-for="g in groups" :key="g.date" class="group">
           <h3>{{ formatDate(g.date) }}</h3>
-          <div class="grid">
-            <article
+          <div>
+            <button type="button"
               v-for="it in g.items"
               :key="it.id"
-              class="card"
+              class="record"
               :class="'st-' + (it.status || 'unknown')"
               @click="openDetail(it)"
             >
-              <img v-if="it.headerImage" :src="it.headerImage" :alt="it.name" loading="lazy" @error="hideBroken" />
-              <div class="body">
-                <div class="name">{{ it.name }}</div>
-                <div class="meta">
+              <img v-if="it.headerImage" :src="it.headerImage" alt="" loading="lazy" @error="hideBroken" />
+              <span class="body">
+                <strong>{{ it.name || it.appId || it.id }}</strong>
+                <span class="meta">
                   <span class="badge">{{ statusLabel(it.status) }}</span>
                   <span v-if="it.developer">{{ it.developer }}</span>
                   <span v-if="it.appId">#{{ it.appId }}</span>
-                </div>
-              </div>
-            </article>
+                </span>
+              </span>
+            </button>
           </div>
         </section>
       </div>
@@ -304,9 +295,9 @@ onMounted(async () => {
         <span class="muted">还有 {{ filtered.length - visible.length }} 条</span>
       </div>
     </template>
-    <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
+    <dialog v-if="detail || detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
       <div class="dlg">
-        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
+        <form method="dialog"><button aria-label="关闭">×</button></form>
         <div v-if="detailBusy && !detail?.name" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
@@ -325,15 +316,9 @@ onMounted(async () => {
           </p>
           <p v-if="detail.notes" class="intro">{{ detail.notes }}</p>
           <div v-if="detail.screenshots?.length" class="shots">
-            <img
-              v-for="s in detail.screenshots.slice(0, 12)"
-              :key="s"
-              :src="s"
-              alt=""
-              loading="lazy"
-              @click="preview = s"
-              @error="hideBroken"
-            />
+            <button v-for="(s, i) in detail.screenshots.slice(0, 12)" :key="s" type="button" :aria-label="`放大截图 ${i + 1}`" @click="preview = s">
+              <img :src="s" alt="" loading="lazy" @error="$event.target.parentElement.hidden = true" />
+            </button>
           </div>
           <div class="actions">
             <button v-if="detail.sourceUrl" type="button" class="btn" @click="openUrl(detail.sourceUrl)">打开原站条目</button>
@@ -355,59 +340,41 @@ onMounted(async () => {
           </div>
         </template>
       </div>
-    </div>
-    <div v-if="preview" class="preview" @click.self="preview = ''">
-      <img :src="preview" alt="" @click="preview = ''" />
-    </div>
-  </ToolShell>
+    </dialog>
+    <dialog v-if="preview" class="preview" aria-label="截图预览" closedby="any" @vue:mounted="v => v.el.showModal()" @close="preview = ''">
+      <form method="dialog"><button aria-label="关闭预览"><img :src="preview" alt="" /></button></form>
+    </dialog>
+  </div>
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 4px 8px; }
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 4px; }
-.tab { padding: 0 var(--sp-3); height: var(--control-h); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); }
-.tab.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.tab:disabled, .sel:disabled, .inp:disabled { opacity: 0.55; }
-.sel, .inp { padding: 0 var(--sp-3); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); color: var(--text); }
-.inp { min-width: 220px; flex: 1; }
-.muted { font-size: 12px; color: var(--muted); }
-.hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
-.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
-.groups { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
-.group h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: pointer; position: relative; }
-.card:hover { box-shadow: var(--shadow); }
-.card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
-.body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.name { font-size: 14px; font-weight: 600; }
-.meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); }
-.card.st-removed { box-shadow: inset 3px 0 0 var(--danger); }
-.card.st-unreleased { box-shadow: inset 3px 0 0 var(--accent); }
-.card.st-unpublished { box-shadow: inset 3px 0 0 var(--warn); }
-.card.st-delisted { box-shadow: inset 3px 0 0 var(--muted); }
-.card.st-available { box-shadow: inset 3px 0 0 var(--success); }
-.more { padding: 8px 16px 16px; text-align: center; }
-.mask { position: fixed; inset: 0; z-index: 95; background: color-mix(in srgb, var(--bg-solid) 65%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { position: relative; width: min(720px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.dlg h3 { padding-right: 32px; margin: 0; }
-.dlg-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  width: 32px;
-  height: 32px;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--muted);
-  border-radius: 8px;
-}
-.dlg-close:hover { background: var(--surface-2); }
-.intro { margin: 0; font-size: 13px; line-height: 1.55; }
+.shop-list { --accent: color-mix(in srgb,var(--pine) 60%,var(--black)); --accent-hover: var(--black); color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
+.tools, .choices, .meta, .actions { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.tab { padding: 0 4px; min-height: 44px; color: var(--pine); font-size: 12px; }
+.tab[aria-pressed=true] { font-weight: bold; border-bottom: 2px solid var(--page-accent); }
+.inp { min-width: 0; flex: 1 1 176px; }
+.sel, .inp { max-width: 100%; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+.note-line { margin: 8px 0; padding: 8px; border-left: 3px solid var(--page-accent); background: color-mix(in srgb,var(--marker,var(--page-accent)) 32%,transparent); font-size: 12px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(84px,1fr)); }
+.group h3 { margin: 12px 0 0; color: var(--pine); font-size: 13px; }
+.record { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); white-space: normal; text-align: left; color: inherit; line-height: 1.5; }
+.record:hover, .record:focus-visible, .tab:hover { background: var(--hover); }
+.record img { width: 32%; aspect-ratio: 460/215; object-fit: cover; }
+.body { flex: 1; min-width: 0; }
+strong, h3 { font: bold 16px/1.4 var(--title); }
+.meta, .muted, .hint { font-size: 12px; font-weight: 400; color: var(--pine); }
+.badge { font-weight: bold; }
+.st-removed .badge, [role=alert] { color: var(--page-accent); }
+.st-available .badge { color: var(--success); }
+.more { padding: 8px; text-align: center; }
+dialog { margin: auto; width: min(720px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
+.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.dlg form { position: absolute; top: 4px; right: 4px; }
+.dlg form button { width: 44px; height: 44px; font-size: 22px; }
+.dlg h3 { padding-right: 32px; }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; cursor: zoom-in; background: var(--surface-2); }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.preview { position: fixed; inset: 0; z-index: 120; background: color-mix(in srgb, var(--bg-solid) 95%, transparent); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.preview img { max-width: 92%; max-height: 92vh; object-fit: contain; border-radius: 8px; cursor: zoom-out; }
+.shots button, .preview button { padding: 0; }
+.shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; cursor: zoom-in; }
+.preview { width: fit-content; max-height: 92vh; }
+.preview img { max-width: 92vw; max-height: 90vh; object-fit: contain; cursor: zoom-out; }
 </style>

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
-import ToolShell from './ToolShell.vue'
+import StatsLeaves from './StatsLeaves.vue'
+import JournalArt from './JournalArt.vue'
 import AppIdInput from './AppIdInput.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
@@ -16,9 +17,9 @@ const props = defineProps({
   steamId: { type: String, default: '' },
   ownedResult: { type: Object, default: null },
 })
-
-const emit = defineEmits(['query-app', 'toast'])
+const emit = defineEmits(['navigate', 'query-app', 'toast'])
 const tab = ref('all')
+const tabs = [['all', '全部'], ['unlocked', '已解锁'], ['locked', '未解锁']]
 const search = ref('')
 const exportOpen = ref(false)
 const libQ = ref('')
@@ -30,40 +31,43 @@ const exportFields = [
   { key: 'achieved', label: '状态', accessor: r => r.achieved ? '已解锁' : '未解锁' },
   { key: 'unlockTime', label: '解锁时间' },
 ]
-
 const games = computed(() => {
   const list = [...(ownedGamesOf(props.steamId, props.ownedResult) || [])]
   return list.sort((a, b) => {
     const pt = (Number(b.playtimeForever) || 0) - (Number(a.playtimeForever) || 0)
-    if (pt) return pt
-    return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
+    return pt || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
   })
 })
-
 const filteredGames = computed(() => {
   const q = libQ.value.trim().toLowerCase()
-  let list = games.value
-  if (q) {
-    list = list.filter(g => {
-      const name = String(g.name || '').toLowerCase()
-      return name.includes(q) || String(g.appId).includes(q)
-    })
-  }
+  const list = q ? games.value.filter(g => String(g.name || '').toLowerCase().includes(q) || String(g.appId).includes(q)) : games.value
   return list.slice(0, 400)
 })
-
-watch(() => props.steamId, () => {
-  pickedId.value = ''
-  libQ.value = ''
+const currentGame = computed(() => {
+  const id = Number(props.result?.appId)
+  if (!id) return null
+  return games.value.find(g => Number(g.appId) === id) || { appId: id, name: props.result.gameName }
 })
-
+const title = computed(() => realAppName(props.result?.gameName) || realAppName(currentGame.value?.name) || unnamedAppLabel(props.result?.appId) || '游戏成就')
+watch(() => props.steamId, () => {
+  fillId.value = ''
+  libQ.value = ''
+  pickedId.value = ''
+  resetFilters()
+})
+watch(() => props.result?.appId, id => {
+  if (id) pickedId.value = String(id)
+  resetFilters()
+}, { immediate: true })
+function resetFilters() {
+  tab.value = 'all'
+  search.value = ''
+  exportOpen.value = false
+}
 const list = computed(() => props.result?.achievements || [])
 const total = computed(() => props.result?.totalCount || list.value.length)
 const unlocked = computed(() => props.result?.unlockedCount || 0)
-const rate = computed(() => {
-  if (!total.value) return '0%'
-  return `${Math.round((unlocked.value / total.value) * 100)}%`
-})
+const rate = computed(() => total.value ? `${Math.round((unlocked.value / total.value) * 100)}%` : '0%')
 const latestUnlock = computed(() => {
   let latest = ''
   for (const a of list.value) {
@@ -71,35 +75,23 @@ const latestUnlock = computed(() => {
   }
   return latest || '—'
 })
-
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   return list.value.filter(a => {
     if (tab.value === 'locked' && a.achieved) return false
     if (tab.value === 'unlocked' && !a.achieved) return false
     if (!q) return true
-    const name = String(a.displayName || a.apiName || '').toLowerCase()
-    const desc = String(a.description || '').toLowerCase()
-    return name.includes(q) || desc.includes(q)
+    return String(a.displayName || a.apiName || '').toLowerCase().includes(q) || String(a.description || '').toLowerCase().includes(q)
   })
 })
-
-function onSubmit(ids) {
-  const id = ids[0]
-  const hit = games.value.find(g => Number(g.appId) === Number(id))
-  pickedId.value = hit ? String(hit.appId) : ''
-  emit('query-app', id)
+function query(id) {
+  if (!id || props.loading) return
+  pickedId.value = String(id)
+  fillId.value = String(id)
+  emit('query-app', Number(id))
 }
-
-function onPickGame() {
-  if (!pickedId.value) return
-  fillId.value = pickedId.value
-  emit('query-app', Number(pickedId.value))
-}
-
 async function copySummary() {
-  const name = realAppName(props.result?.gameName) || unnamedAppLabel(props.result?.appId) || '游戏成就'
-  const text = `${name}\n总成就 ${total.value} · 已解锁 ${unlocked.value} · 解锁率 ${rate.value} · 最近解锁 ${latestUnlock.value}`
+  const text = `${title.value}\n总成就 ${total.value} · 已解锁 ${unlocked.value} · 解锁率 ${rate.value} · 最近解锁 ${latestUnlock.value}`
   try {
     await ClipboardSetText(text)
     emit('toast', '已复制成就概要')
@@ -110,212 +102,79 @@ async function copySummary() {
 </script>
 
 <template>
-  <ToolShell
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    empty-icon="trophy"
-    empty-title="从游戏库选择或输入游戏编号"
-  >
-    <template #toolbar>
-      <div class="lib-pick">
-        <div class="lib-label">当前账号游戏库</div>
-        <div class="lib-row">
-          <input
-            v-if="games.length > 80"
-            v-model="libQ"
-            type="search"
-            class="lib-search"
-            placeholder="筛选游戏名 / 游戏编号"
-          />
-          <select
-            v-model="pickedId"
-            class="lib-select"
-            :disabled="!games.length || loading"
-            @change="onPickGame"
-          >
-            <option value="">{{ games.length ? `已缓存 ${games.length} 款，按时长排序` : '暂无本账号游戏库缓存' }}</option>
-            <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ realAppName(g.name) || unnamedAppLabel(g.appId) }} ({{ g.appId }})</option>
-          </select>
+  <StatsLeaves achievements :steam-id="steamId" :count="games.length" @navigate="emit('navigate', $event)">
+    <template #default>
+      <input v-if="games.length > 80" v-model="libQ" type="search" aria-label="筛选游戏库" placeholder="筛选游戏名 / 游戏编号" />
+      <label v-if="games.length" class="picker">游戏
+        <select :value="filteredGames.some(g => String(g.appId) === pickedId) ? pickedId : ''" :disabled="loading" @change="query($event.target.value)">
+          <option value="" disabled>已缓存 {{ games.length }} 款，按时长排序</option>
+          <option v-for="g in filteredGames" :key="g.appId" :value="String(g.appId)">{{ realAppName(g.name) || unnamedAppLabel(g.appId) }} ({{ g.appId }})</option>
+        </select>
+      </label>
+      <p v-if="!games.length">暂无本账号游戏库缓存，可先在清单中刷新游戏库，或手动输入游戏编号。</p>
+      <p v-else-if="libQ && !filteredGames.length">没有匹配的缓存游戏。</p>
+      <details :open="!games.length || (!result && !loading)">
+        <summary>手动输入游戏编号</summary>
+        <AppIdInput :key="steamId" :loading="loading" :initial-text="fillId || initialAppId" :external-text="fillId"
+          button-text="查询成就" placeholder="例如 730" @submit="query($event[0])" @toast="(msg, ms) => emit('toast', msg, ms)" />
+      </details>
+      <p v-if="loading" role="status">正在查询成就…</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <template v-if="result">
+        <p v-if="result.warning">{{ result.warning }}</p>
+        <figure>
+          <JournalArt v-if="currentGame" :game="currentGame" />
+          <figcaption>{{ title }} <AppIdLink v-if="result.appId" :id="result.appId" /></figcaption>
+        </figure>
+        <div class="progress-label">已解锁 <strong>{{ unlocked }} / {{ total }} · {{ rate }}</strong></div>
+        <div class="track"><span :style="{ width: rate }" /></div>
+        <p>最近解锁：{{ latestUnlock }}</p>
+        <div class="filters">
+          <button v-for="[id, label] in tabs" :key="id" class="btn sm" type="button" :aria-pressed="tab === id" @click="tab = id">{{ label }}</button>
+          <input v-model="search" type="search" aria-label="搜索成就" placeholder="按名称 / 描述搜索" />
         </div>
-        <p v-if="!games.length" class="lib-hint">请先在「拥有游戏」查询以缓存游戏库，或在下方手动输入游戏编号。</p>
-        <p v-else-if="libQ && !filteredGames.length" class="lib-hint">没有匹配的缓存游戏。</p>
-      </div>
-      <AppIdInput
-        :loading="loading"
-        badge=""
-        :initial-text="initialAppId"
-        :external-text="fillId"
-        button-text="查询成就"
-        placeholder="也可手动输入游戏编号，例如 730"
-        @submit="onSubmit"
-        @toast="(msg, ms) => emit('toast', msg, ms)"
-      />
+        <p v-if="!shown.length">{{ list.length ? '没有匹配的成就' : '暂无成就' }}</p>
+        <ul v-else>
+          <li v-for="a in shown" :key="a.apiName">
+            <img v-if="a.icon || a.iconGray" :src="a.achieved ? (a.icon || a.iconGray) : (a.iconGray || a.icon)" alt="" loading="lazy" width="32" height="32" @error="$event.target.hidden = true" />
+            <div class="entry">
+              <strong>{{ a.displayName || a.apiName }}</strong>
+              <span v-if="a.hidden && !a.achieved"> · 隐藏</span>
+              <p v-if="a.description">{{ a.description }}</p>
+              <time v-if="a.unlockTime">{{ a.unlockTime }}</time>
+            </div>
+            <strong :class="{ unlocked: a.achieved }">{{ a.achieved ? '已解锁' : '未解锁' }}</strong>
+          </li>
+        </ul>
+      </template>
+      <ExportPicker :open="exportOpen" file-name="achievements" :fields="exportFields" :rows="shown"
+        @close="exportOpen = false" @toast="emit('toast', $event)" />
     </template>
-
-    <template v-if="result">
-      <div v-if="result.warning" class="info-banner inner">{{ result.warning }}</div>
-      <div class="stats">
-        <div class="stat">
-          <div class="num"><AppIdLink v-if="result.appId" :id="result.appId" /></div>
-          <div class="lab">{{ result.gameName || '游戏' }}</div>
-        </div>
-        <div class="stat">
-          <div class="num">{{ total }}</div>
-          <div class="lab">总成就</div>
-        </div>
-        <div class="stat">
-          <div class="num ok">{{ unlocked }}</div>
-          <div class="lab">已解锁</div>
-        </div>
-        <div class="stat">
-          <div class="num">{{ rate }}</div>
-          <div class="lab">解锁率</div>
-        </div>
-        <div class="stat">
-          <div class="num time">{{ latestUnlock }}</div>
-          <div class="lab">最近解锁</div>
-        </div>
-        <button type="button" class="btn sm" @click="copySummary">复制概要</button>
-        <button type="button" class="btn sm" @click="exportOpen = true">导出 Excel</button>
-      </div>
-      <div class="tools">
-        <div class="tabs">
-          <button type="button" :class="{ active: tab === 'all' }" @click="tab = 'all'">全部</button>
-          <button type="button" :class="{ active: tab === 'unlocked' }" @click="tab = 'unlocked'">已解锁</button>
-          <button type="button" :class="{ active: tab === 'locked' }" @click="tab = 'locked'">未解锁</button>
-        </div>
-        <input v-model="search" type="search" class="search-input" placeholder="按名称 / 描述搜索" />
-      </div>
-      <div v-if="!shown.length" class="empty-inline">没有匹配的成就</div>
-      <div v-else class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width:44px"></th>
-              <th>成就名称</th>
-              <th>描述</th>
-              <th style="width:88px">状态</th>
-              <th style="width:150px">解锁时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="a in shown" :key="a.apiName" :class="{ locked: !a.achieved }">
-              <td>
-                <img
-                  v-if="a.icon || a.iconGray"
-                  class="ach-icon"
-                  :src="a.achieved ? a.icon : (a.iconGray || a.icon)"
-                  alt=""
-                  loading="lazy"
-                />
-              </td>
-              <td>
-                <strong>{{ a.displayName || a.apiName }}</strong>
-                <div v-if="a.hidden && !a.achieved" class="hidden-tag">隐藏</div>
-              </td>
-              <td class="desc">{{ a.description || '—' }}</td>
-              <td>
-                <span class="st" :class="a.achieved ? 'ok' : 'off'">{{ a.achieved ? '已解锁' : '未解锁' }}</span>
-              </td>
-              <td>{{ a.unlockTime || '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <template #footer>
+      <button type="button" class="btn" :disabled="!result" @click="copySummary">复制概要</button>
+      <button type="button" class="btn" :disabled="!shown.length" @click="exportOpen = true">导出 Excel</button>
     </template>
-    <ExportPicker
-      :open="exportOpen"
-      file-name="achievements"
-      :fields="exportFields"
-      :rows="shown"
-      @close="exportOpen = false"
-      @toast="emit('toast', $event)"
-    />
-  </ToolShell>
+  </StatsLeaves>
 </template>
 
 <style scoped>
-.lib-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-.lib-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.lib-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.lib-search {
-  flex: 0 1 240px;
-  min-width: 160px;
-  max-width: 280px;
-  background: var(--surface-2);
-}
-.lib-select {
-  flex: 1 1 240px;
-  min-width: 200px;
-  max-width: 420px;
-  background: var(--surface-2);
-}
-.lib-select:disabled { opacity: 0.55; }
-.lib-hint { margin: 0; font-size: 12px; color: var(--muted); }
-.inner { margin: 12px 16px 0; }
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.stat .num { font-size: 20px; font-weight: 700; }
-.stat .num.ok { color: var(--success); }
-.stat .num.time { font-size: 14px; font-family: var(--mono); }
-.stat .lab { font-size: 12px; color: var(--muted); margin-top: 2px; }
-
-.tools {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.tabs { display: flex; gap: 6px; }
-.tabs button {
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-.tabs button.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.tools input {
-  margin-left: auto;
-  min-width: 180px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 13px;
-}
-.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-tr.locked { opacity: 0.55; }
-.ach-icon { width: 32px; height: 32px; border-radius: 4px; }
-.desc { font-size: 12px; color: var(--muted); max-width: 280px; }
-.hidden-tag { font-size: 10px; color: var(--warn); margin-top: 2px; }
-.st { font-size: 12px; font-weight: 600; }
-.st.ok { color: var(--success); }
-.st.off { color: var(--muted); }
-.empty-inline { padding: 32px; text-align: center; color: var(--muted); font-size: 13px; }
+.picker, .progress-label, .filters, li { display: flex; align-items: center; gap: 8px; }
+.picker, .progress-label { justify-content: space-between; min-height: 44px; }
+select { width: 68%; min-width: 0; }
+input { width: 100%; min-width: 0; }
+summary { color: var(--page-accent); cursor: pointer; padding: 8px 0; }
+figure { margin: 8px auto; padding: 6px; width: 86%; transform: rotate(-2deg); background: var(--paper); box-shadow: 1px 3px 5px var(--line); }
+figure > :first-child:not(figcaption) { width: 100%; height: clamp(80px, 15vh, 180px); object-fit: contain; }
+figcaption { text-align: center; font-weight: bold; overflow-wrap: anywhere; }
+.track { height: 5px; background: var(--line); }
+.track span { display: block; height: 100%; background: var(--pine); }
+.filters { flex-wrap: wrap; }
+.filters input { flex: 1 1 150px; }
+.filters [aria-pressed=true] { font-weight: bold; border-color: var(--page-accent); text-decoration: underline; }
+ul { margin: 8px 0; padding: 0; }
+li { min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.entry { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.unlocked { color: var(--pine); }
+p, time { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+p { margin: 8px 0; }
 </style>

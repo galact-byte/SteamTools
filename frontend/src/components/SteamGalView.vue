@@ -3,7 +3,6 @@ import { computed, ref, onMounted } from 'vue'
 import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { GetSteamGalDetail, GetSteamGalList, PeekSteamGalDetail, PeekSteamGalList } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
-import ToolShell from './ToolShell.vue'
 import PriceText from './PriceText.vue'
 import { fxPriceProps } from '../utils/storePrices.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
@@ -11,7 +10,7 @@ import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
 
 const emit = defineEmits(['leave', 'toast'])
-const { confirm } = useAppConfirm()
+const confirm = useAppConfirm()
 const KINDS = [
   { id: 'home', label: '首页' },
   { id: 'discount', label: '折扣中' },
@@ -169,25 +168,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ToolShell
-    v-if="ready"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    empty-icon="gamepad"
-    empty-title="Steam 中文 Galgame"
-    empty-description="无需账号。读取 SteamGalgame 首页 / 折扣中 / 免费目录。"
-    hint="数据来自第三方公开页面，无官方接口，可能变更或限流。不含评论与补丁。"
-  >
-    <template #toolbar>
+  <div v-if="ready" class="shop-list">
       <div class="tools">
-        <div class="tabs">
+        <div class="choices">
           <button
             v-for="k in KINDS"
             :key="k.id"
             type="button"
             class="tab"
-            :class="{ on: kind === k.id }"
+            :aria-pressed="kind === k.id"
             :disabled="loading"
             @click="enterKind(k.id, 1, false)"
           >{{ k.label }}</button>
@@ -195,16 +184,18 @@ onMounted(async () => {
         <button type="button" class="btn primary" :disabled="loading" @click="enterKind(kind, 1, false)">刷新</button>
         <span v-if="cacheHint()" class="muted">{{ cacheHint() }}</span>
       </div>
-    </template>
+    <p class="note-line">无需账号。读取 SteamGalgame 第三方公开目录，不含评论与补丁。无官方接口，可能变更或限流。</p>
+    <p v-if="loading" role="status">{{ result ? '正在刷新最新数据…' : '加载目录…' }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="result">
       <p v-if="result.warning" class="hint">{{ result.warning }}</p>
       <div v-if="!items.length" class="empty">暂无条目</div>
-      <div v-else class="grid">
-        <article v-for="it in items" :key="it.slug" class="card" @click="openDetail(it)">
-          <img v-if="it.image" :src="it.image" :alt="it.name" loading="lazy" />
-          <div class="body">
-            <div class="name">{{ it.name }}</div>
-            <div class="meta">
+      <div v-else>
+        <button v-for="it in items" :key="it.slug" type="button" class="record" @click="openDetail(it)">
+          <img v-if="it.image" :src="it.image" alt="" loading="lazy" @error="$event.target.hidden = true" />
+          <span class="body">
+            <strong>{{ it.name || it.slug }}</strong>
+            <span class="meta">
               <span v-if="it.discount">{{ it.discount }}</span>
               <span v-if="it.price"><PriceText v-bind="fxPriceProps(it.price)" /></span>
               <span v-if="it.original && it.discount" class="orig">
@@ -212,17 +203,17 @@ onMounted(async () => {
               </span>
               <span v-if="showReview(it.review)">好评 {{ it.review }}</span>
               <span v-if="it.maker">{{ it.maker }}</span>
-            </div>
-          </div>
-        </article>
+            </span>
+          </span>
+        </button>
       </div>
       <div v-if="hasMore" ref="sentinel" class="more">
         <span class="muted">{{ moreBusy ? '加载更多…' : '还有更多' }}</span>
       </div>
     </template>
-    <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
+    <dialog v-if="detail || detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
       <div class="dlg">
-        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
+        <form method="dialog"><button aria-label="关闭">×</button></form>
         <div v-if="detailBusy && !detail?.intro && !detail?.price" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
@@ -242,45 +233,30 @@ onMounted(async () => {
           </div>
         </template>
       </div>
-    </div>
-  </ToolShell>
+    </dialog>
+  </div>
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 4px; }
-.tabs { display: flex; gap: 6px; }
-.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.tab:disabled { opacity: 0.55; }
-.muted { font-size: 12px; color: var(--muted); }
-.hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
-.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
-.grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: pointer; }
-.card:hover { box-shadow: var(--shadow); }
-.card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
-.body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.name { font-size: 14px; font-weight: 600; }
-.meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
-.meta :deep(.price-text), .muted :deep(.price-text) { display: inline-flex; }
+.shop-list { --accent: color-mix(in srgb,var(--pine) 60%,var(--black)); --accent-hover: var(--black); color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
+.tools, .choices, .meta, .actions { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.tab { padding: 0 6px; min-height: 44px; color: var(--pine); }
+.tab[aria-pressed=true] { font-weight: bold; border-bottom: 2px solid var(--page-accent); }
+.note-line { margin: 8px 0; padding: 8px; border-left: 3px solid var(--page-accent); background: color-mix(in srgb,var(--marker,var(--page-accent)) 32%,transparent); font-size: 12px; }
+.record:first-child { margin-block: 12px; padding: 16px 12px; background: var(--memo); box-shadow: 1px 3px 4px var(--line); }
+.record:first-child .meta > span:not(.orig) :deep(.now) { font: bold 22px var(--title); }
+.record { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); white-space: normal; text-align: left; color: inherit; line-height: 1.5; }
+.record:hover, .record:focus-visible, .tab:hover { background: var(--hover); }
+.record img { width: 32%; aspect-ratio: 460/215; object-fit: cover; }
+.body { flex: 1; min-width: 0; }
+strong, h3 { font: bold 16px/1.4 var(--title); }
+.meta, .muted { font-size: 12px; font-weight: 400; color: var(--pine); }
+.meta > span:not(.orig) :deep(.now), [role=alert] { color: var(--page-accent); font-size: 16px; }
 .orig { text-decoration: line-through; }
-.orig :deep(.now) { font-weight: 400; }
-.more { padding: 8px 16px 16px; text-align: center; }
-.mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.more { padding: 8px; text-align: center; }
+dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
+.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.dlg form { position: absolute; top: 4px; right: 4px; }
+.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
 .dlg h3 { padding-right: 32px; }
-.dlg-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  width: 32px;
-  height: 32px;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--muted);
-  border-radius: 8px;
-}
-.dlg-close:hover { background: var(--surface-2); }
-.intro { margin: 0; font-size: 13px; line-height: 1.55; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

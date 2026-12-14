@@ -61,9 +61,9 @@ function onPick(e) {
 
 <style scoped>
 .game-pick { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-.game-pick label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.game-pick label { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .game-pick input, .game-pick select {
-  min-width: 180px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px;
+  width: 100%; min-width: 0;
 }
 .hint { font-size: 12px; color: var(--muted); margin: 0; }
 </style>

@@ -107,6 +107,7 @@ const genreFilter = ref('')
 const unplayedFree = ref(false)
 const unplayedPaid = ref(false)
 const reviewTierFilter = ref('')
+const exportMode = ref(false)
 const exportOpen = ref(false)
 const histExportOpen = ref(false)
 const histOpen = ref(false)
@@ -388,7 +389,11 @@ watch(() => props.result, () => {
   if (showReviews.value) startReviews({ silent: true })
 }, { immediate: true })
 
+watch(libTab, clearSelected)
 watch(() => props.accountId, () => {
+  exportMode.value = false
+  exportOpen.value = histOpen.value = histExportOpen.value = false
+  ctxMenu.value = null
   selected.value = new Set()
   resetPriceCompare()
 })
@@ -442,7 +447,11 @@ function applyFocus(f) {
   onlyHighReviews.value = false
   minPlaytime.value = f.minPlaytime || 0
   maxPlaytime.value = f.maxPlaytime == null ? null : f.maxPlaytime
-  recentlyPlayedDays.value = 0
+  recentlyPlayedDays.value = f.recentlyPlayedDays || 0
+  if (['name', 'playtimeForever', 'rtimeLastPlayed'].includes(f.sortKey)) {
+    sortKey.value = f.sortKey
+    sortDir.value = f.sortDir === 'asc' ? 'asc' : 'desc'
+  }
   lastPlayedBucket.value = f.lastPlayedBucket || ''
   genreFilter.value = f.genre || ''
   unplayedFree.value = !!f.unplayedFree
@@ -721,7 +730,7 @@ async function startCompare() {
 
 async function startCdkMatch() {
   if (!steampyHasToken.value) {
-    emit('toast', '请先在账号管理填写 SteamPy token')
+    emit('toast', '请先在「设置 → SteamPy」填写 token')
     return
   }
   if (!selectedCount.value) {
@@ -811,21 +820,34 @@ async function exportCSV() {
 </script>
 
 <template>
-  <div class="panel fill-viewport">
+  <div class="leaf-wide owned-ledger">
+    <header class="leaf-head">
+      <h1>批量清单</h1>
+      <label v-if="result" class="ledger-search">查找
+        <input v-model="search" type="search" placeholder="游戏名 / AppID" />
+      </label>
+      <slot name="query" />
+    </header>
     <div v-if="loading && !result" class="loading-wrap">
       <div v-for="i in 6" :key="i" class="skeleton-row skeleton" />
     </div>
     <EmptyState v-else-if="error && !result" title="查询失败" :description="error" :private="isPrivateError(error)" />
     <EmptyState v-else-if="!result" title="尚未查询" description="选择账号后点击「查询」" />
     <template v-else>
-      <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
-      <div class="toolbar">
-        <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / 游戏编号" />
+      <div class="leaf-body ledger-grid">
+      <aside class="conditions" aria-label="筛选条件">
+        <h2>筛选条件</h2>
+        <label class="min-pt scope">范围
+          <select v-model="libTab">
+            <option value="owned">自己拥有 {{ rawGames.length }}</option>
+            <option value="family">家庭共享 {{ familyRaw.length }}</option>
+          </select>
+        </label>
         <label v-if="onlyDLC" class="check"><input v-model="onlyDLC" type="checkbox" /> 仅追加内容</label>
         <label v-else class="check"><input v-model="hideDLC" type="checkbox" /> 过滤追加内容</label>
         <label class="check" title="勾选后隐藏从未玩过的免费游戏"><input v-model="hideZeroFree" type="checkbox" /> 过滤未玩过的免费游戏</label>
-        <label class="min-pt">最低时长(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
-        <label v-if="!lastPlayedBucket" class="min-pt">最近游玩(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
+        <label class="min-pt">至少(分钟)<input v-model.number="minPlaytime" type="number" min="0" /></label>
+        <label v-if="!lastPlayedBucket" class="min-pt" title="设为 0 不限天数">最近(天)<input v-model.number="recentlyPlayedDays" type="number" min="0" placeholder="0=不限" /></label>
         <label class="min-pt">
           标签
           <select v-model="genreFilter" class="genre-filter">
@@ -833,8 +855,7 @@ async function exportCSV() {
             <option v-for="g in allGenres" :key="g" :value="g">{{ g }}</option>
           </select>
         </label>
-      </div>
-      <div v-if="filterChips.length" class="toolbar chips">
+      <div v-if="filterChips.length" class="chips">
         <button
           v-for="c in filterChips"
           :key="c.id"
@@ -845,71 +866,15 @@ async function exportCSV() {
         >{{ c.label }} ×</button>
         <button type="button" class="btn" @click="clearFilters">清除筛选</button>
       </div>
-      <div class="toolbar sub">
+        <h2>商店与评测</h2>
         <label class="check"><input v-model="showStore" type="checkbox" /> 显示商店信息</label>
         <label class="check"><input v-model="showReviews" type="checkbox" /> 显示评测数据</label>
         <label v-if="showStore" class="check"><input v-model="onlyDiscounted" type="checkbox" /> 仅折扣</label>
         <label v-if="showReviews" class="check"><input v-model="onlyHighReviews" type="checkbox" /> 好评率≥80%</label>
-        <button
-          type="button"
-          class="btn"
-          :disabled="!enrichAppIds().length"
-          @click.prevent="startGenres"
-        >补全价格与标签</button>
-        <span v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">勾选「显示商店信息」或点补全</span>
-        <div class="export-actions">
-          <button class="btn" :disabled="snapshots.length < 2" @click="histOpen = true">历史对比</button>
-          <button class="btn" :disabled="!filteredGames.length" @click="exportJSON">导出 JSON</button>
-          <button class="btn" :disabled="!filteredGames.length" @click="exportCSV">导出 CSV</button>
-          <button class="btn" :disabled="!filteredGames.length" @click="exportOpen = true">导出 Excel</button>
-        </div>
-      </div>
-      <div class="panel-head">
-        <div class="lib-tabs">
-          <button type="button" class="tab" :class="{ on: libTab === 'owned' }" @click="libTab = 'owned'">
-            自己拥有 {{ rawGames.length }}
-          </button>
-          <button type="button" class="tab" :class="{ on: libTab === 'family' }" @click="libTab = 'family'">
-            家庭共享 {{ familyRaw.length }}
-          </button>
-        </div>
-        <span v-if="libTab === 'owned'">筛选后 {{ filteredGames.length }} 款</span>
-        <span v-else>筛选后 {{ filteredGames.length }} 款</span>
-      </div>
-      <div v-if="steampyMatchJob.busy && steampyMatchJob.progress" class="price-progress">
-        <ProgressBar
-          :current="steampyMatchJob.progress.current || 0"
-          :total="steampyMatchJob.progress.total || 0"
-          :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
-        />
-      </div>
-      <div v-if="filteredGames.length" class="toolbar">
-        <span class="pick-count">已选 {{ selectedCount }}/{{ PRICE_COMPARE_MAX }}</span>
-        <button type="button" class="btn" :disabled="!selectedCount" @click="clearSelected">清空</button>
-        <button
-          type="button"
-          class="btn"
-          :disabled="!!compareHint"
-          :title="compareHint"
-          @click="startCompare"
-        >跨区对照</button>
-        <button
-          v-if="steampyHasToken"
-          type="button"
-          class="btn"
-          :disabled="!selectedCount || steampyMatchJob.busy"
-          title="勾选游戏后查询 SteamPy CDK 价"
-          @click="startCdkMatch"
-        >查 CDK 价</button>
-        <span v-else class="muted" title="在账号管理填写 SteamPy token 后可查 CDK 价">CDK 需在账号管理填写 token</span>
-        <button
-          v-if="steampyMatchJob.busy"
-          type="button"
-          class="btn"
-          @click="cancelSteampyMatch"
-        >取消</button>
+        <p v-if="sourceRaw.length && !allGenres.length && !ownedStoreJob.busy && !ownedGenreJob.busy" class="muted">勾选「显示商店信息」或点「补全数据」获取标签。</p>
+        <p v-if="!steampyHasToken" class="muted">在「设置 → SteamPy」填写 token 后可查 CDK 价。</p>
         <div class="extra-group">
-          <span class="extra-label" title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</span>
+          <h2 title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</h2>
           <label
             v-for="cc in extraChoices"
             :key="cc"
@@ -925,8 +890,19 @@ async function exportCSV() {
             />
             {{ compareRegionShort(cc) }}
           </label>
-          <span v-if="extraChoices.length && extraSlotLeft === 0" class="toolbar-note">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
+          <span v-if="extraChoices.length && extraSlotLeft === 0" class="muted">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
         </div>
+        <button class="btn" :disabled="snapshots.length < 2" @click="histOpen = true">历史对比</button>
+      </aside>
+      <section class="ledger-results" aria-label="游戏列表">
+      <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
+      <div v-if="steampyMatchJob.busy" class="price-progress">
+        <ProgressBar v-if="steampyMatchJob.progress"
+          :current="steampyMatchJob.progress.current || 0"
+          :total="steampyMatchJob.progress.total || 0"
+          :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
+        />
+        <button type="button" class="btn" @click="cancelSteampyMatch">取消</button>
       </div>
       <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
       <div v-if="libTab === 'family' && !familyRaw.length" class="empty-state">
@@ -947,20 +923,20 @@ async function exportCSV() {
                   :checked="headerOn"
                   :indeterminate.prop="headerIndet"
                   :disabled="!filteredGames.length"
-                  :title="headerTitle"
+                  :title="headerTitle" :aria-label="headerTitle"
                   @change="onHeaderCheck"
                 />
               </th>
-              <th style="width:48px"></th>
-              <th class="sortable name-col" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
-              <th v-if="libTab === 'family'" style="width:140px">拥有者</th>
+              <th></th>
+              <th class="name-col"><button class="sortable" @click="toggleSort('name')">游戏{{ sortMark('name') }}</button></th>
+              <th v-if="libTab === 'family'">拥有者</th>
+              <th><button class="sortable" @click="toggleSort('playtimeForever')">时长{{ sortMark('playtimeForever') }}</button></th>
+              <th v-if="showStore"><button class="sortable" @click="toggleSort('priceCents')">价格{{ sortMark('priceCents') }}</button></th>
+              <th v-if="steampyHasToken">CDK</th>
+              <th v-if="showReviews"><button class="sortable" @click="toggleSort('totalReviews')">总评{{ sortMark('totalReviews') }}</button></th>
+              <th v-if="showReviews"><button class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</button></th>
+              <th><button class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</button></th>
               <th class="tags-col">标签</th>
-              <th style="width:120px" class="sortable" @click="toggleSort('playtimeForever')">时长{{ sortMark('playtimeForever') }}</th>
-              <th v-if="showStore" style="width:160px" class="sortable" @click="toggleSort('priceCents')">价格{{ sortMark('priceCents') }}</th>
-              <th v-if="steampyHasToken" style="width:110px">CDK</th>
-              <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('totalReviews')">总评{{ sortMark('totalReviews') }}</th>
-              <th v-if="showReviews" style="width:88px" class="sortable" @click="toggleSort('reviewRate')">好评率{{ sortMark('reviewRate') }}</th>
-              <th style="width:150px" class="sortable" @click="toggleSort('rtimeLastPlayed')">上次游玩{{ sortMark('rtimeLastPlayed') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -975,7 +951,7 @@ async function exportCSV() {
               @contextmenu="onRowContext($event, g)"
             >
               <td class="col-check" @click.stop>
-                <input type="checkbox" :checked="isPicked(g.appId)" @change="onRowCheck(g.appId, $event)" />
+                <input type="checkbox" :aria-label="`选择 ${g.name || g.appId}`" :checked="isPicked(g.appId)" @change="onRowCheck(g.appId, $event)" />
               </td>
               <td>
                 <img v-if="g.imgIconUrl" class="game-icon" :src="iconURL(g.appId, g.imgIconUrl)" :alt="g.name" width="32" height="32" loading="lazy" decoding="async" />
@@ -989,18 +965,6 @@ async function exportCSV() {
                 <span v-if="rowRegionLocked(g)" class="tag lock">锁区</span>
               </td>
               <td v-if="libTab === 'family'" class="muted nowrap">{{ ownerText(g) || '—' }}</td>
-              <td class="tags-cell" :title="tagsTitle(g.appId) || undefined">
-                <span v-if="genrePending(g.appId) && !genreIgnored(g.appId)">补全中</span>
-                <span v-else-if="genreIgnored(g.appId)">—</span>
-                <span v-else-if="genreKind(g.appId) === 'region'" :title="REGION_TIP">{{ REGION_LABEL }}</span>
-                <span v-else-if="genreKind(g.appId) === 'nodata'" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
-                <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || FETCH_FAIL_LABEL">{{ FETCH_FAIL_LABEL }}</span>
-                <span v-else-if="!genresOf(g.appId).length" class="muted">—</span>
-                <span v-else class="tag-chips">
-                  <span v-for="t in tagChips(g.appId).shown" :key="t" class="tag-chip">{{ t }}</span>
-                  <span v-if="tagChips(g.appId).more" class="tag-more">+{{ tagChips(g.appId).more }}</span>
-                </span>
-              </td>
               <td class="nowrap">{{ formatPlaytime(g.playtimeForever) }}</td>
               <td v-if="showStore" class="nowrap">
                 <span v-if="storePending(g) && !storeIgnored(g)" class="muted">{{ ownedStoreJob.busy ? '补全中' : '—' }}</span>
@@ -1060,6 +1024,18 @@ async function exportCSV() {
                 </span>
               </td>
               <td class="nowrap">{{ lastPlayedText(g) }}</td>
+              <td class="tags-cell" :title="tagsTitle(g.appId) || undefined">
+                <span v-if="genrePending(g.appId) && !genreIgnored(g.appId)">补全中</span>
+                <span v-else-if="genreIgnored(g.appId)">—</span>
+                <span v-else-if="genreKind(g.appId) === 'region'" :title="REGION_TIP">{{ REGION_LABEL }}</span>
+                <span v-else-if="genreKind(g.appId) === 'nodata'" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
+                <span v-else-if="isGenreFailed(g.appId)" class="fail-cell" :title="recOf(g.appId)?.failReason || FETCH_FAIL_LABEL">{{ FETCH_FAIL_LABEL }}</span>
+                <span v-else-if="!genresOf(g.appId).length" class="muted">—</span>
+                <span v-else class="tag-chips">
+                  <span v-for="t in tagChips(g.appId).shown" :key="t" class="tag-chip">{{ t }}</span>
+                  <span v-if="tagChips(g.appId).more" class="tag-more">+{{ tagChips(g.appId).more }}</span>
+                </span>
+              </td>
             </tr>
             <tr v-if="padBottom" class="virt-pad" aria-hidden="true">
               <td :colspan="colCount" :style="{ height: padBottom + 'px' }"></td>
@@ -1067,6 +1043,25 @@ async function exportCSV() {
           </tbody>
         </table>
       </div>
+      </section>
+      </div>
+      <footer class="leaf-foot ledger-actions">
+        <span v-if="exportMode" aria-live="polite">导出筛选结果 {{ filteredGames.length }} 款</span>
+        <span v-else aria-live="polite">共 {{ filteredGames.length }} 款 · 已选 {{ selectedCount }}/{{ PRICE_COMPARE_MAX }}</span>
+        <template v-if="exportMode">
+          <button class="btn" :disabled="!filteredGames.length" @click="exportJSON">导出 JSON</button>
+          <button class="btn" :disabled="!filteredGames.length" @click="exportCSV">导出 CSV</button>
+          <button class="btn" :disabled="!filteredGames.length" @click="exportOpen = true">导出 Excel</button>
+        </template>
+        <template v-else>
+          <button v-if="selectedCount" class="btn" @click="clearSelected">清空</button>
+          <button v-else class="btn" :disabled="!filteredGames.length" @click="selected = selectFiltered(filteredGames)">{{ filteredGames.length > PRICE_COMPARE_MAX ? headerTitle : '全选' }}</button>
+          <button class="btn" :disabled="!enrichAppIds().length" title="补全价格与标签" @click="startGenres">补全数据</button>
+          <button class="btn" :disabled="!!compareHint" :title="compareHint" @click="startCompare">跨区对照</button>
+          <button v-if="steampyHasToken" class="btn" :disabled="!selectedCount || steampyMatchJob.busy" title="勾选游戏后查询 SteamPy CDK 价" @click="startCdkMatch">查 CDK 价</button>
+        </template>
+        <button class="btn primary" :aria-expanded="exportMode" @click="exportMode = !exportMode">{{ exportMode ? '返回筛选' : '导出设置' }}</button>
+      </footer>
     </template>
 
     <ExportPicker
@@ -1144,55 +1139,56 @@ async function exportCSV() {
 </template>
 
 <style scoped>
-.panel { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.toolbar.sub { padding-top: 8px; }
-.toolbar.chips { padding-top: 8px; gap: 8px; }
+.ledger-search { display: flex; align-items: center; margin-left: auto; gap: 8px; font-size: 13px; }
+.ledger-search input { width: clamp(160px, 18vw, 280px); }
+.owned-ledger .ledger-grid {
+  display: grid;
+  grid-template-columns: clamp(192px, 23%, 260px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--pad);
+  overflow: hidden;
+}
+.conditions, .ledger-results { min-width: 0; overflow: auto; font-size: 13px; color: var(--ink); }
+.conditions { padding: 0 4px 8px 0; scrollbar-gutter: stable; }
+.conditions h2 { margin: 0; padding: 12px 0 4px; font-size: 15px; }
+.conditions label { min-height: 44px; border-bottom: 1px solid var(--line); }
+.conditions p { margin: 8px 0; }
+.ledger-results { display: flex; flex-direction: column; }
+.ledger-results > :deep(.compare) { flex-shrink: 0; margin: 4px 0; max-height: 45%; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; }
 .filter-chip { font-size: var(--fs-sm); cursor: pointer; }
 .filter-chip:hover { border-color: var(--accent); }
-.search-input { min-width: 180px; flex: 1; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .check.extra { display: inline-flex; font-size: 12px; font-weight: 400; color: var(--muted); }
 .check.extra.dim { opacity: 0.55; cursor: not-allowed; }
-.pick-count,
-.extra-label,
-.toolbar-note { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.extra-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 4px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
-}
-.col-check { width: 36px; text-align: center; }
-.min-pt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.min-pt input, .min-pt select { width: 92px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
-.min-pt select.genre-filter { width: 120px; }
-.export-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-.panel-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.lib-tabs { display: flex; gap: 6px; }
-.tab { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 650; color: var(--muted); }
-.tab.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-.price-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.extra-group { display: flex; flex-wrap: wrap; gap: 0 8px; margin-bottom: 8px; }
+.extra-group h2 { width: 100%; }
+.min-pt { display: grid; grid-template-columns: 40% minmax(0, 1fr); align-items: center; gap: 4px; }
+.min-pt.scope { grid-template-columns: 3em minmax(0, 1fr); }
+.min-pt input, .min-pt select { width: 100%; min-width: 0; font-size: inherit; padding-inline: 4px; }
+.ledger-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: 13px; }
+.ledger-actions span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-cell { display: inline-flex; align-items: center; gap: 6px; }
 .tag.cc { background: var(--accent-soft); color: var(--accent); }
 .price-progress { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
 .price-progress :deep(.progress-wrap) { margin-bottom: 8px; flex: 1; }
-.table-wrap { flex: 1; min-height: 0; min-width: 0; overflow: auto; overflow-anchor: none; }
+.table-wrap { flex: 1; min-height: 140px; min-width: 0; overflow: auto; overflow-anchor: none; }
 .data-table { min-width: 100%; border-collapse: separate; border-spacing: 0; }
 .data-table th,
-.data-table td { vertical-align: middle; }
+.data-table td { vertical-align: middle; padding: 0 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.data-table th { background: var(--paper); color: var(--ink); height: 44px; }
+.data-table .col-check { width: 36px; text-align: center; }
+.data-table input { accent-color: var(--pine); }
 .data-table tbody tr { height: 52px; }
-.data-table tbody tr.even { background: var(--surface-2); }
+.data-table tbody tr:hover { background: color-mix(in srgb, var(--pine) 10%, transparent); }
 .data-table tbody tr.virt-pad,
 .data-table tbody tr.virt-pad:hover { height: auto; background: transparent; }
 .data-table tbody tr.virt-pad td { padding: 0; border: 0; line-height: 0; font-size: 0; }
 .nowrap { white-space: nowrap; }
-.name-col { min-width: 180px; }
-.name-cell { min-width: 180px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.name-cell :deep(.appid-link) { margin-right: 6px; }
-.tags-col { min-width: 148px; }
-.tags-cell { min-width: 148px; max-width: 240px; white-space: nowrap; overflow: hidden; }
+.name-col { min-width: 132px; }
+.name-cell { max-width: clamp(140px, 18vw, 320px); overflow: hidden; text-overflow: ellipsis; }
+.name-cell :deep(.appid-link) { margin-right: 6px; color: var(--ink); }
+.tags-cell { max-width: 240px; overflow: hidden; }
 .tag-chips { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
 .tag-chip {
   display: inline-block;
@@ -1213,7 +1209,7 @@ async function exportCSV() {
 .tag.free { background: var(--success-soft); color: var(--success); }
 .tag.game { background: var(--surface-2); color: var(--muted); }
 .tag.lock { background: var(--surface-2); color: var(--muted); }
-.disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #2e7d32; background: #e8f5e9; padding: 1px 6px; border-radius: 4px; }
+.disc-tag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--success); background: var(--success-soft); padding: 1px 6px; border-radius: 4px; }
 .strike { color: var(--muted); text-decoration: line-through; font-size: 12px; }
 .strike :deep(.now) { font-weight: 400; }
 .fail-cell { color: var(--muted); font-size: 12px; cursor: help; }
@@ -1221,8 +1217,14 @@ async function exportCSV() {
 .rate.good { color: var(--success); }
 .rate.mid { color: var(--warn); }
 .rate.bad { color: var(--danger); }
-.sortable { cursor: pointer; user-select: none; }
-.sortable:hover { color: var(--accent); }
+.sortable { cursor: pointer; user-select: none; font: inherit; color: inherit; padding: 0; min-height: 44px; }
+.sortable:hover { color: var(--page-accent); }
+@media (max-width: 1100px) {
+  .conditions, .ledger-actions, .data-table { font-size: 12px; }
+  .ledger-actions > button { padding-inline: 6px; }
+  .data-table th, .data-table td { padding-inline: 4px; }
+  .game-icon { width: 24px; height: 24px; }
+}
 .data-table tbody tr.hl { outline: 2px solid var(--accent); outline-offset: -2px; }
 .info-banner { margin: 8px 16px 0; }
 .warn-banner.enrich-banner { margin: 8px 16px 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1231,7 +1233,7 @@ async function exportCSV() {
 .warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .empty-state { padding: 32px; text-align: center; color: var(--muted); }
 .muted { color: var(--muted); font-size: 12px; }
-.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 110; }
+.modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); display: grid; place-items: center; z-index: 110; }
 .modal { width: min(720px, 94vw); max-height: 82vh; overflow: auto; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
 .hint { padding: 0 18px 8px; font-size: 12px; color: var(--muted); }

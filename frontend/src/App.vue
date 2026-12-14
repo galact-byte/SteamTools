@@ -32,8 +32,10 @@ import { pushOwnedSnapshot } from './utils/librarySnapshots.js'
 import { resolveSteamName } from './utils/accountCaption.js'
 import { loadMonitorSettings, saveMonitorSettings, shouldNotifyDeal, dealSignature } from './utils/wishlistMonitor.js'
 import { createConfirmState, provideAppServices } from './composables/useAppConfirm.js'
-import AccountBar from './components/AccountBar.vue'
+import JournalLeaves from './components/JournalLeaves.vue'
+import SettingsLeaves from './components/SettingsLeaves.vue'
 import AccountsView from './components/AccountsView.vue'
+import { SETTINGS_TABS } from './utils/journal.js'
 import AppearanceView from './components/AppearanceView.vue'
 import ProfileView from './components/ProfileView.vue'
 import OwnedGamesView from './components/OwnedGamesView.vue'
@@ -60,11 +62,11 @@ import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
 import MiniToolsHost from './components/MiniToolsHost.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
-import TaskCenter from './components/TaskCenter.vue'
+import JournalFrame from './components/JournalFrame.vue'
 import EggMenu from './components/EggMenu.vue'
 import Icon from './components/Icon.vue'
 import { loadWallpaper } from './composables/useWallpaper.js'
-import { loadFxRates, fxEnabled, setFxEnabled, fxUnify, setFxUnify, fxMeta } from './composables/useFx.js'
+import { loadFxRates, fxEnabled, fxMeta } from './composables/useFx.js'
 import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS, labNavGroup } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
@@ -73,7 +75,7 @@ import { COMPARE_PAGE_KIND } from './compareConfigs.js'
 import { MINI_TOOLS, isMiniToolPage, miniNavItems } from './utils/minitools.js'
 
 const fxOn = fxEnabled
-const fxUnifyOn = fxUnify
+const version = __APP_VERSION__
 const fxInfo = fxMeta
 
 const navGroups = [
@@ -153,7 +155,7 @@ const allNavItems = computed(() => {
   return items
 })
 
-const noAccountPages = ['appearance', 'accounts', 'logs', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['appearance', 'accounts', 'logs', 'about', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -166,13 +168,22 @@ const QUERY_API = {
   achievements: 'GetPlayerAchievements', gamestats: 'GetUserStatsForGame',
 }
 
-const page = ref('profile')
+const page = ref('book')
+const journalTools = computed(() => visibleNavGroups.value
+  .filter(g => ['tools', 'utilities', 'adult'].includes(g.id)).flatMap(g => g.items))
+const libraryHint = computed(() => {
+  if (!fromCacheMap.value.owned) return ''
+  const hit = readQueryCache('owned', currentSteamId())
+  if (!hit) return ''
+  const meta = inspectCache(hit, cacheTtlMs('owned'))
+  return `${meta.expired ? '缓存已过期' : '本地缓存'} · ${meta.ageText}`
+})
 const ownedFocus = ref(null)
 const accounts = ref([])
 const activeAccountId = ref('')
 const toasts = ref([])
 const theme = ref(localStorage.getItem('steamtools-theme') || 'light')
-const collapsedGroups = ref({})
+
 const batchProgress = ref(null)
 const comparePrefill = ref('')
 const compareKind = ref('library')
@@ -196,57 +207,59 @@ provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
 const pageTitle = computed(() => allNavItems.value.find(n => n.id === page.value)?.label || '')
 const pageIcon = computed(() => allNavItems.value.find(n => n.id === page.value)?.icon || '')
 const pageBusy = computed(() => !!loading.value[page.value])
-const needsAccount = computed(() => !noAccountPages.includes(page.value))
-const showQueryBar = computed(() => {
-  if (page.value === 'dashboard' || page.value === 'gamestats') return false
-  if (multiAccountPages.includes(page.value)) return false
-  if (page.value === 'achievements') return true
-  return needsAccount.value && !selfQueryPages.includes(page.value)
+const settingsSection = computed(() => SETTINGS_TABS.find(t => page.value === `prefs-${t.id}`)?.id)
+const needsAccount = computed(() => !settingsSection.value && !noAccountPages.includes(page.value))
+const playerPages = [...navGroups[0].items, navGroups[1].items.find(i => i.id === 'recent')]
+const playerLeaf = computed(() => playerPages.some(item => item.id === page.value))
+const toolPages = computed(() => journalTools.value.filter(i => !['achievements', 'minitools'].includes(i.id)))
+const toolLeaf = computed(() => toolPages.value.some(i => i.id === page.value) || LAB_NAV_ITEMS.some(i => i.id === page.value))
+const accountLabel = computed(() => {
+  const account = accounts.value.find(a => a.id === activeAccountId.value)
+  return account?.steamName || account?.label || account?.steamId || ''
 })
+function openSettings(id) {
+  page.value = SETTINGS_TABS.some(t => t.id === id) ? `prefs-${id}` : id
+}
 const statusText = computed(() => {
   if (batchProgress.value?.total) {
     return `${batchProgress.value.message || '处理中'} (${batchProgress.value.current}/${batchProgress.value.total})`
   }
-  if (!needsAccount.value) return '无需登录 · 数据仅本地查询'
-  return '无需登录 · 资料需公开 · 数据仅本地查询'
+  if (cacheHint.value) return `${cacheHint.value.expired ? '缓存已过期' : '本地缓存'} · ${cacheHint.value.ageText}`
+  return fxOn.value ? fxInfo.value.warning || '汇率仅供参考，以 Steam 结算为准。' : ''
 })
 
-function groupContainsPage(group) {
-  return !!group?.items?.some(i => i.id === page.value)
-}
-function isGroupCollapsed(groupId) {
-  if (groupContainsPage(visibleNavGroups.value.find(g => g.id === groupId))) return false
-  return collapsedGroups.value[groupId] !== false
-}
-function toggleGroup(groupId) {
-  collapsedGroups.value = { ...collapsedGroups.value, [groupId]: !isGroupCollapsed(groupId) }
+function queryLibrary() {
+  return runQuery('owned', () => GetOwnedGames())
 }
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', theme.value === 'dark' ? 'dark' : 'light')
   localStorage.setItem('steamtools-theme', theme.value)
 }
-function toggleTheme() {
-  theme.value = theme.value === 'dark' ? 'light' : 'dark'
-  applyTheme()
-}
 
-watch(activeAccountId, (id) => setTaskAccount(id), { immediate: true })
 
-watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, (now, prev) => {
+// 切换或编辑账号时使旧请求失效，避免晚到结果写回新账号缓存。
+watch(() => `${activeAccountId.value}:${currentSteamId()}`, () => {
+  setTaskAccount(activeAccountId.value)
+  for (const id of [...cacheablePages, ...appCachePages]) {
+    invalidateQuery(id)
+    clearPageState(id)
+  }
+  lastAppIdMap.value = {}
+  ownedFocus.value = null
+  const sid = currentSteamId()
+  if (!sid) return
+  for (const id of ['owned', 'profile']) {
+    const hit = readQueryCache(id, sid)
+    if (hit) {
+      setResult(id, hit.data)
+      fromCacheMap.value[id] = true
+    }
+  }
+}, { immediate: true, flush: 'sync' })
+
+watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, () => {
   const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
   if (lab && (!egg.labNav[lab.id] || (lab.secret && !egg.adultUnlock))) leaveLabPage()
-  if (now === prev) return
-  const next = { ...collapsedGroups.value }
-  let changed = false
-  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock) && labNavGroup(i) === 'tools')) {
-    next.tools = false
-    changed = true
-  }
-  if (LAB_NAV_ITEMS.some(i => egg.labNav[i.id] && egg.adultUnlock && labNavGroup(i) === 'adult')) {
-    next.adult = false
-    changed = true
-  }
-  if (changed) collapsedGroups.value = next
 })
 
 watch(page, (p, prev) => {
@@ -260,11 +273,8 @@ watch(page, (p, prev) => {
     page.value = removedPages[p]
     return
   }
-  visibleNavGroups.value.forEach(g => {
-    if (g.items.some(i => i.id === p)) collapsedGroups.value = { ...collapsedGroups.value, [g.id]: false }
-  })
   if (prev && prev !== p) {
-    setLoading(prev, false)
+    if (!inflightQueries.has(prev)) setLoading(prev, false)
     batchProgress.value = null
     bumpPage(p)
   }
@@ -785,9 +795,9 @@ async function handleChartsQuery(silent) {
     }
   }
 }
-function goManage() { page.value = 'accounts' }
+
 function leaveLabPage() {
-  page.value = accounts.value.length ? 'owned' : 'accounts'
+  page.value = 'tools'
 }
 function openOwnedFromStats(filter) {
   ownedFocus.value = { ...(filter || {}), t: Date.now() }
@@ -855,6 +865,7 @@ async function openProfileNav(target, extra) {
 
 function refreshCurrentPage() {
   const id = page.value
+  if (['book', 'list', 'stats', 'shelf'].includes(id)) return queryLibrary()
   if (id === 'players') {
     handleChartsQuery(false)
     return
@@ -879,7 +890,7 @@ function refreshCurrentPage() {
     smisView.value?.loadList?.(1)
     return
   }
-  if (id === 'accounts') {
+  if (id === 'accounts' || settingsSection.value) {
     loadAccounts()
     return
   }
@@ -961,13 +972,11 @@ onMounted(async () => {
   await hydrateEggSettings()
   bindTaskToast(showToast)
   ensureTaskSystem()
-  navGroups.forEach(g => { collapsedGroups.value[g.id] = true })
   offBatchProgress = EventsOn('batch-progress', onBatchProgress)
   window.addEventListener('keydown', onKeydown, true)
   try {
     await loadAccounts()
-    if (!accounts.value.length) page.value = 'accounts'
-    else {
+    if (accounts.value.length) {
       hydrateFromCache(page.value)
       if (page.value === 'players') enterChartsPage()
       if (page.value === 'news') enterNewsPage()
@@ -991,143 +1000,27 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <div class="app-bg" aria-hidden="true"></div>
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <img src="/steam-icon.svg" alt="" class="brand-icon" />
-        </div>
-        <div>
-          <div class="brand-name">SteamTools</div>
-          <div class="brand-sub">Steam 本地查询</div>
-        </div>
-      </div>
-
-      <nav class="nav">
-        <button type="button" class="nav-item pinned" :class="{ active: page === 'appearance' }" @click="page = 'appearance'">
-          <span class="nav-icon"><Icon name="image" :size="17" /></span><span>外观</span>
-        </button>
-        <button
-          class="nav-item pinned"
-          :class="{ active: page === accountsNav.id }"
-          @click="page = accountsNav.id"
-        >
-          <span class="nav-icon"><Icon :name="accountsNav.icon" :size="17" /></span>
-          <span>{{ accountsNav.label }}</span>
-        </button>
-        <button
-          class="nav-item pinned"
-          :class="{ active: page === logsNav.id }"
-          @click="page = logsNav.id"
-        >
-          <span class="nav-icon"><Icon :name="logsNav.icon" :size="17" /></span>
-          <span>{{ logsNav.label }}</span>
-        </button>
-
-        <div v-for="group in visibleNavGroups" :key="group.id" class="nav-group">
-          <button type="button" class="nav-group-head" @click="toggleGroup(group.id)">
-            <span class="group-chevron" :class="{ open: !isGroupCollapsed(group.id) }">›</span>
-            <span>{{ group.label }}</span>
-          </button>
-          <div v-show="!isGroupCollapsed(group.id)" class="nav-group-items">
-            <button
-              v-for="item in group.items"
-              :key="item.id"
-              class="nav-item nested"
-              :class="{ active: page === item.id, lab: LAB_NAV_ITEMS.some(i => i.id === item.id) }"
-              @click="page = item.id"
-            >
-              <span class="nav-icon"><Icon :name="item.icon" :size="17" /></span>
-              <span>{{ item.label }}</span>
+    <JournalFrame v-model="page" :accounts="accounts" :active-id="activeAccountId" :tools="journalTools"
+      :dark="theme === 'dark'" :results="results" :busy="!!loading.owned" :error="errors.owned" :hint="libraryHint"
+      @query="queryLibrary" @batch="openOwnedFromStats" @credit="handleCreditClick"
+      @compare="kind => { compareKind = kind; page = 'compare' }">
+      <template #notice>
+        <span v-if="statusText" role="status">{{ statusText }}</span>
+        <button v-if="cacheHint && !pageBusy" @click="refreshCurrentPage">刷新</button>
+      </template>
+      <section class="content">
+        <JournalLeaves :page="page" :title="pageTitle" :icon="pageIcon" :player="playerLeaf"
+          :entries="playerLeaf ? playerPages : toolLeaf ? toolPages : null"
+          :accounts="accounts" :active-id="activeAccountId" @change="handleAccountChange"
+          @navigate="page = $event" @toast="showToast">
+          <template #query>
+            <button v-if="playerLeaf && page !== 'dashboard'" class="btn ghost" :disabled="pageBusy" @click="handleQuery(false)">
+              <Icon name="refresh" :size="15" />{{ pageBusy ? '查询中' : '查询' }}
             </button>
-          </div>
-        </div>
-      </nav>
-
-      <div class="sidebar-credit">
-        <span class="credit-name" @click="handleCreditClick">作者 SingSing</span>
-      </div>
-    </aside>
-
-    <div class="main-col">
-      <main class="main">
-        <header class="topbar">
-          <div>
-            <h1><Icon v-if="pageIcon" :name="pageIcon" :size="22" class="page-ico" /><span>{{ pageTitle }}</span></h1>
-            <p class="top-sub">
-              <template v-if="page === 'accounts'">统一管理 SteamID 与 Web API Key</template>
-              <template v-else-if="page === 'appearance'">调整主题与工作区背景，浏览在线壁纸</template>
-              <template v-else-if="page === 'logs'">本机保存的查询、导出与账号操作记录，不会上传</template>
-              <template v-else-if="page === 'gamestats'">基于当前账号游戏库的本地统计分析，补全价格/标签/评测后可展开更多维度</template>
-              <template v-else-if="multiAccountPages.includes(page)">在本页勾选已保存账号发起比对，任务在后台运行，可随时切换页面</template>
-              <template v-else-if="page === 'players'">无需账号与 Web API Key，获取 Steam 官方公开榜单数据，支持刷新。</template>
-              <template v-else-if="page === 'news'">无需账号与 Web API Key，获取 Steam 官方公开平台新闻，支持刷新。</template>
-              <template v-else-if="page === 'humble'">无需账号与 Web API Key。读取 Humble 当前游戏捆绑，价格跟随站点地区。</template>
-              <template v-else-if="page === 'steampy'">无需 Steam 账号。在账号管理填写 SteamPy token 后浏览国区 CDK 货架，不含下单与取码。</template>
-              <template v-else-if="page === 'smis'">无需账号。实时读取 smis.club 饰品倒余额，仅 CS2 / Dota 2，比例仅供参考。</template>
-              <template v-else-if="page === 'hikari'">无需账号。读取 Hikari Field 官网视觉小说货架，价格为人民币。</template>
-              <template v-else-if="page === 'steamgal'">无需账号。读取 SteamGalgame 公开目录，含首页、折扣中与免费。</template>
-              <template v-else-if="page === 'dlsite'">无需账号。读取 DLsite 公开商品：新作、排行、搜索与番号，不含登录与已购。</template>
-              <template v-else-if="page === 'bannedgames'">无需账号。该分区为 Steam 成人向封禁下架目录，仅限年满 18 岁。</template>
-              <template v-else-if="page === 'storebrowse' || page === 'adultonly'">无需账号与密钥。实验性商店浏览，接口可能限流。</template>
-              <template v-else-if="isMiniToolPage(page)">Steam 小工具。账号相关请求由后端携带 Web API Key，页面不暴露密钥。</template>
-              <template v-else-if="page === 'achievements'">优先使用当前账号已缓存的游戏库选择游戏，也可手动输入游戏编号。游戏未开放成就接口时会失败。</template>
-              <template v-else-if="selfQueryPages.includes(page)">选择账号（如需）并在本页输入游戏编号查询</template>
-              <template v-else>选择账号后点击「查询」</template>
-            </p>
-          </div>
-          <div class="top-actions">
-            <label class="fx-toggle">
-              <input type="checkbox" :checked="fxOn" @change="setFxEnabled($event.target.checked)" />
-              汇率换算
-            </label>
-            <label
-              v-if="fxOn"
-              class="fx-toggle"
-              title="开启后各页价格以人民币为主显示，原币种附在旁边"
-            >
-              <input type="checkbox" :checked="fxUnifyOn" @change="setFxUnify($event.target.checked)" />
-              统一为人民币
-            </label>
-            <TaskCenter :accounts="accounts" />
-            <button type="button" class="theme-toggle" :title="theme === 'dark' ? '切换浅色' : '切换深色'" :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
-              <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" />
-            </button>
-          </div>
-        </header>
-
-        <p v-if="fxOn" class="fx-disclaimer">仅供参考，实际以 Steam 结算为准。汇率为实时参考价，不上传账号数据。</p>
-        <p v-if="fxOn && fxInfo.warning" class="fx-disclaimer warn">{{ fxInfo.warning }}</p>
-
-        <AccountBar
-          v-if="showQueryBar"
-          :accounts="accounts"
-          :active-id="activeAccountId"
-          :busy="pageBusy"
-          :show-query="page !== 'achievements'"
-          :need-account-badge="page === 'achievements'"
-          @change="handleAccountChange"
-          @query="() => handleQuery(false)"
-          @manage="goManage"
-          @toast="showToast"
-        />
-
-        <div
-          v-if="cacheHint"
-          class="cache-notice"
-          :class="{ expired: cacheHint.expired }"
-        >
-          <span v-if="cacheHint.expired">
-            本地缓存已过期（距今 {{ cacheHint.ageText }}），已展示旧数据并尝试后台刷新。
-          </span>
-          <span v-else>
-            当前为本地缓存数据，距今 {{ cacheHint.ageText }}，点击刷新获取最新
-          </span>
-          <button type="button" class="link" @click="refreshCurrentPage">刷新</button>
-        </div>
-
-        <section class="content" :class="{ fill: page === 'owned' }">
+          </template>
           <AccountsView
-            v-if="page === 'accounts'"
+            v-if="page === 'accounts' || settingsSection"
+            :section="settingsSection" @section-change="openSettings"
             @changed="onAccountsChanged"
             @toast="showToast"
             @navigate-compare="navigateToCompare"
@@ -1136,14 +1029,19 @@ onUnmounted(() => {
           />
           <AppearanceView
             v-else-if="page === 'appearance'"
-            :theme="theme"
+            :theme="theme" :account-label="accountLabel" @section-change="openSettings"
             @theme-change="value => { theme = value; applyTheme() }"
             @toast="showToast"
           />
-          <LogsView
-            v-else-if="page === 'logs'"
-            @toast="showToast"
-          />
+          <SettingsLeaves v-else-if="page === 'logs' || page === 'about'" :section="page" :tabs="SETTINGS_TABS" @section-change="openSettings">
+            <LogsView v-if="page === 'logs'" @toast="showToast" />
+            <template v-else>
+              <div class="about-line">当前版本 <b>{{ version }}</b></div>
+              <div class="about-line">开发与维护 <b>Galact</b></div>
+              <div class="about-line">原项目作者 <b>SingSing</b></div>
+              <div class="about-line">项目仓库 <b>galact-byte/SteamTools</b></div>
+            </template>
+          </SettingsLeaves>
           <DashboardView
             v-else-if="page === 'dashboard'"
             :accounts="accounts"
@@ -1179,7 +1077,9 @@ onUnmounted(() => {
             :focus="ownedFocus"
             :accounts="accounts"
             @toast="showToast"
-          />
+          >
+            <template #query><button class="btn ghost" :disabled="pageBusy" @click="queryLibrary">{{ pageBusy ? '查询中' : '查询' }}</button></template>
+          </OwnedGamesView>
           <CompareHub
             v-else-if="page === 'compare'"
             :accounts="accounts"
@@ -1191,6 +1091,7 @@ onUnmounted(() => {
           />
           <AccountInspectView
             v-else-if="page === 'inspect'"
+            @navigate="page = $event"
             :accounts="accounts"
             :prefill-ids="comparePrefill"
             @toast="showToast"
@@ -1210,7 +1111,9 @@ onUnmounted(() => {
             :account-id="activeAccountId"
             :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
             @toast="showToast"
-          />
+          >
+            <template #query><button class="btn ghost" :disabled="pageBusy" @click="handleQuery(false)">{{ pageBusy ? '查询中' : '查询' }}</button></template>
+          </WishlistView>
           <BadgesView
             v-else-if="page === 'badges'"
             :result="results.badges"
@@ -1227,6 +1130,7 @@ onUnmounted(() => {
             :initial-app-id="lastAppIdMap.achievements || ''"
             :steam-id="currentSteamId()"
             :owned-result="results.owned"
+            @navigate="page = $event"
             @query-app="handleAchievementsQuery"
             @toast="showToast"
           />
@@ -1245,6 +1149,7 @@ onUnmounted(() => {
             :initial-app-id="lastAppIdMap.gamestats || ''"
             @change-account="handleAccountChange"
             @refresh-owned="() => runQuery('owned', () => GetOwnedGames())"
+            @navigate="page = $event"
             @query-single="handleGameStatsQuery"
             @open-owned="openOwnedFromStats"
             @toast="showToast"
@@ -1334,14 +1239,10 @@ onUnmounted(() => {
             @toast="showToast"
             @leave="leaveLabPage"
           />
-        </section>
-      </main>
+        </JournalLeaves>
+      </section>
 
-      <footer class="statusbar">
-        <span>{{ statusText }}</span>
-        <span v-if="batchProgress?.steamId" class="status-detail">{{ batchProgress.steamId }}</span>
-      </footer>
-    </div>
+    </JournalFrame>
 
     <div v-if="toasts.length" class="toast-stack">
       <div v-for="t in toasts" :key="t.id" class="toast">{{ t.msg }}</div>
@@ -1362,8 +1263,7 @@ onUnmounted(() => {
 
 <style scoped>
 .shell {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr;
+  position: relative;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -1390,315 +1290,6 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--bg-solid) calc(var(--wp-mask, 0.82) * 100%), transparent);
 }
 html:not(.has-wallpaper) .app-bg { display: none; }
-.sidebar, .main-col { position: relative; z-index: 1; }
-html.has-wallpaper .topbar { position: relative; z-index: 1; }
-
-.main-col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--surface-2);
-  color: var(--text);
-  padding: 20px 14px;
-  border-right: 1px solid var(--border);
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.brand {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 4px 8px 16px;
-  flex-shrink: 0;
-}
-
-.brand-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  overflow: hidden;
-  flex-shrink: 0;
-  background: var(--sidebar-mark-bg);
-}
-
-.brand-icon {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.brand-name { font-size: 16px; font-weight: 700; }
-.brand-sub { font-size: 12px; opacity: 0.65; margin-top: 2px; }
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-}
-
-.nav-group { margin-top: 4px; }
-
-.nav-group-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin-top: 6px;
-  padding: 8px 10px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  text-align: left;
-  border-top: 1px solid var(--border);
-}
-
-.nav-group-head:hover { color: var(--text); }
-
-.group-chevron {
-  display: inline-block;
-  transition: transform 0.15s;
-  font-size: 14px;
-}
-
-.group-chevron.open { transform: rotate(90deg); }
-
-.nav-group-items {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  transition: background 0.15s, color 0.15s;
-  position: relative;
-}
-
-.nav-item.nested { padding-left: 22px; font-size: 12.5px; }
-
-.nav-item.pinned {
-  margin-bottom: 6px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.nav-item:hover {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text);
-}
-
-.nav-item.active {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.nav-item.active::before {
-  content: '';
-  position: absolute;
-  left: -14px;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.nav-icon {
-  width: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-  opacity: 0.9;
-}
-.nav-item.active .nav-icon { opacity: 1; color: var(--accent); }
-.nav-item:hover .nav-icon { color: var(--accent); }
-
-.sidebar-credit {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 8px 2px;
-  font-size: 10px;
-  line-height: 1.45;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.credit-name { cursor: inherit; }
-
-.main {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(1200px 400px at 10% -10%, rgba(102,192,244,0.08), transparent 55%),
-    var(--bg);
-}
-
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 18px 28px 6px;
-  flex-shrink: 0;
-}
-
-.topbar h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 22px;
-  font-weight: 700;
-}
-.topbar h1 .page-ico {
-  color: var(--accent);
-  flex: 0 0 auto;
-}
-
-.top-sub {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.top-actions { display: flex; align-items: center; gap: 12px; }
-.fx-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 600;
-}
-.fx-disclaimer {
-  margin: 0 28px 8px;
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.4;
-  flex-shrink: 0;
-}
-.fx-disclaimer.warn { color: var(--warn); }
-
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  line-height: 1;
-  transition: background 0.15s, color 0.15s;
-}
-.theme-toggle:hover { color: var(--text); }
-
-.theme-toggle:hover { background: var(--surface-2); }
-
-.cache-notice {
-  margin: 0 28px 10px;
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: var(--warn-soft);
-  border: 1px solid var(--warn);
-  color: var(--warn);
-  font-size: 12px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-
-.cache-notice.expired {
-  background: var(--danger-soft);
-  border-color: var(--danger-border);
-  color: var(--danger);
-}
-
-.cache-notice .link {
-  margin-left: auto;
-  color: var(--accent);
-  background: none;
-  border: none;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.content {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  padding: 0 28px 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.content > * {
-  flex: 1 0 auto;
-  min-width: 0;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.content.fill {
-  overflow: hidden;
-}
-.content.fill > * {
-  flex: 1 1 0%;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.statusbar {
-  height: var(--statusbar-h);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 16px;
-  font-size: 11px;
-  color: var(--muted);
-  background: var(--surface);
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.status-detail {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 10px;
-  opacity: 0.75;
-}
 
 .toast-stack {
   position: fixed;

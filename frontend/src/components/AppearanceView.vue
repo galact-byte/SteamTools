@@ -1,10 +1,15 @@
 <script setup>
 import { ref, nextTick, onBeforeUnmount } from 'vue'
 import Icon from './Icon.vue'
+import SettingsLeaves from './SettingsLeaves.vue'
+import { SETTINGS_TABS } from '../utils/journal.js'
 import { wallpaper, applyOnlineWallpaper, pickWallpaperImage, clearWallpaper, setMask, setBlur, setPanel, setFillMode, setEnabled } from '../composables/useWallpaper.js'
 
-defineProps({ theme: { type: String, default: 'light' } })
-const emit = defineEmits(['toast', 'theme-change'])
+defineProps({
+  theme: { type: String, default: 'light' },
+  accountLabel: { type: String, default: '' },
+})
+const emit = defineEmits(['toast', 'theme-change', 'section-change'])
 const error = ref('')
 const busy = ref(false)
 const applyingId = ref('')
@@ -83,24 +88,20 @@ async function changeImage(remove = false) {
 </script>
 
 <template>
-  <div class="appearance-view">
-    <section class="panel appearance-section">
-      <h2>主题外观</h2>
-      <p class="hint">选择浅色或深色，背景遮罩与面板颜色会跟随主题。</p>
-      <label class="appearance-field">主题模式
-        <select :value="theme" @change="emit('theme-change', $event.target.value)">
-          <option value="light">浅色</option><option value="dark">深色</option>
-        </select>
-      </label>
-    </section>
-    <section class="panel appearance-section">
-      <h2>工作区背景</h2>
-      <p class="hint">在整个工作区背后显示图片，侧栏与内容面板透出背景。支持 PNG、JPEG、静态 WebP，最大 16 MB。</p>
+  <SettingsLeaves section="appearance" :tabs="SETTINGS_TABS" :account-label="accountLabel" @section-change="emit('section-change', $event)">
+    <div class="appearance-view">
+      <div class="appearance-actions">
+        <button type="button" class="btn ghost theme-toggle" @click="emit('theme-change', theme === 'dark' ? 'light' : 'dark')">
+          <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" />{{ theme === 'dark' ? '切换浅色' : '切换深色' }}
+        </button>
+      </div>
+      <h3>工作区背景</h3>
       <div class="appearance-actions">
         <button type="button" class="btn" :disabled="busy" @click="changeImage()"><Icon name="image" :size="16" />{{ wallpaper.file ? '更换图片' : '选择图片' }}</button>
         <button ref="marketTrigger" type="button" class="btn" :disabled="busy" @click="openMarket">壁纸市场</button>
         <button type="button" class="btn" :disabled="busy || !wallpaper.file" @click="changeImage(true)">移除图片</button>
       </div>
+      <p class="hint">支持 PNG、JPEG、静态 WebP，最大 16 MB。</p>
       <p v-if="error" role="alert" class="appearance-error">{{ error }}</p>
       <template v-if="wallpaper.file">
         <label class="appearance-check"><input type="checkbox" :checked="wallpaper.enabled" @change="setEnabled($event.target.checked)" />启用背景图片</label>
@@ -115,13 +116,13 @@ async function changeImage(remove = false) {
         </label>
         <label class="appearance-slider">面板不透明度 {{ Math.round(wallpaper.panel * 100) }}%
           <input type="range" min="15" max="100" step="5" :value="Math.round(wallpaper.panel * 100)" :disabled="!wallpaper.enabled" @input="setPanel($event.target.value / 100)" />
-          <span class="hint">控制侧栏与内容面板，越低透出的背景越多。</span>
+          <span class="hint">数值越低，透过书页看到的背景越清晰。</span>
         </label>
         <label class="appearance-slider">图片模糊 {{ wallpaper.blur }}px
           <input type="range" min="0" max="20" step="1" :value="wallpaper.blur" :disabled="!wallpaper.enabled" @input="setBlur($event.target.value)" />
         </label>
       </template>
-    </section>
+    </div>
     <Teleport to="body">
     <div v-if="marketOpen" class="modal-backdrop" @click.self="closeMarket" @keydown.esc.stop.prevent="closeMarket" @keydown="trapMarketFocus">
     <section ref="marketDialog" class="modal market-modal appearance-section" role="dialog" aria-modal="true" aria-labelledby="market-title" :aria-busy="marketBusy">
@@ -134,18 +135,22 @@ async function changeImage(remove = false) {
     </section>
     </div>
     </Teleport>
-  </div>
+  </SettingsLeaves>
 </template>
 
 <style scoped>
-.appearance-view { display: grid; gap: 16px; max-width: 1040px; margin-inline: auto; }
+.appearance-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 8px; }
+.appearance-view h3 { font-size: 15px; margin: 0; }
+.appearance-actions:first-child { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.theme-toggle { color: var(--page-accent); padding-inline: 4px; }
 .appearance-section { padding: 24px; display: grid; align-content: start; gap: 16px; min-width: 0; }
 h2 { margin: 0; font-size: 16px; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.appearance-field, .appearance-slider { display: grid; gap: 8px; font-size: 13px; }
-.appearance-field select { width: min(100%, 280px); }
+.appearance-field, .appearance-slider { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; font-size: 13px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.appearance-slider .hint { grid-column: 1 / -1; }
+.appearance-field select { min-width: 0; width: min(100%, 280px); justify-self: end; }
 .appearance-actions, .appearance-check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.appearance-slider input { width: 100%; }
+.appearance-slider input { width: 100%; min-width: 0; accent-color: var(--pine); }
 .appearance-error { color: var(--danger); }
 .market-toolbar, .market-pages { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .market-toolbar input { flex: 1 1 220px; }

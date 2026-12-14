@@ -2,30 +2,15 @@
 import { computed } from 'vue'
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime'
 import AccountSelect from './AccountSelect.vue'
+import Icon from './Icon.vue'
 
-const props = defineProps({
-  accounts: { type: Array, default: () => [] },
-  activeId: { type: String, default: '' },
-  busy: { type: Boolean, default: false },
-  showQuery: { type: Boolean, default: true },
-  needAccountBadge: { type: Boolean, default: false },
-})
-
-const emit = defineEmits(['change', 'query', 'manage', 'toast'])
-
-const activeAccount = computed(() =>
-  props.accounts.find(a => a.id === props.activeId) || props.accounts[0] || null
-)
-
-function onChange(id) {
-  emit('change', id)
-}
-
+const props = defineProps({ accounts: Array, activeId: String })
+const emit = defineEmits(['change', 'manage', 'toast'])
+const account = computed(() => props.accounts.find(a => a.id === props.activeId))
 async function copySteamId() {
-  const id = activeAccount.value?.steamId
-  if (!id) return
+  if (!account.value) return
   try {
-    await ClipboardSetText(id)
+    await ClipboardSetText(account.value.steamId)
     emit('toast', '已复制 SteamID')
   } catch {
     emit('toast', '复制失败')
@@ -34,112 +19,19 @@ async function copySteamId() {
 </script>
 
 <template>
-  <div class="account-bar">
-    <div class="field">
-      <label for="account-select">当前账号</label>
-      <div class="select-row">
-        <span v-if="needAccountBadge" class="attr-badge">需选择账号</span>
-        <AccountSelect
-          :accounts="accounts"
-          :model-value="activeId"
-          :disabled="!accounts.length"
-          @change="onChange"
-        />
-      </div>
-    </div>
-
-    <button
-      type="button"
-      class="icon-btn"
-      title="复制 SteamID"
-      :disabled="!activeAccount?.steamId"
-      @click="copySteamId"
-    >
-      ⧉
-    </button>
-
-    <div class="actions">
-      <button type="button" class="btn" @click="emit('manage')">管理账号</button>
-      <button
-        v-if="showQuery"
-        type="button"
-        class="btn primary"
-        :disabled="busy || !activeAccount?.hasWebKey"
-        @click="emit('query')"
-      >
-        {{ busy ? '查询中…' : '查询' }}
-      </button>
-    </div>
+  <div v-if="account" class="player-card">
+    <AccountSelect :accounts="accounts" :model-value="activeId" @change="emit('change', $event)" />
+    <button type="button" title="复制 SteamID" aria-label="复制 SteamID" @click="copySteamId"><Icon name="clipboard" /></button>
   </div>
+  <button v-else class="btn" @click="emit('manage')">添加账号</button>
 </template>
 
 <style scoped>
-.account-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-  margin: 0 28px 16px;
-  padding: 12px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 320px;
-  flex: 1;
-}
-
-.select-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.select-row :deep(.account-select) {
-  flex: 1;
-  min-width: 0;
-}
-
-.attr-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.icon-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 16px;
-  line-height: 1;
-}
-
-.icon-btn:hover:not(:disabled) { background: var(--surface-2); }
-.icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.actions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}</style>
+.player-card { display: flex; align-items: center; background: color-mix(in srgb,var(--pine) 14%,transparent); padding: 6px; }
+.player-card .account-select { flex: 1; min-width: 0; }
+.player-card :deep(.as-trigger) { background: transparent; border: none; height: auto; padding: 6px; }
+.player-card :deep(.as-title) { font: bold italic calc(var(--letters) * 1.3) var(--num); }
+.player-card :deep(.as-avatar) { width: 44px; height: 44px; border-radius: 3px; }
+.player-card > button { width: 44px; height: 44px; border: 0; background: none; color: var(--ink); }
+.player-card > button:hover { color: var(--page-accent); }
+</style>

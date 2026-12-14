@@ -30,7 +30,7 @@ export async function runSteampyMatch(games) {
   const list = (games || []).slice(0, PRICE_COMPARE_MAX)
   if (!list.length || steampyMatchJob.busy) return
   if (!(await refreshSteampyToken())) {
-    steampyMatchJob.error = '请先在账号管理填写 SteamPy token'
+    steampyMatchJob.error = '请先在「设置 → SteamPy」填写 token'
     return
   }
   steampyMatchJob.cancelRequested = false

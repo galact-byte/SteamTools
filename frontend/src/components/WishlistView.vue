@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import {
   ExportWishlistFromResultJSON,
@@ -45,7 +45,7 @@ import {
   compareBlockReason,
   resetPriceCompare,
 } from '../utils/priceCompareJob.js'
-import SteamIdTagList from './SteamIdTagList.vue'
+import { loadMonitorSettings } from '../utils/wishlistMonitor.js'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
 import PriceText from './PriceText.vue'
@@ -120,12 +120,39 @@ const filteredItems = computed(() => {
 const visibleItems = computed(() => filteredItems.value.slice(0, visibleLimit.value))
 const hasMore = computed(() => filteredItems.value.length > visibleLimit.value)
 const exportRows = computed(() => gamesForPriceExport(filteredItems.value, fetchPrices.value))
-const currentAccount = computed(() => props.accounts.find(a => a.isActive) || props.accounts[0] || null)
-const currentTokens = computed(() => {
-  const a = currentAccount.value
-  if (!a?.steamId) return []
-  return [{ steamId: a.steamId, valid: true, error: '', label: a.label || a.steamId }]
+const activeId = ref(null)
+const batch = ref(false)
+const filtering = ref(false)
+const listBody = ref(null)
+const current = computed(() => {
+  if (props.error) return null
+  return visibleItems.value.find(it => it.appId === activeId.value) || visibleItems.value[0] || null
 })
+const monitor = ref(loadMonitorSettings())
+onActivated(() => { monitor.value = loadMonitorSettings() })
+const monitored = computed(() => monitor.value.enabled && monitor.value.accountIds?.includes(props.accountId))
+const sortOptions = { name: '名称', priority: '优先级', discountPercent: '折扣', dateAdded: '添加日期' }
+
+function priceStatus(item) {
+  if (pricePending(item)) return '补全中'
+  if (storeKind(item) === 'region') return REGION_LABEL
+  if (storeKind(item) === 'nodata') return NODATA_LABEL
+  if (item.unsupported) return '该区服暂不支持'
+  return ''
+}
+
+function priceTip(item) {
+  if (storeKind(item) === 'region') return REGION_TIP
+  if (storeKind(item) === 'nodata') return NODATA_TIP
+  return item.storeFailReason || item.failReason || ''
+}
+
+function priceProps(item) {
+  return {
+    price: item.price, priceCents: item.priceCents, currency: item.currency,
+    isFree: item.isFree, failed: !!item.priceFailed, unqueried: !fetchPrices.value,
+  }
+}
 
 const selectedCount = computed(() => selected.value.size)
 const accountCcs = computed(() => accountRegions(props.accounts))
@@ -299,18 +326,19 @@ const { sentinel } = useInfiniteScroll(loadMore, { hasMore })
 
 watch([search, sortKey, sortDir], () => {
   visibleLimit.value = PAGE_SIZE
+  if (listBody.value) listBody.value.scrollTop = 0
 })
 
-watch(() => props.result, () => {
+watch([() => props.result, () => props.accountId], () => {
+  activeId.value = null
+  batch.value = false
+  filtering.value = false
+  exportOpen.value = false
+  monitor.value = loadMonitorSettings()
   search.value = ''
   sortKey.value = ''
   sortDir.value = 'desc'
   visibleLimit.value = PAGE_SIZE
-  selected.value = new Set()
-  resetPriceCompare()
-})
-
-watch(() => props.accountId, () => {
   selected.value = new Set()
   resetPriceCompare()
 })
@@ -321,7 +349,10 @@ async function startEnrich(opts = {}) {
   if (!all.length) return
   const cc = accountCC.value
   wishlistStoreJob.summary = ''
+  const result = props.result
+  const account = props.accountId
   await peekWishlistCache(all, cc)
+  if (!fetchPrices.value || result !== props.result || account !== props.accountId || cc !== accountCC.value) return
   const ids = opts.failedOnly ? failedWishlistStoreIds(all) : all.filter(id => {
     const it = wishlistStoreJob.cc === cc ? wishlistStoreJob.map[id] : null
     if (isClassifiedFail(it)) return false
@@ -383,192 +414,147 @@ async function exportCSV() {
 </script>
 
 <template>
-  <div class="panel">
-    <div class="warn-banner sticky-warn">
-      <Icon name="alert" :size="15" class="warn-ico" />
-      <span>愿望单接口为 Steam 未公开逆向接口，Steam 版本更新随时可能失效。</span>
-    </div>
-    <div v-if="currentTokens.length" class="current-acc">
-      <span class="current-label">当前查询账号</span>
-      <SteamIdTagList :tokens="currentTokens" readonly />
-      <p class="hint">愿望单须公开。切换顶栏账号后点击「查询」。商店价格按当前账号区服（{{ accountCC }}）单独请求，缓存 7 天；点刷新才会重新拉取。</p>
-    </div>
-
-    <div v-if="loading && !result" class="loading-wrap">
-      <div v-for="i in 6" :key="i" class="skeleton-row skeleton" />
-    </div>
-
-    <div v-else-if="error" class="empty-state">
-      <strong>{{ isPrivateError(error) ? '账号资料私有，无法获取数据' : '查询失败' }}</strong>
-      <p>{{ error }}</p>
-    </div>
-
-    <div v-else-if="!result" class="empty-state">
-      <strong>尚未查询</strong>
-      <p>选择账号后点击「查询」</p>
-    </div>
-
-    <template v-else>
-      <div v-if="result.warning" class="info-banner">{{ result.warning }}</div>
-      <div v-if="fetchPrices && wishlistStoreJob.busy && wishlistStoreJob.progress" class="price-progress">
-        <ProgressBar
-          :current="wishlistStoreJob.progress.current || 0"
-          :total="wishlistStoreJob.progress.total || 0"
-          :message="wishlistStoreJob.progress.message || '正在补全愿望单价格…'"
-        />
+  <div class="leaf-pair wishlist">
+    <section class="leaf">
+      <header class="leaf-head wish-head">
+        <h1>愿望单</h1>
+        <span v-if="result && !error">{{ filteredItems.length }}<template v-if="search"> / {{ items.length }}</template> 款</span>
+        <slot name="query" />
+      </header>
+      <div v-if="filtering && !error" class="wish-actions filters">
+        <input v-model="search" type="search" aria-label="搜索游戏名或游戏编号" placeholder="游戏名 / 编号" />
+        <select :value="sortKey" aria-label="排序字段" @change="toggleSort($event.target.value)">
+          <option value="">默认顺序</option>
+          <option v-for="(label, key) in sortOptions" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <button class="btn" :disabled="!sortKey" aria-label="反转排序" @click="toggleSort(sortKey)">{{ sortKey ? sortMark(sortKey) : '↕' }}</button>
       </div>
-      <p v-else-if="fetchPrices && wishlistStoreJob.summary" class="done-hint">{{ wishlistStoreJob.summary }}</p>
-      <div v-if="steampyMatchJob.busy && steampyMatchJob.progress" class="price-progress">
-        <ProgressBar
-          :current="steampyMatchJob.progress.current || 0"
-          :total="steampyMatchJob.progress.total || 0"
-          :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
-        />
-      </div>
-      <div class="panel-head">
-        <span>
-          共 {{ result.count }} 款愿望单游戏
-          <template v-if="items.length && filteredItems.length !== items.length">，筛选后 {{ filteredItems.length }} 款</template>
-        </span>
-        <label class="check">
-          <input v-model="fetchPrices" type="checkbox" />
-          补全商店价格
-        </label>
-        <button
-          v-if="fetchPrices && failedStoreCount && !wishlistStoreJob.busy"
-          type="button"
-          class="btn"
-          @click="startEnrich({ failedOnly: true })"
-        >重试失败项</button>
-        <div class="export-actions">
-          <button class="btn" :disabled="!filteredItems.length" @click="exportJSON">导出 JSON</button>
-          <button class="btn" :disabled="!filteredItems.length" @click="exportCSV">导出 CSV</button>
-          <button class="btn" :disabled="!filteredItems.length" @click="exportOpen = true">导出 Excel</button>
+      <div ref="listBody" class="leaf-body" :aria-busy="loading">
+        <p v-if="loading && !result" role="status">正在查询愿望单…</p>
+        <div v-else-if="error" role="alert">
+          <strong>{{ isPrivateError(error) ? '账号资料私有，无法获取数据' : '查询失败' }}</strong>
+          <p>{{ error }}</p>
         </div>
+        <p v-else-if="!result">选择账号后点击「查询」</p>
+        <template v-else>
+          <p v-if="result.warning" role="status">{{ result.warning }}</p>
+          <p v-if="!items.length">无愿望单数据，请确认愿望单已公开。</p>
+          <p v-else-if="!filteredItems.length">无匹配游戏，请调整筛选条件。</p>
+          <template v-else>
+            <div v-for="(item, index) in visibleItems" :key="item.appId" class="wish-row leaf-lines">
+              <label v-if="batch" class="check pick">
+                <input type="checkbox" :aria-label="`勾选 ${displayAppName(item)}`" :checked="isPicked(item.appId)" @change="onRowCheck(item.appId, $event)" />
+              </label>
+              <button class="wish-entry" :class="{ marked: current === item }" :aria-pressed="current === item"
+                :title="displayAppName(item)" @click="activeId = item.appId; batch = false">
+                <i>{{ String(index + 1).padStart(2, '0') }}</i>
+                <span class="wish-name">{{ displayAppName(item) }}</span>
+                <span v-if="priceStatus(item)" :title="priceTip(item)">{{ priceStatus(item) }}</span>
+                <PriceText v-else v-bind="priceProps(item)" />
+                <span v-if="batch && steampyHasToken && cdkOf(item)" class="cdk">CDK
+                  <PriceText v-if="cdkOf(item).found" v-bind="pyPriceProps(cdkOf(item).game.keyPrice)" />
+                  <template v-else>{{ cdkOf(item).warning ? '失败' : '未找到' }}</template>
+                </span>
+              </button>
+            </div>
+          </template>
+          <button v-if="hasMore" ref="sentinel" class="btn" @click="loadMore">还有 {{ filteredItems.length - visibleLimit }} 款</button>
+        </template>
       </div>
-      <div v-if="items.length === 0" class="empty-state">
-        <strong>无愿望单数据</strong>
-        <p>{{ result.warning || '该账号愿望单可能未公开' }}</p>
-      </div>
-      <template v-else>
-        <div class="toolbar">
-          <input v-model="search" type="search" class="search-input" placeholder="搜索游戏名 / 游戏编号" />
-          <span class="pick-count">已选 {{ selectedCount }}/{{ PRICE_COMPARE_MAX }}</span>
-          <button type="button" class="btn" :disabled="!selectedCount" @click="clearSelected">清空</button>
-          <button
-            type="button"
-            class="btn"
-            :disabled="!!compareHint"
-            :title="compareHint"
-            @click="startCompare"
-          >跨区对照</button>
-          <button
-            v-if="steampyHasToken"
-            type="button"
-            class="btn"
-            :disabled="!selectedCount || steampyMatchJob.busy"
-            title="勾选游戏后查询 SteamPy CDK 价"
-            @click="startCdkMatch"
-          >查 CDK 价</button>
-          <span v-else class="toolbar-note" title="在账号管理填写 SteamPy token 后可查 CDK 价">CDK 需在账号管理填写 token</span>
-          <button
-            v-if="steampyMatchJob.busy"
-            type="button"
-            class="btn"
-            @click="cancelSteampyMatch"
-          >取消</button>
-          <div class="extra-group">
-          <span class="extra-label" title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</span>
-          <label
-            v-for="cc in extraChoices"
-            :key="cc"
-            class="check extra"
-            :class="{ dim: extraBlocked(cc) }"
-            :title="extraBlocked(cc) ? `已满 ${PRICE_COMPARE_CC_MAX} 个区服，先取消其它加区` : `加入${compareRegionShort(cc)}对照`"
-          >
-            <input
-              type="checkbox"
-              :checked="extraOn(cc)"
-              :disabled="extraBlocked(cc)"
-              @change="onExtraCheck(cc, $event)"
-            />
-            {{ compareRegionShort(cc) }}
-          </label>
-          <span v-if="extraChoices.length && extraSlotLeft === 0" class="toolbar-note">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
+      <footer class="leaf-foot">
+        <template v-if="items.length && !error">
+          <button class="btn" :aria-expanded="filtering" @click="filtering = !filtering">{{ filtering ? '收起筛选' : search || sortKey ? '已筛选' : '筛选排序' }}</button>
+          <button class="btn" :aria-expanded="batch" @click="batch = !batch">{{ batch ? '返回价格' : '比价与导出' }}</button>
+        </template>
+        <span v-else>愿望单须公开</span>
+      </footer>
+    </section>
+    <section class="leaf">
+      <header class="leaf-head">
+        <h2>{{ batch && !error ? '比价与导出' : '价格标签' }}</h2>
+        <span>{{ accountCC }} 区</span>
+      </header>
+      <div :key="batch ? 'batch' : current?.appId" class="leaf-body wish-detail">
+        <template v-if="current && !batch">
+          <div class="price-tag" aria-live="polite">
+            <b>{{ displayAppName(current) }}</b>
+            <strong v-if="priceStatus(current)" :title="priceTip(current)">{{ priceStatus(current) }}</strong>
+            <strong v-else><PriceText v-bind="priceProps(current)" /></strong>
           </div>
-        </div>
-        <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
-        <div v-if="!filteredItems.length" class="empty-state">
-          <strong>无匹配游戏</strong>
-          <p>尝试调整搜索条件</p>
-        </div>
-        <div v-else class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th class="col-check">
-                  <input
-                    type="checkbox"
-                    :checked="headerOn"
-                    :indeterminate.prop="headerIndet"
-                    :disabled="!filteredItems.length"
-                    :title="headerTitle"
-                    @change="onHeaderCheck"
-                  />
-                </th>
-                <th class="sortable" @click="toggleSort('name')">名称{{ sortMark('name') }}</th>
-                <th style="width:80px" class="sortable" @click="toggleSort('priority')">优先级{{ sortMark('priority') }}</th>
-                <th style="width:160px">价格</th>
-                <th v-if="steampyHasToken" style="width:110px">CDK</th>
-                <th style="width:88px" class="sortable" @click="toggleSort('discountPercent')">折扣{{ sortMark('discountPercent') }}</th>
-                <th style="width:120px" class="sortable" @click="toggleSort('dateAdded')">添加日期{{ sortMark('dateAdded') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in visibleItems" :key="item.appId">
-                <td class="col-check" @click.stop>
-                  <input type="checkbox" :checked="isPicked(item.appId)" @change="onRowCheck(item.appId, $event)" />
-                </td>
-                <td class="name-cell" :title="displayAppName(item)">
-                  <AppIdLink plain :id="item.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">
-                    {{ displayAppName(item) }}
-                  </AppIdLink>
-                </td>
-                <td>{{ item.priority }}</td>
-                <td>
-                  <span v-if="pricePending(item)" class="muted">补全中</span>
-                  <span v-else-if="storeKind(item) === 'region'" class="muted" :title="REGION_TIP">{{ REGION_LABEL }}</span>
-                  <span v-else-if="storeKind(item) === 'nodata'" class="muted" :title="NODATA_TIP">{{ NODATA_LABEL }}</span>
-                  <span v-else-if="item.unsupported" class="muted" :title="item.storeFailReason || item.failReason || '该区服暂不支持'">该区服暂不支持</span>
-                  <PriceText
-                    v-else
-                    :price="item.price"
-                    :price-cents="item.priceCents"
-                    :currency="item.currency"
-                    :is-free="item.isFree"
-                    :failed="!!item.priceFailed"
-                    :unqueried="!fetchPrices"
-                  />
-                </td>
-                <td v-if="steampyHasToken">
-                  <span v-if="steampyMatchJob.busy && !cdkOf(item)" class="muted">匹配中</span>
-                  <template v-else-if="cdkOf(item)?.found">
-                    <PriceText v-bind="pyPriceProps(cdkOf(item).game.keyPrice)" />
-                    <span v-if="pyOff(cdkOf(item).game)" class="muted"> -{{ pyOff(cdkOf(item).game) }}%</span>
-                  </template>
-                  <span v-else-if="cdkOf(item)?.warning" class="muted">失败</span>
-                  <span v-else-if="cdkOf(item)" class="muted">未找到</span>
-                  <span v-else class="muted" title="勾选后点「查 CDK 价」">—</span>
-                </td>
-                <td>{{ !priceBlocked(item) && item.discountPercent ? `-${item.discountPercent}%` : '—' }}</td>
-                <td>{{ formatDate(item.dateAdded) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="hasMore" ref="sentinel" class="load-more">还有 {{ filteredItems.length - visibleLimit }} 款</div>
-        </div>
-      </template>
-    </template>
+          <dl>
+            <div><dt>原价</dt><dd>{{ fetchPrices && !priceBlocked(current) && current.initialPrice || '—' }}</dd></div>
+            <div><dt>折扣</dt><dd>{{ !priceBlocked(current) && current.discountPercent ? `-${current.discountPercent}%` : '—' }}</dd></div>
+            <div><dt>账号折扣监控</dt><dd>{{ monitored ? '已开启' : '关闭' }}</dd></div>
+            <div><dt>优先级</dt><dd>{{ current.priority ?? '—' }}</dd></div>
+            <div><dt>添加日期</dt><dd>{{ formatDate(current.dateAdded) }}</dd></div>
+            <div v-if="steampyHasToken"><dt>CDK</dt><dd>
+              <span v-if="steampyMatchJob.busy && !cdkOf(current)">匹配中</span>
+              <template v-else-if="cdkOf(current)?.found">
+                <PriceText v-bind="pyPriceProps(cdkOf(current).game.keyPrice)" />
+                <span v-if="pyOff(cdkOf(current).game)"> -{{ pyOff(cdkOf(current).game) }}%</span>
+              </template>
+              <span v-else>{{ cdkOf(current)?.warning ? '失败' : cdkOf(current) ? '未找到' : '—' }}</span>
+            </dd></div>
+            <div><dt>商店</dt><dd><AppIdLink plain :id="current.appId" @copied="emit('toast', `已复制游戏编号 ${$event}`)">游戏编号 {{ current.appId }}</AppIdLink></dd></div>
+          </dl>
+        </template>
+        <template v-if="result && !error && fetchPrices && wishlistStoreJob.cc === accountCC">
+          <div v-if="wishlistStoreJob.busy && wishlistStoreJob.progress" class="price-progress">
+            <ProgressBar
+              :current="wishlistStoreJob.progress.current || 0"
+              :total="wishlistStoreJob.progress.total || 0"
+              :message="wishlistStoreJob.progress.message || '正在补全愿望单价格…'"
+            />
+          </div>
+          <p v-else-if="wishlistStoreJob.summary" class="done-hint">{{ wishlistStoreJob.summary }}</p>
+        </template>
+        <template v-if="batch && !error">
+          <div class="wish-actions">
+            <label class="check" :title="headerTitle">
+              <input type="checkbox" :checked="headerOn" :indeterminate.prop="headerIndet" :disabled="!filteredItems.length" @change="onHeaderCheck" />
+              全选（{{ selectedCount }}/{{ PRICE_COMPARE_MAX }}）
+            </label>
+            <button class="btn" :disabled="!selectedCount" @click="clearSelected">清空</button>
+            <button class="btn" :disabled="!!compareHint" :title="compareHint" @click="startCompare">跨区对照</button>
+            <button v-if="steampyHasToken" class="btn" :disabled="!selectedCount || steampyMatchJob.busy"
+              title="勾选游戏后查询 SteamPy CDK 价" @click="startCdkMatch">查 CDK 价</button>
+            <span v-else class="toolbar-note">查 CDK 价需在「设置 → SteamPy」填写 token</span>
+            <button v-if="steampyMatchJob.busy" class="btn" @click="cancelSteampyMatch">取消</button>
+          </div>
+          <div v-if="extraChoices.length" class="extra-group">
+            <span title="对照会带上本机各区账号；港/美/日为额外区服">加对照区</span>
+            <label v-for="cc in extraChoices" :key="cc" class="check extra" :class="{ dim: extraBlocked(cc) }"
+              :title="extraBlocked(cc) ? `已满 ${PRICE_COMPARE_CC_MAX} 个区服，先取消其它加区` : `加入${compareRegionShort(cc)}对照`">
+              <input type="checkbox" :checked="extraOn(cc)" :disabled="extraBlocked(cc)" @change="onExtraCheck(cc, $event)" />
+              {{ compareRegionShort(cc) }}
+            </label>
+            <span v-if="extraSlotLeft === 0" class="toolbar-note">账号区服已占满 {{ PRICE_COMPARE_CC_MAX }} 个名额</span>
+          </div>
+          <div v-if="steampyMatchJob.busy && steampyMatchJob.progress" class="price-progress">
+            <ProgressBar
+              :current="steampyMatchJob.progress.current || 0"
+              :total="steampyMatchJob.progress.total || 0"
+              :message="steampyMatchJob.progress.message || '正在匹配 CDK…'"
+            />
+          </div>
+          <PriceComparePanel :account-cc="accountCC" :accounts="accounts" @toast="emit('toast', $event)" />
+          <p>导出当前筛选结果（{{ filteredItems.length }} 款）</p>
+          <div class="wish-actions">
+            <button class="btn" :disabled="!filteredItems.length" @click="exportJSON">导出 JSON</button>
+            <button class="btn" :disabled="!filteredItems.length" @click="exportCSV">导出 CSV</button>
+            <button class="btn" :disabled="!filteredItems.length" @click="exportOpen = true">导出 Excel</button>
+          </div>
+        </template>
+        <p class="hint"><Icon name="alert" :size="15" /> 愿望单使用 Steam 未公开接口，版本更新后可能失效。商店价格按当前区服单独请求，缓存 7 天。</p>
+      </div>
+      <footer class="leaf-foot">
+        <label class="check">
+          <input v-model="fetchPrices" type="checkbox" />补全商店价格
+        </label>
+        <button v-if="fetchPrices && !error && failedStoreCount && !wishlistStoreJob.busy" class="btn"
+          @click="startEnrich({ failedOnly: true })">重试失败项</button>
+      </footer>
+    </section>
     <ExportPicker
       :open="exportOpen"
       file-name="wishlist"
@@ -581,39 +567,43 @@ async function exportCSV() {
 </template>
 
 <style scoped>
-.panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
+.wishlist .wish-head span { white-space: nowrap; }
+.wish-row, .wish-entry { display: flex; align-items: center; min-width: 0; }
+.wish-entry { flex: 1; min-height: 44px; gap: 8px; flex-wrap: wrap; }
+.wish-entry .cdk { flex-basis: 100%; max-width: 100%; text-align: right; }
+.wish-entry i { color: var(--page-accent); font-family: var(--title); }
+.wish-entry > :nth-child(3) { max-width: 46%; overflow-wrap: anywhere; justify-content: end; }
+.wish-name { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.marked .wish-name { text-decoration: underline; text-underline-offset: 3px; }
+.wish-actions, .extra-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-block: 8px; }
+.filters input { min-width: 80px; width: 0; flex: 1; }
+.filters select { max-width: 42%; }
+.wish-detail { overflow-wrap: anywhere; }
+.price-tag {
+  margin: 6% 4%;
+  padding: clamp(12px, 2vh, 24px);
+  text-align: center;
+  background: var(--memo, color-mix(in srgb, var(--gold) 38%, var(--paper)));
+  transform: rotate(-1.5deg);
+  box-shadow: 1px 2px 6px var(--shadow);
 }
-
-.sticky-warn {
-  margin: 0;
-  border-radius: 0;
-  border-left: none;
-  border-right: none;
-  border-top: none;
+.price-tag strong {
+  display: block;
+  margin-top: 4px;
+  font: bold clamp(24px, 2.6vw, 40px) var(--title);
+  color: var(--page-accent);
 }
-
-.current-acc {
+.price-tag :deep(.price-text) { justify-content: center; }
+.wish-detail dl > div {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  min-height: clamp(36px, 5.5vh, 64px);
+  border-bottom: 1px solid var(--line);
 }
-
-.current-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
+.wish-detail dd { margin: 0; text-align: right; font-weight: 600; }
+.wish-detail :deep(.compare) { padding-inline: 0; max-height: none; }
+.wish-detail :deep(.table-wrap) { max-height: 45vh; }
 
 .hint {
   width: 100%;
@@ -623,77 +613,13 @@ async function exportCSV() {
   line-height: 1.5;
 }
 
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  flex-wrap: wrap;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-
-.pick-count,
-.extra-label,
-.toolbar-note {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.extra-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 4px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
-}
-
-.col-check {
-  width: 36px;
-  text-align: center;
-}
-
-.search-input {
-  min-width: 180px;
-  flex: 1;
-  max-width: 280px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.muted { color: var(--muted); }
+.toolbar-note { font-size: 12px; color: var(--muted); }
 .done-hint {
   margin: 8px 16px 0;
   font-size: 12px;
   color: var(--muted);
 }
-.sortable { cursor: pointer; user-select: none; }
-.sortable:hover { color: var(--accent); }
-
-.load-more {
-  display: flex;
-  justify-content: center;
-  padding: 12px 16px 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
+.pick { justify-content: center; width: 36px; min-height: 44px; }
 
 .check {
   display: inline-flex;
@@ -715,12 +641,6 @@ async function exportCSV() {
 
 .check.extra.dim { opacity: 0.55; cursor: not-allowed; }
 
-.export-actions {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .price-progress {
   padding: 10px 16px 0;
   display: flex;
@@ -733,45 +653,4 @@ async function exportCSV() {
   flex: 1;
 }
 
-.warn-banner.enrich-banner {
-  margin: 8px 16px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.warn-banner.enrich-banner.network { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
-.warn-banner.enrich-banner.ratelimit { background: var(--warn-soft); }
-.warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
-
-.table-wrap {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-}
-
-.name-cell {
-  max-width: 360px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.loading-wrap {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.skeleton-row {
-  height: 40px;
-}
-
-code {
-  font-family: var(--mono);
-  font-size: 12px;
-}
-.copy-id { cursor: copy; }
 </style>

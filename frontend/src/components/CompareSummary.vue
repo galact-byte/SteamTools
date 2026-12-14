@@ -28,7 +28,7 @@ function cardTitle(it) {
 <template>
   <div v-if="items.length || showVenn || breakdown.length" class="sum-wrap">
     <div v-if="showVenn" class="venn">
-      <div class="blob a" :style="{ background: venn.aColor || '#3b82f6' }" :title="venn.aTitle || venn.aLabel">
+      <div class="blob a" :style="{ '--group-color': venn.aColor || 'var(--pine)' }" :title="venn.aTitle || venn.aLabel">
         <strong>{{ venn.aOnly }}</strong>
         <span>{{ venn.aLabel }} 独有</span>
       </div>
@@ -36,7 +36,7 @@ function cardTitle(it) {
         <strong>{{ venn.both }}</strong>
         <span>共同</span>
       </div>
-      <div class="blob b" :style="{ background: venn.bColor || '#f59e0b' }" :title="venn.bTitle || venn.bLabel">
+      <div class="blob b" :style="{ '--group-color': venn.bColor || 'var(--page-accent)' }" :title="venn.bTitle || venn.bLabel">
         <strong>{{ venn.bOnly }}</strong>
         <span>{{ venn.bLabel }} 独有</span>
       </div>
@@ -69,37 +69,34 @@ function cardTitle(it) {
 </template>
 
 <style scoped>
-.sum-wrap { border-bottom: 1px solid var(--border); }
+.sum-wrap { border-bottom: 1px solid var(--line); padding: 8px 0; }
 .venn {
   display: flex;
   align-items: stretch;
   gap: 8px;
-  padding: 12px 16px 0;
+  padding: 4px 0 8px;
 }
 .blob {
   flex: 1;
   min-width: 0;
-  border-radius: 12px;
-  padding: 12px 10px;
-  color: #fff;
+  border-top: 3px solid var(--group-color, var(--ink));
+  padding: 4px;
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .blob strong { font-size: 20px; }
-.blob span { font-size: 11px; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.blob.mid { background: #64748b; }
+.blob span { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sum-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
   gap: 8px;
-  padding: 8px 16px 12px;
+  padding: 8px 0;
 }
 .sum-card {
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
+  padding: 4px 8px;
+  border-left: 1px solid var(--line);
   min-width: 0;
 }
 .num {
@@ -116,7 +113,7 @@ function cardTitle(it) {
   gap: 2px;
 }
 .lab { font-size: 12px; color: var(--muted); margin-top: 4px; }
-.break-wrap { padding: 0 16px 12px; }
+.break-wrap { padding: 4px 0; }
 .break-title {
   font-size: 12px;
   color: var(--muted);
@@ -133,11 +130,8 @@ function cardTitle(it) {
   gap: 8px;
   min-width: 0;
   max-width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
+  padding: 4px 8px;
   border-left: 3px solid var(--chip-color);
-  border-radius: 8px;
-  background: var(--surface-2);
 }
 .break-name {
   font-size: 12px;

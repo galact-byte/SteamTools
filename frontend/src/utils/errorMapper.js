@@ -7,7 +7,7 @@ const ERROR_MAP = [
   [/新闻获取失败/i, '新闻获取失败，请检查代理或稍后重试'],
   [/代理连接异常|请检查代理配置/i, '网络请求失败，代理连接异常，请检查代理配置'],
   [/直连访问Steam|请开启代理/i, '网络请求失败，直连访问Steam接口失败，请开启代理'],
-  [/Web API Key|WebKey|web key/i, '请填写有效的 Web API Key，或在账号管理中保存 Key'],
+  [/Web API Key|WebKey|web key/i, '请在「设置 → API Key」保存有效的 Web API Key'],
   [/权限不足|Forbidden|403/i, 'Web API Key 无效或权限不足，请检查 Key 是否正确'],
   [/429|Rate.?Limit|过于频繁/i, 'Steam 请求过于频繁，请稍后再试'],
   [/401|资料私有|未公开|private profile|无权访问/i, '账号资料私有，无法获取数据'],

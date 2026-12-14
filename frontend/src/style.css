@@ -27,9 +27,6 @@
   --danger-border: #f3d0d0;
   --row-hover: #f7fbff;
   --thead-bg: #f8fafc;
-  --sidebar-w: 220px;
-  /* 侧栏 logo 底座：图标本身是深色 Steam 图，底座跟主题走 */
-  --sidebar-mark-bg: #e2e8f0;
   --statusbar-h: 28px;
   --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "SF Mono", "Cascadia Code", "Menlo", "Consolas", "Courier New", monospace;
@@ -97,7 +94,6 @@ html.has-wallpaper { --bg: transparent; }
 html.has-wallpaper .main .card,
 html.has-wallpaper .main .panel,
 html.has-wallpaper .topbar,
-html.has-wallpaper .sidebar,
 html.has-wallpaper .statusbar {
   background: color-mix(in oklch, var(--surface) calc(var(--wp-panel) * 100%), transparent);
   /* 对齐 Codeg：面板磨砂独立于用户调节的原图模糊。 */
@@ -299,7 +295,7 @@ select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
 }
 .btn.primary:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -318,7 +314,7 @@ select.sm { height: var(--control-h-sm); font-size: var(--fs-sm); }
 .btn.ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--muted);
+  color: var(--ghost-ink, var(--muted));
 }
 .btn.ghost:hover:not(:disabled) {
   background: var(--surface-2);

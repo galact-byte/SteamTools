@@ -39,27 +39,24 @@ defineExpose({ steamId, validate })
 
 <template>
   <div class="sid-src">
-    <div class="source">
-      <label class="radio">
-        <input :checked="source === 'account'" type="radio" @change="emit('update:source', 'account')" />
-        选择已绑定账号
-      </label>
-      <label class="radio">
-        <input :checked="source === 'manual'" type="radio" @change="emit('update:source', 'manual')" />
-        手动输入 SteamID64
-      </label>
-    </div>
-    <label>
+    <label class="tool-field">
+      账号来源
+      <select :value="source" @change="emit('update:source', $event.target.value)">
+        <option value="account">选择已绑定账号</option>
+        <option value="manual">手动输入 SteamID64</option>
+      </select>
+    </label>
+    <label v-if="source === 'account'" class="tool-field">
       已保存账号
       <AccountSelect
         :model-value="accountId"
         :accounts="accounts"
-        :disabled="source !== 'account'"
+        class="saved-account"
         placeholder="请先添加账号"
         @update:model-value="emit('update:accountId', $event)"
       />
     </label>
-    <label>
+    <label v-else class="tool-field">
       SteamID64
       <input
         :value="manualId"
@@ -67,9 +64,12 @@ defineExpose({ steamId, validate })
         inputmode="numeric"
         maxlength="17"
         placeholder="17 位数字"
-        :disabled="source !== 'manual'"
         @input="emit('update:manualId', $event.target.value)"
       />
     </label>
   </div>
 </template>
+
+<style scoped>
+.sid-src .saved-account { min-width: 0; }
+</style>

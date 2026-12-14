@@ -3,7 +3,6 @@ import { computed, ref, onMounted } from 'vue'
 import { useInfiniteScroll } from '../composables/useInfiniteScroll.js'
 import { GetDlsiteList, GetDlsiteProduct, PeekDlsiteList, PeekDlsiteProduct } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
-import ToolShell from './ToolShell.vue'
 import PriceText from './PriceText.vue'
 import { fxPriceProps } from '../utils/storePrices.js'
 import { useAppConfirm } from '../composables/useAppConfirm.js'
@@ -11,7 +10,7 @@ import { egg, setAdultAck, setLabNav } from '../utils/egg.js'
 import { formatUpdatedAgo } from '../utils/queryCache.js'
 
 const emit = defineEmits(['leave', 'toast'])
-const { confirm } = useAppConfirm()
+const confirm = useAppConfirm()
 
 const SITES = [
   { id: 'maniax', label: '成人同人' },
@@ -251,52 +250,42 @@ onMounted(async () => {
 </script>
 
 <template>
-  <ToolShell
-    v-if="ready"
-    :loading="loading"
-    :error="error"
-    :has-result="!!result"
-    empty-icon="inbox"
-    empty-title="DLsite"
-    empty-description="无需账号。浏览新作、排行、搜索与番号查询。不含登录与已购。"
-    hint="数据来自 DLsite 公开页面与内部 JSON，无官方接口，可能变更或限流。"
-  >
-    <template #toolbar>
+  <div v-if="ready" class="shop-list">
       <div class="tools">
-        <select class="sel" :disabled="loading" :value="site" @change="changeSite($event.target.value)">
+        <select aria-label="站点" class="sel" :disabled="loading" :value="site" @change="changeSite($event.target.value)">
           <option v-for="s in SITES" :key="s.id" :value="s.id">{{ s.label }}</option>
         </select>
-        <div class="tabs">
+        <div class="choices">
           <button
             v-for="k in kindTabs"
             :key="k.id"
             type="button"
             class="tab"
-            :class="{ on: kind === k.id }"
+            :aria-pressed="kind === k.id"
             :disabled="loading"
             @click="k.id === 'search' || k.id === 'lookup' ? switchKind(k.id) : enterList(k.id, 1, false)"
           >{{ k.label }}</button>
         </div>
-        <div v-if="kind === 'ranking'" class="tabs">
+        <div v-if="kind === 'ranking'" class="choices">
           <button
             v-for="r in RANKS"
             :key="r.id"
             type="button"
             class="tab"
-            :class="{ on: rankTerm === r.id }"
+            :aria-pressed="rankTerm === r.id"
             :disabled="loading"
             @click="rankTerm = r.id; enterList('ranking', 1, false)"
           >{{ r.label }}</button>
         </div>
         <form v-if="kind === 'search'" class="row" @submit.prevent="enterList('search', 1, false)">
-          <input v-model="keyword" class="inp" type="search" placeholder="关键词" />
-          <select v-model="order" class="sel">
+          <input v-model="keyword" aria-label="关键词" class="inp" type="search" placeholder="关键词" />
+          <select v-model="order" aria-label="搜索排序" class="sel">
             <option v-for="o in ORDERS" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select>
           <button type="submit" class="btn primary" :disabled="loading">搜索</button>
         </form>
         <form v-if="kind === 'lookup'" class="row" @submit.prevent="enterList('lookup', 1, false)">
-          <input v-model="lookup" class="inp" placeholder="RJ01234567，可逗号分隔" />
+          <input v-model="lookup" aria-label="作品番号" class="inp" placeholder="RJ01234567，可逗号分隔" />
           <button type="submit" class="btn primary" :disabled="loading">查询</button>
         </form>
         <button
@@ -309,16 +298,18 @@ onMounted(async () => {
         <span v-if="kind === 'circle' && circleId" class="muted">社团 {{ circleId }}</span>
         <span v-if="cacheHint()" class="muted">{{ cacheHint() }}</span>
       </div>
-    </template>
+    <p class="note-line">无需账号，不含登录与已购。数据来自 DLsite 公开页面与内部 JSON，无官方接口，可能变更或限流。</p>
+    <p v-if="loading" role="status">{{ result ? '正在刷新最新数据…' : '加载目录…' }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="result">
       <p v-if="result.warning" class="hint">{{ result.warning }}</p>
       <div v-if="!items.length" class="empty">暂无条目</div>
-      <div v-else class="grid">
-        <article v-for="it in items" :key="it.workNo" class="card" @click="openDetail(it)">
-          <img v-if="it.image" :src="it.image" :alt="it.name || it.workNo" loading="lazy" />
-          <div class="body">
-            <div class="name">{{ it.name || it.workNo }}</div>
-            <div class="meta">
+      <div v-else>
+        <button v-for="it in items" :key="it.workNo" type="button" class="record" @click="openDetail(it)">
+          <img v-if="it.image" :src="it.image" alt="" loading="lazy" @error="$event.target.hidden = true" />
+          <span class="body">
+            <strong>{{ it.name || it.workNo }}</strong>
+            <span class="meta">
               <span v-if="it.rank">#{{ it.rank }}</span>
               <span v-if="it.discount" class="sale">{{ it.discount }}</span>
               <span v-if="it.price"><PriceText v-bind="fxPriceProps(it.price, 'JPY')" /></span>
@@ -327,17 +318,17 @@ onMounted(async () => {
               </span>
               <span v-if="it.rating">★ {{ it.rating }}</span>
               <span v-if="it.maker">{{ it.maker }}</span>
-            </div>
-          </div>
-        </article>
+            </span>
+          </span>
+        </button>
       </div>
       <div v-if="hasMore" ref="sentinel" class="more">
         <span class="muted">{{ moreBusy ? '加载更多…' : '还有更多' }}</span>
       </div>
     </template>
-    <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
+    <dialog v-if="detail || detailBusy" aria-label="作品详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
       <div class="dlg">
-        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
+        <form method="dialog"><button aria-label="关闭">×</button></form>
         <div v-if="detailBusy && !detail?.intro && !detail?.price" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <img v-if="detail.image" class="cover" :src="detail.image" :alt="detail.name" />
@@ -370,54 +361,41 @@ onMounted(async () => {
           </div>
         </template>
       </div>
-    </div>
-  </ToolShell>
+    </dialog>
+  </div>
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 4px; }
-.tabs { display: flex; gap: 6px; }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.tab { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }
-.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.tab:disabled, .sel:disabled { opacity: 0.55; }
-.sel, .inp { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text); }
-.inp { min-width: 180px; }
-.muted { font-size: 12px; color: var(--muted); }
-.hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
-.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
-.grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: pointer; }
-.card:hover { box-shadow: var(--shadow); }
-.card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--surface-2); }
-.body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.name { font-size: 13px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
-.meta :deep(.price-text), .muted :deep(.price-text) { display: inline-flex; }
+.shop-list { --accent: color-mix(in srgb,var(--pine) 60%,var(--black)); --accent-hover: var(--black); color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
+.tools, .choices, .row, .meta { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.tab { padding: 0 6px; min-height: 44px; color: var(--pine); }
+.tab[aria-pressed=true] { font-weight: bold; border-bottom: 2px solid var(--page-accent); }
+.row { width: 100%; }
+.inp { flex: 1 1 120px; min-width: 0; }
+.sel, .inp { max-width: 100%; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+.note-line { margin: 8px 0; padding: 8px; border-left: 3px solid var(--page-accent); background: color-mix(in srgb,var(--marker,var(--page-accent)) 32%,transparent); font-size: 12px; }
+.record:first-child { margin-block: 12px; padding: 16px 12px; background: var(--memo); box-shadow: 1px 3px 4px var(--line); }
+.record:first-child .meta > span:not(.orig) :deep(.now) { font: bold 22px var(--title); }
+.record { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); white-space: normal; text-align: left; color: inherit; line-height: 1.5; }
+.record:hover, .record:focus-visible, .tab:hover { background: var(--hover); }
+.record img { width: 24%; aspect-ratio: 1; object-fit: cover; }
+.body { flex: 1; min-width: 0; }
+strong, h3 { font: bold 16px/1.4 var(--title); }
+.meta, .muted { font-size: 12px; font-weight: 400; color: var(--pine); }
+.meta > span:not(.orig) :deep(.now), [role=alert] { color: var(--page-accent); font-size: 16px; }
 .orig { text-decoration: line-through; }
-.orig :deep(.now) { font-weight: 400; }
-.sale { color: var(--danger); font-weight: 600; }
-.more { padding: 8px 16px 16px; text-align: center; }
-.mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sale { color: var(--page-accent); font-weight: 600; }
+.more { padding: 8px; text-align: center; }
+dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
+.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.dlg form { position: absolute; top: 4px; right: 4px; }
+.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
 .dlg h3 { padding-right: 32px; }
-.dlg-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  width: 32px;
-  height: 32px;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--muted);
-  border-radius: 8px;
-}
-.dlg-close:hover { background: var(--surface-2); }
 .cover { width: 160px; height: 160px; object-fit: cover; border-radius: 8px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: var(--fs-xs); }
-.samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
 .samples img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .link { border: none; background: none; color: var(--accent); padding: 0 4px; cursor: pointer; font-size: 12px; }

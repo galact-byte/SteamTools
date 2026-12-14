@@ -516,27 +516,31 @@ watch(sentinel, (el, prev) => {
 </script>
 
 <template>
-  <div class="browse" @click="menu = null">
+  <div v-if="ready" class="browse" @click="menu = null">
     <div class="warn"><Icon name="alert" :size="14" class="warn-ico" /><span>{{ adultMode ? '该分区对应 Steam 成人内容商店，仅限年满 18 岁。实验性功能，商店接口存在限流、不稳定风险。' : '实验性功能，商店接口存在限流、不稳定风险，仅供探索' }}</span></div>
-    <div class="toolbar">
-      <select v-model="cc" class="ctl">
+    <div class="browse-tools">
+      <select v-model="cc" aria-label="商店地区" class="ctl">
         <option v-for="c in CCS" :key="c.code" :value="c.code">{{ c.label }}</option>
       </select>
-      <select v-model="lang" class="ctl">
+      <select v-model="lang" aria-label="商店语言" class="ctl">
         <option v-for="l in LANGS" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
-      <input v-model="search" type="search" class="search search-input" placeholder="搜索游戏名 / 游戏编号" @keydown.enter="applyFilter" />
+      <input v-model="search" aria-label="搜索游戏名或游戏编号" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" @keydown.enter="applyFilter" />
       <button type="button" class="btn" @click="applyFilter">搜索</button>
       <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
       <button v-if="adultMode" type="button" class="btn" @click="openAdultHub">Steam 官网分区</button>
     </div>
-    <div class="filters">
-      <div class="filter-price">
-        <div class="price-readout">
+    <details class="filters">
+      <summary>
+        <span>筛选条件</span>
+        <span class="price-readout">
           <span>{{ priceLabel }}</span>
           <span v-if="priceCnyHint" class="cny">≈ {{ priceCnyHint }}</span>
-        </div>
+        </span>
+      </summary>
+      <div class="filter-price">
         <input
+          aria-label="最高价格"
           v-model.number="priceValue"
           class="price-range"
           type="range"
@@ -566,69 +570,71 @@ watch(sentinel, (el, prev) => {
           {{ t.label }}
         </label>
       </div>
-    </div>
     <div v-if="!hasSearch" class="tags">
       <button
         v-for="t in quickTags"
         :key="t.id"
-        class="chip"
-        :class="{ on: inputHasTag(t) }"
+        class="tag-choice"
+        :aria-pressed="inputHasTag(t)"
         @click="toggleQuick(t)"
       >{{ t.name }}</button>
       <input
         v-model="tagInput"
+        aria-label="标签筛选"
         class="search"
         placeholder="输入标签筛选（如：开放世界,魂类）"
         @keydown.enter="applyFilter"
       />
     </div>
+    </details>
     <p v-if="warning" class="hint">{{ warning }}</p>
     <p v-else-if="total && cards.length" class="hint">已加载 {{ cards.length }} / {{ total }}</p>
-    <div v-if="loading && !cards.length" class="grid">
-      <div v-for="i in 8" :key="i" class="card sk skeleton" />
-    </div>
-    <div v-else-if="error && !cards.length" class="empty">
+    <p v-if="loading && !cards.length" role="status">正在加载商店…</p>
+    <div v-else-if="error && !cards.length" class="empty" role="alert">
       <p>{{ error }}</p>
       <button type="button" class="btn" @click="onRefresh">重试</button>
     </div>
     <div v-else-if="!cards.length && !loadingMore && !hasMorePages" class="empty"><p>{{ emptyText }}</p></div>
-    <div v-else class="grid">
-      <article
+    <div v-else>
+      <button type="button"
         v-for="g in cards"
         :key="g.appId"
-        class="card"
-        @click="openDetail(g)"
+        class="record"
+        :aria-disabled="detailBusy"
+        @click="!detailBusy && openDetail(g)"
         @contextmenu="onCtx($event, g)"
       >
-        <span v-if="owned.has(g.appId)" class="own">已拥有</span>
-        <img :src="cap(g)" :alt="g.name" loading="lazy" />
-        <div class="name">{{ g.name }}</div>
-        <div class="price">
-          <span v-if="g.discountPercent" class="off">-{{ g.discountPercent }}%</span>
-          <PriceText
-            :price="priceNow(g) === '免费' ? g.price : priceNow(g)"
-            :price-cents="centsOf(g, false)"
-            :currency="curOf(g)"
-            :is-free="freeOf(g)"
-          />
-          <span v-if="priceOrig(g)" class="was">（原价
-            <PriceText :price="priceOrig(g)" :price-cents="centsOf(g, true)" :currency="curOf(g)" />
-          ）</span>
-        </div>
-      </article>
+        <img :src="cap(g)" alt="" loading="lazy" @error="$event.target.hidden = true" />
+        <span class="body">
+          <strong>{{ g.name || g.appId }}</strong>
+          <span v-if="owned.has(g.appId)" class="own">已拥有</span>
+          <span class="price">
+            <span v-if="g.discountPercent" class="off">-{{ g.discountPercent }}%</span>
+            <PriceText
+              :price="priceNow(g) === '免费' ? g.price : priceNow(g)"
+              :price-cents="centsOf(g, false)"
+              :currency="curOf(g)"
+              :is-free="freeOf(g)"
+            />
+            <span v-if="priceOrig(g)" class="was">（原价
+              <PriceText :price="priceOrig(g)" :price-cents="centsOf(g, true)" :currency="curOf(g)" />
+            ）</span>
+            <span v-if="detailBusy && detail?.appId === g.appId" role="status">加载详情…</span>
+          </span>
+        </span>
+      </button>
     </div>
     <div ref="sentinel" class="sent" />
     <p v-if="loadingMore" class="hint">加载更多…</p>
 
-    <div v-if="menu" class="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop>
-      <button type="button" @click="copyId(menu.item.appId)">复制游戏编号</button>
+    <div v-if="menu" class="menu" popover @vue:mounted="v => v.el.showPopover()" @toggle="!$event.target.matches(':popover-open') && (menu = null)" :style="{ left: `min(${menu.x}px, 100vw - 208px)`, top: `min(${menu.y}px, 100vh - 108px)` }" @click.stop>
+      <button type="button" autofocus @click="copyId(menu.item.appId)">复制游戏编号</button>
       <button type="button" @click="openStore(menu.item.appId); menu = null">外部浏览器打开商店</button>
     </div>
 
-    <div v-if="detail || detailBusy" class="mask" @click.self="detail = null">
+    <dialog v-if="detail && !detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="detail = null">
       <div class="dlg">
-        <div v-if="detailBusy && !detail?.summary" class="hint">加载中…</div>
-        <template v-else-if="detail">
+        <form method="dialog"><button aria-label="关闭">×</button></form>
           <img v-if="detail.headerImage" class="hero" :src="detail.headerImage" alt="" />
           <h3>{{ detail.name }}</h3>
           <p class="sum">{{ detail.summary || '暂无简介' }}</p>
@@ -644,91 +650,47 @@ watch(sentinel, (el, prev) => {
           <div v-if="detail.screenshots?.length" class="shots">
             <img v-for="s in detail.screenshots" :key="s" :src="s" alt="" />
           </div>
-          <button type="button" class="btn" @click="openStore(detail.appId)">外部浏览器打开</button>
-        </template>
+          <div><button type="button" class="btn" @click="openStore(detail.appId)">外部浏览器打开</button></div>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
-.browse { display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 0 4px 16px; }
-.warn {
-  display: flex; align-items: center; gap: 7px;
-  margin: 0; padding: 8px 12px; font-size: 12px; color: var(--muted);
-  background: var(--surface-2); border-radius: 8px;
-}
-.warn .warn-ico { flex: 0 0 auto; color: var(--warn); }
-.toolbar, .tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.filters {
-  display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: stretch;
-  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--surface);
-}
-.filter-price { flex: 1 1 240px; min-width: 220px; display: flex; flex-direction: column; gap: 8px; }
-.filter-types {
-  flex: 1.3 1 320px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
-}
-.price-readout { font-size: 12px; font-weight: 600; color: var(--text); display: flex; gap: 8px; align-items: baseline; }
-.price-range { width: 100%; accent-color: var(--accent); }
-.filter-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; }
-.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
-.tags .search { flex: 1; min-width: 220px; }
-.ctl, .search {
-  padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--surface); font-size: 12px;
-}
-.search { flex: 1; min-width: 160px; }
-.chip {
-  padding: 0 var(--sp-3); height: var(--control-h-sm); display: inline-flex; align-items: center;
-  border-radius: var(--radius-pill); border: 1px solid var(--border);
-  background: var(--surface); font-size: var(--fs-sm); color: var(--muted);
-}
-.chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.hint { margin: 0; font-size: 12px; color: var(--muted); }
-.grid {
-  display: grid; gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-}
-.card {
-  position: relative; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--surface); overflow: hidden; cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.card:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
-.card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
-.card.sk { min-height: 180px; }
-.name { padding: 8px 10px 0; font-size: 13px; font-weight: 600; min-height: 40px; }
-.price { padding: 6px 10px 10px; display: flex; gap: 6px; align-items: baseline; font-size: 12px; flex-wrap: wrap; }
-.off { color: #fff; background: #4c6b22; border-radius: 4px; padding: 1px 5px; font-weight: 700; }
-.now { font-weight: 600; }
-.was, .cny { color: var(--muted); }
-.was :deep(.now) { font-weight: 400; }
-.own {
-  position: absolute; top: 8px; left: 8px; z-index: 1;
-  font-size: 11px; color: #fff; background: rgba(180, 40, 40, 0.78);
-  padding: 2px 6px; border-radius: 4px;
-}
-.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+.browse { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
+.warn { display: flex; align-items: center; gap: 8px; padding: 8px; border-left: 3px solid var(--page-accent); background: color-mix(in srgb,var(--marker,var(--page-accent)) 32%,transparent); font-size: 12px; }
+.warn-ico { flex: none; color: var(--page-accent); }
+.browse-tools, .tags, .filter-types, .filter-checks, .price { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.ctl, .search { background: var(--paper); color: var(--ink); border: 1px solid var(--line); max-width: 100%; min-width: 0; }
+.search { flex: 1 1 156px; }
+.filters { border-block: 1px solid var(--line); }
+summary { cursor: pointer; padding: 12px 4px; min-height: 44px; font-weight: bold; }
+.price-readout { float: right; color: var(--pine); }
+.price-range { width: 100%; accent-color: var(--pine); }
+.check { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 12px; cursor: pointer; }
+.tags { padding-bottom: 8px; }
+.tag-choice { padding: 0 4px; min-height: 44px; color: var(--pine); }
+.tag-choice[aria-pressed=true] { font-weight: bold; border-bottom: 2px solid var(--page-accent); }
+.hint { margin: 0; font-size: 12px; color: var(--pine); }
+.record:first-child { margin-block: 12px; padding: 16px 12px; background: var(--memo); box-shadow: 1px 3px 4px var(--line); }
+.record:first-child .price > :deep(.price-text) { font: bold 22px var(--title); }
+.record[aria-disabled=true] { cursor: progress; opacity: .65; }
+.record { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); white-space: normal; text-align: left; color: inherit; line-height: 1.5; }
+.record:hover, .record:focus-visible, .menu button:hover, summary:hover { background: var(--hover); }
+.record img { width: 32%; aspect-ratio: 460/215; object-fit: cover; }
+.body { flex: 1; min-width: 0; }
+strong, h3 { font: bold 16px/1.4 var(--title); }
+.price { color: var(--page-accent); font-size: 16px; }
+.was, .cny, .own, .off { color: var(--pine); font-size: 12px; }
+.own { margin-left: 8px; }
 .sent { height: 1px; }
-.menu {
-  position: fixed; z-index: 90; min-width: 180px; padding: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: var(--shadow); display: flex; flex-direction: column;
-}
-.menu button { text-align: left; padding: 8px 10px; font-size: 12px; border-radius: 6px; }
-.menu button:hover { background: var(--surface-2); }
-.mask {
-  position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35);
-  display: flex; align-items: center; justify-content: center; padding: 24px;
-}
-.dlg {
-  width: min(640px, 100%); max-height: 80vh; overflow: auto;
-  background: var(--surface); border-radius: 12px; padding: 16px;
-  display: flex; flex-direction: column; gap: 10px;
-}
-.hero { width: 100%; border-radius: 8px; }
-.sum { font-size: 13px; line-height: 1.55; margin: 0; }
-.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.shots img { width: 100%; border-radius: 6px; }
+.menu { position: fixed; margin: 0; inset: auto; width: 200px; padding: 4px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+.menu button { width: 100%; text-align: left; min-height: 44px; font-size: 13px; }
+dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
+.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.dlg form { position: absolute; top: 4px; right: 4px; background: var(--paper); }
+.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
+.dlg h3 { padding-right: 32px; }
+.hero, .shots img { width: 100%; }
+.shots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 </style>

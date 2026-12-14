@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { GetSteamPyDetail, GetSteamPyList, GetSteamPyStatus, MatchSteamPyByApp } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
-import ToolShell from './ToolShell.vue'
+import MiniToolFrame from './MiniToolFrame.vue'
+import MarketDetail from './MarketDetail.vue'
 import PriceText from './PriceText.vue'
 import { gameNameOf } from '../utils/gameNameIndex.js'
 import {
@@ -25,10 +26,6 @@ const detailSeq = ref(0)
 const items = computed(() => result.value?.items || [])
 const page = computed(() => result.value?.page || 1)
 const totalPages = computed(() => result.value?.totalPages || 1)
-const emptyTitle = computed(() => hasToken.value ? 'SteamPy 国区 CDK' : '尚未填写 SteamPy token')
-const emptyDescription = computed(() => hasToken.value
-  ? '在账号管理填写 SteamPy token 后，可浏览货架、按名称或游戏编号搜索，查看最低 CDK 价与挂单。'
-  : '请先在账号管理填写 SteamPy token')
 
 function openUrl(url) {
   pyOpenUrl(url, BrowserOpenURL)
@@ -132,47 +129,36 @@ defineExpose({ loadList })
 </script>
 
 <template>
-  <ToolShell
-    :loading="loading || booting"
-    :error="error"
-    :has-result="!!result"
-    empty-icon="key"
-    :empty-title="emptyTitle"
-    :empty-description="emptyDescription"
-    hint="非正式接口，不提供下单与取码。折扣按 CDK 价相对 Steam 原价计算。"
-  >
-    <template #toolbar>
-      <div class="tools">
-        <form class="row" @submit.prevent="loadList(1)">
-          <input v-model="query" class="inp" type="search" placeholder="游戏名 / 游戏编号，留空为最新货架" />
-          <button type="submit" class="btn primary" :disabled="loading">搜索</button>
-        </form>
-        <button type="button" class="btn" :disabled="loading" @click="query = ''; loadList(1)">最新</button>
+  <MiniToolFrame :loading="loading || booting" :error="error">
+    <form @submit.prevent="loadList(1)">
+      <label class="tool-field">条目<input v-model="query" type="search" placeholder="游戏名 / 游戏编号" /></label>
+      <div class="tool-actions search-actions">
+        <button type="submit" class="btn primary" :disabled="loading || booting">搜索</button>
+        <button type="button" class="btn" :disabled="loading || booting" @click="query = ''; loadList(1)">最新货架</button>
+      </div>
+    </form>
+    <p class="tool-note">国区 CDK 非正式接口，不提供下单与取码。折扣按 CDK 价相对 Steam 原价计算。</p>
+    <p v-if="loading || booting" role="status">正在读取货架…</p>
+    <p v-else-if="!hasToken" role="status">请先在「设置 → SteamPy」填写 token，再搜索或查看最新货架。</p>
+    <template v-if="result">
+      <p v-if="result.warning" class="tool-note">{{ result.warning }}</p>
+      <div class="tool-actions paging">
         <button type="button" class="btn" :disabled="loading || page <= 1" @click="loadList(page - 1)">上一页</button>
-        <span class="muted">{{ page }} / {{ totalPages }}</span>
+        <span>{{ page }} / {{ totalPages }}</span>
         <button type="button" class="btn" :disabled="loading || page >= totalPages" @click="loadList(page + 1)">下一页</button>
       </div>
+      <p v-if="!items.length" role="status">暂无条目</p>
+      <button v-for="it in items" :key="it.gameId" type="button" class="tool-item" aria-haspopup="dialog" @click="openDetail(it)">
+        <strong class="game-print">
+          <img v-if="pyCover(it.cover)" :src="pyCover(it.cover)" alt="" loading="lazy" @error="$event.target.hidden = true" />
+          {{ it.name || it.gameId }}
+        </strong>
+        <span v-if="it.oriPrice" class="tool-value">Steam 原价 <PriceText v-bind="pyPriceProps(it.oriPrice)" /></span>
+        <span class="tool-value"><span>CDK 参考 <b v-if="pyOff(it)">-{{ pyOff(it) }}%</b></span><PriceText v-bind="pyPriceProps(it.keyPrice)" /></span>
+        <span class="tool-link">查看挂单 ›</span>
+      </button>
     </template>
-    <template v-if="result">
-      <p v-if="result.warning" class="hint">{{ result.warning }}</p>
-      <div v-if="!items.length" class="empty">暂无条目</div>
-      <div v-else class="grid">
-        <article v-for="it in items" :key="it.gameId" class="card" @click="openDetail(it)">
-          <img v-if="pyCover(it.cover)" :src="pyCover(it.cover)" :alt="it.name" loading="lazy" />
-          <div class="body">
-            <div class="name">{{ it.name }}</div>
-            <div class="meta">
-              <span v-if="it.keyPrice"><PriceText v-bind="pyPriceProps(it.keyPrice)" /></span>
-              <span v-if="pyOff(it)" class="sale">-{{ pyOff(it) }}%</span>
-              <span v-if="it.oriPrice" class="orig">原价 <PriceText v-bind="pyPriceProps(it.oriPrice)" /></span>
-            </div>
-          </div>
-        </article>
-      </div>
-    </template>
-    <div v-if="detail || detailBusy" class="mask" @click.self="closeDetail">
-      <div class="dlg">
-        <button type="button" class="dlg-close" aria-label="关闭" @click="closeDetail">×</button>
+    <MarketDetail v-if="detail || detailBusy" @close="closeDetail">
         <div v-if="detailBusy && !detail?.game?.name" class="muted">加载详情…</div>
         <template v-else-if="detail?.game">
           <h3>{{ detail.game.name }}</h3>
@@ -193,47 +179,30 @@ defineExpose({ loadList })
             </tbody>
           </table>
           <p v-else class="muted">{{ detailBusy ? '加载挂单…' : '暂无挂单' }}</p>
-          <div class="row">
+          <div class="tool-actions">
             <button v-if="detail.game.steamUrl" type="button" class="btn" @click="openUrl(detail.game.steamUrl)">Steam 商店</button>
             <button v-if="pyDetailUrl(detail.game.gameId)" type="button" class="btn" @click="openUrl(pyDetailUrl(detail.game.gameId))">SteamPy 页面</button>
           </div>
         </template>
-      </div>
-    </div>
-  </ToolShell>
+    </MarketDetail>
+  </MiniToolFrame>
 </template>
 
 <style scoped>
-.tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 4px; }
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.inp { min-width: 200px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }.muted { font-size: 12px; color: var(--muted); }
-.muted :deep(.price-text), .meta :deep(.price-text), .orig :deep(.price-text) { display: inline-flex; }
-.hint { margin: 0 16px; font-size: 12px; color: var(--muted); }
-.empty { padding: 40px 16px; text-align: center; color: var(--muted); }
-.grid { display: grid; gap: 12px; padding: 12px 16px 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-.card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; cursor: pointer; }
-.card:hover { box-shadow: var(--shadow); }
-.card img { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; display: block; background: var(--surface-2); }
-.body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
-.name { font-size: 14px; font-weight: 600; }
-.meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
-.sale { color: var(--success); font-weight: 700; }
-.orig { color: var(--muted); }
-.mask { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.dlg { position: relative; width: min(640px, 100%); max-height: 80vh; overflow: auto; background: var(--surface); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.dlg h3 { padding-right: 32px; }
-.dlg-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  width: 32px;
-  height: 32px;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--muted);
-  border-radius: 8px;
+.search-actions, .tool-link { margin-top: 8px; }
+.paging { justify-content: space-between; }
+.game-print, .tool-link { display: block; }
+.game-print:has(img:not([hidden])) {
+  width: min(86%, 360px);
+  margin: 4px auto 12px;
+  padding: 6px;
+  text-align: center;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 4px var(--line);
+  transform: rotate(-1.5deg);
 }
-.dlg-close:hover { background: var(--surface-2); }
-.sales { width: 100%; border-collapse: collapse; font-size: 13px; }
-.sales th, .sales td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.game-print img:not([hidden]) { display: block; width: 100%; aspect-ratio: 2.7; object-fit: cover; margin-bottom: 4px; }
+.tool-value b { color: var(--pine); }
+.muted { margin-block: 8px; }
 </style>
