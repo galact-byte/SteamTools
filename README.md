@@ -1,150 +1,142 @@
-# SteamTools
+<h1 align="center">
+  <img src="frontend/public/steam-icon.svg" alt="" width="42" align="absmiddle">
+  SteamTools
+</h1>
 
-面向 Windows 的本地 Steam 查询桌面应用。用自己的 Steam Web API Key 查看账号资料、游戏库、愿望单，并支持多账号比对、商店信息补全和导出。也可浏览 Humble 捆绑、SteamPy CDK 与饰品挂刀参考价。数据保存在本机，不上传账号。
+<p align="center">
+  <strong>Steam 多账号比对、游戏统计与愿望单比价</strong><br>
+  <sub>Windows 10 / 11 · 无需启动 Steam · 账号配置保存在本机</sub>
+</p>
 
-## 下载
+<p align="center">
+  <a href="https://github.com/galact-byte/SteamTools/releases"><strong>版本发布</strong></a> ·
+  <a href="#快速上手">快速上手</a> ·
+  <a href="#主要功能">主要功能</a> ·
+  <a href="https://github.com/galact-byte/SteamTools/issues">问题反馈</a>
+</p>
 
-Windows 便携版与 NSIS 安装包见 [Releases](https://github.com/galact-byte/SteamTools/releases)（由 GitHub Actions 自动构建）。也可按下方「快速开始」自行构建。
+![玩家手账首页，左页为玩家档案与累计游玩时长，右页为最近游玩的游戏](.github/assets/player-journal.png)
 
-## 功能
+<p align="center"><sub>玩家手账 · 浅色主题 · 示例账号与模拟数据</sub></p>
 
-**账号管理**
+## 快速上手
 
-- 弹窗添加 / 编辑账号：支持手动输入 SteamID64 / 自定义 URL，或从本机 Steam 登录记录导入，无需启动 Steam
-- Web API Key 支持全局配置与账号级覆盖；旧配置兼容迁移
-- 网络代理：系统代理、自定义 `http://` / `socks5://`，或直连；可用「测试代理连接」探测 Steam API 与商店
-- SteamPy token：本机 DPAPI 加密保存，不进入账号备份、页面不回显
-- 按类型清理本地缓存（商店价格、愿望单价格、评测、标签等）
-- 账号备份：密码加密导出 / 导入
+在 [Releases](https://github.com/galact-byte/SteamTools/releases) 查看 Windows 64 位版本。便携版（`*-windows-amd64.exe`）下载后直接运行，安装版（`*-setup.exe`）按向导安装。若暂无发布包，可[从源码构建](#从源码构建)。
 
-**账号基础信息**
+1. **添加账号**　点击右上角的「添加账号」或当前账号名，进入账号管理。从本机 Steam 登录记录导入，或手动填写 SteamID64 和区服。
+2. **配置 API Key**　点击右上角齿轮，在「设置 → API Key」保存自己的 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。多个账号可共用一份，也可为单个账号单独设置。申请 Key 需要登录 Steam。
+3. **查看游戏库**　回到手账，点击「查询游戏库」。用右侧书签切换到「展架」看封面、「清单」筛选游戏或「统计」看时长排行。点击「找游戏」或按 `/` 可以按名称或 AppID 搜索。
 
-- 账号总览、用户资料、等级徽章、VAC 封禁、好友列表
+从旧版升级时，直接替换便携版程序或运行安装包即可。原有账号、缓存和壁纸仍保存在本机。
 
-**游戏库**
+> [!TIP]
+> 没有 API Key 也可以先看新闻、榜单、Humble 捆绑和饰品挂刀。直接添加 SteamID64 不需要 Key；解析自定义 URL 和部分资料查询需要 Key。
 
-- 拥有游戏：筛选、补全商店价格 / 评测 / 标签，导出 JSON、CSV、Excel
-- 最近游玩
-- 游戏统计：时长分布、类型与标签、折扣与评测等图表（补全数据后维度更全）
+## 主要功能
 
-**多账号比对**
+<table>
+  <thead>
+    <tr><th width="108">功能</th><th align="left">可以做什么</th></tr>
+  </thead>
+  <tbody>
+    <tr><th>账号总览</th><td>查看资料、徽章和好友列表，批量检查昵称、等级、游戏数、VAC 封禁与注册时间。</td></tr>
+    <tr><th>游戏库</th><td>筛选游戏，查看最近游玩记录，补全价格、评测和标签，导出 JSON、CSV 或 Excel。</td></tr>
+    <tr><th>游戏统计</th><td>查看时长排行、未玩过的游戏和类型分布，结合商店数据分析折扣与评测。</td></tr>
+    <tr><th>账号比对</th><td>找出多个账号共同或独有的游戏，对比愿望单、成就、好友和游玩时长，从汇总结果进入明细。</td></tr>
+    <tr><th>愿望单</th><td>补全商店价格后跨区比价，折扣达到设定阈值时接收 Windows 桌面通知。</td></tr>
+  </tbody>
+</table>
 
-- 比对中心：库、愿望单、成就、好友、时长（先出结论再下钻）
-- 同组账号 1 小时内可直接出上次结果，「刷新比对」才会重新请求
-- 账号检查：批量查看昵称、等级、游戏数、封禁与注册时间
+<details>
+<summary><strong>游戏查询、价格工具与实验室</strong></summary>
 
-比对依赖对方资料公开；私密账号会跳过并提示，不会中断整批请求。
+- **游戏查询**：按 AppID 查询成就，浏览 Steam 公开新闻与官方榜单。等级工具支持计算升级所需经验、按等级查经验和按经验反查等级。
+- **Humble 捆绑**：无需账号，价格随站点地区变化。
+- **SteamPy 国区 CDK**：保存 token 后可浏览货架、按名称搜索和查看最低价，不提供下单与取码。货架实时请求，不在本地缓存。
+- **饰品挂刀**：查看 smis.club 公开的 CS2 / Dota 2 倒余额列表，无需登录。挂刀比例和汇率换算仅供参考，实际结算以对应站点为准。
+- **实验室**：浏览实验性商店以及 Hikari Field、SteamGalgame、DLsite 公开目录。封禁下架目录支持按状态、年份筛选和搜索、查看详情；成人向分区仅限年满 18 岁的用户。
 
-**愿望单**
+</details>
 
-- 浏览愿望单；折扣达阈值时发送 Windows 桌面通知
-- 跨区服比价（补全商店价格后）
+<details>
+<summary><strong>账号管理、后台任务与外观</strong></summary>
 
-**全局游戏工具**
+- **账号管理**：在弹窗中添加或编辑账号，用密码加密导出、导入账号备份。旧版账号 Key 配置可自动迁移。
+- **任务中心**：在后台补全商店信息、评测和标签，可重试失败项。在「设置 → 本地缓存」可按类型清理价格、评测、标签等缓存。
+- **外观**：切换浅色或深色主题，线性图标随主题变化。可使用本地静态 PNG、JPEG、WebP 图片（最大 16 MB），也可从 Wallhaven 搜索、预览并应用壁纸。
+- **壁纸调节**：调整填充方式、随主题变化的遮罩、面板不透明度和图片模糊。壁纸保存在本机，下次启动时自动启用。
 
-- 按 AppID 查询游戏成就
-- Steam 公开新闻、官方榜单（无需账号与 Key）
-- Humble 游戏捆绑（无需账号与 Key；价格跟随站点地区）
-- SteamPy 国区 CDK：浏览货架、按名搜索、查看最低 CDK 价（需 token；不提供下单与取码）
-- 饰品挂刀：读取 smis.club 公开倒余额列表（CS2 / Dota 2，无需登录；比例仅供参考）
+</details>
 
-**小工具**
+## 查询与数据
 
-- 等级经验：升级计算、等级查经验、经验反查等级
+**为什么有些账号查不到？** 游戏库、愿望单、好友等资料可能需要设为公开。比对时会跳过私密账号并提示，不会中断整批请求。同组账号一小时内可查看上次结果，点击「刷新比对」才会重新请求。
 
-**实验室**
+**为什么价格或评测显示「无数据」？** 已下架或没有商店页的游戏可能缺少数据。Steam 接口以及 Humble、SteamPy、smis.club 等第三方页面发生变化时，相关查询也可能暂时失效。
 
-- 实验性商店浏览，以及 Hikari Field、SteamGalgame、DLsite 公开目录
-- 封禁下架目录：支持状态 / 年份筛选、搜索与详情查看；成人向分区仅限年满 18 岁
+**连接失败怎么办？** 在「设置 → 网络代理」中选择系统代理、自定义代理（`http://` 或 `socks5://`）或直连。点击「测试代理连接」分别检查 Steam API 和商店的连通性。
 
-**其它**
+**数据保存在哪里？** 配置保存在 `%AppData%\SteamTools`。Web API Key 和 SteamPy token 使用 Windows DPAPI 加密。SteamPy token 不在页面回显，也不写入账号备份。查询与导出日志仅保存在本机。
 
-- 任务中心：后台补全商店信息、评测、标签，支持重试失败项
-- 汇率换算（公开汇率，仅供参考）
-- 浅色 / 深色主题；界面采用统一线性图标，随明暗主题自适应
-- 独立「外观」页：本地静态 PNG / JPEG / WebP 壁纸（最大 16 MB），支持填充方式、主题感知遮罩、面板不透明度与图片模糊
-- Wallhaven 壁纸市场：搜索、预览并应用壁纸，图片由后端下载保存；保存过图片后启动自动启用
-- 运行日志仅保存在本机
+<details>
+<summary><strong>查看本地配置与缓存文件</strong></summary>
 
-## 使用前须知
+| 文件 | 内容 |
+| :--- | :--- |
+| `accounts.json` | 账号列表与加密后的 Web API Key |
+| `network.json` | 代理设置 |
+| `wallpaper.json` / `wallpaper.<ext>` | 壁纸参数与本地图片 |
+| `steampy.json` | 加密后的 SteamPy token |
+| `store_prices.json` | 商店与愿望单价格 |
+| `store_reviews.json` | 评测 |
+| `app_genres.json` | 类型与标签 |
+| `fx.json` | 汇率 |
+| 其他缓存 | Humble、新闻、榜单、封禁、游戏名、补全失败分类等 |
 
-1. 打开 **账号管理 → 添加账号**，从本机 Steam 导入或手动填写 SteamID64 / 自定义 URL，并选择区服。本机记录不可用时可手动添加。
-2. 在账号管理的 **API Key** 设置中保存 [Steam Web API Key](https://steamcommunity.com/dev/apikey)（申请需登录 Steam），供账号共用；需要时可为单个账号覆盖。添加合法 SteamID64 本身不需要 Key，解析自定义 URL 和部分资料查询需要 Key。
-3. 在对应页面选择账号后点击 **查询**。新闻、榜单、Humble、挂刀无需账号；SteamPy CDK 需先保存 token。
-4. 访问 Steam 受限时，在账号管理中配置网络代理，并用「测试代理连接」探测 `api.steampowered.com` 与 `store.steampowered.com`。
+</details>
 
-部分 Steam 资料（游戏库、愿望单、好友等）需设为公开，否则接口会失败或被跳过。商店价格、评测、标签来自 Steam 商店接口，已下架或无商店页的 AppID 可能显示「无数据」。Humble / SteamPy / 挂刀为非正式或第三方公开页，接口变更可能导致个别功能失效。Steam 接口变更同理。
+## 从源码构建
 
-## 环境要求
-
-- Windows 10 / 11（系统代理、凭据保护、桌面通知按 Windows 实现）
-- [Go](https://go.dev/dl/) 1.25+
-- [Node.js](https://nodejs.org/) 18+（前端构建）
-- [Wails v2](https://wails.io/) CLI
+仅自行构建时需要 [Go](https://go.dev/dl/) 1.25+、[Node.js](https://nodejs.org/) 18+ 和 [Wails v2.12.0](https://github.com/wailsapp/wails/releases/tag/v2.12.0) CLI。以下命令在 Windows 的项目根目录执行。
 
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
-```
-
-## 快速开始
-
-```bash
-# 安装前端依赖
 cd frontend
 npm install
 cd ..
-
-# 开发（热重载）
-wails dev
-
-# 打包（便携版 exe）
 wails build
-
-# 打包并生成 NSIS 安装包
-wails build -nsis
 ```
 
-产物在 `build/bin/`。推送 `v*` 标签会触发 GitHub Actions 构建并直接创建正式 Release（非草稿），正文来自根目录 `RELEASE_NOTES.md`，推标签前需人工更新。普通 `master` 推送不会触发发布；手动运行工作流只生成构建 artifact，不创建 Release。安装包构建失败时工作流允许仅发布便携版，须检查实际资产（见 `.github/workflows/release.yml`）。
+便携版输出到 `build/bin/SteamTools.exe`。开发时运行 `wails dev` 启用热重载；已安装 NSIS 时可运行 `wails build -nsis` 生成安装包。
 
-## 数据与隐私
+<details>
+<summary><strong>技术栈与目录结构</strong></summary>
 
-配置目录（Windows）：`%AppData%\SteamTools`
+后端使用 Go 和 Wails v2，前端使用 [Vue 3](https://vuejs.org/) 和 [Vite](https://vitejs.dev/)。数据来自 Steam Web API、商店 `appdetails` 与评测接口、部分未文档化服务（如愿望单）以及第三方公开页面。
 
-| 文件 | 内容 |
-| --- | --- |
-| `accounts.json` | 账号列表；Web API Key 经 Windows DPAPI 加密后写入 |
-| `network.json` | 代理设置 |
-| `wallpaper.json` / `wallpaper.<ext>` | 壁纸参数与本地图片；不在前端保存原始图片 base64 |
-| `steampy.json` | SteamPy token；DPAPI 加密，不进入账号备份 |
-| `store_prices.json` | 商店 / 愿望单价格缓存 |
-| `store_reviews.json` | 评测缓存 |
-| `app_genres.json` | 类型与标签缓存 |
-| `fx.json` | 汇率缓存 |
-| 其它 | Humble、新闻、榜单、封禁、游戏名、补全失败分类等 |
-
-查询与导出记录只写本机日志，不会上传。汇率、挂刀比例为公开参考价，实际结算以 Steam / 对应站点为准。SteamPy 货架每次实时请求，不落本地货架缓存。
-
-## 技术栈
-
-- 后端：[Go](https://go.dev/) + [Wails v2](https://wails.io/)
-- 前端：[Vue 3](https://vuejs.org/) + [Vite](https://vitejs.dev/)
-- Steam Web API、商店 `appdetails` / 评测接口、部分未文档化服务（如愿望单）
-- 第三方公开页：Humble Bundle、SteamPy、smis.club 等；壁纸源：Wallhaven
-
-## 目录结构
-
-```
+```text
 SteamTools/
 ├── app.go / extra*.go / main.go  # Wails 绑定与窗口入口
 ├── internal/
-│   ├── steam/                    # Steam / 商店 / 第三方请求
+│   ├── steam/                    # Steam、商店与第三方请求
 │   ├── settings/                 # 账号、SteamPy 与壁纸配置
 │   ├── steamlocal/               # 本机 Steam 登录记录导入
-│   ├── wallhaven/                # 壁纸市场与受控图片下载
+│   ├── wallhaven/                # 壁纸市场与图片下载
 │   ├── httpx/                    # HTTP 客户端与代理
-│   ├── credential/               # Key / token 加密存储
+│   ├── credential/               # Key 与 token 加密存储
 │   ├── fx/                       # 汇率
 │   └── models/                   # 共享数据结构
 ├── frontend/src/                 # Vue 页面与组件
 └── build/                        # Wails 打包资源与输出
 ```
+
+</details>
+
+<details>
+<summary><strong>构建与发布流程</strong></summary>
+
+发布前更新 `wails.json` 的 `info.productVersion` 和 [RELEASE_NOTES.md](RELEASE_NOTES.md)。推送与版本号一致的 `v*` 标签后，[GitHub Actions 工作流](.github/workflows/release.yml) 会构建 Windows 便携版和 NSIS 安装包，核对版本并验证安装、卸载。两种产物均通过后，工作流以版本说明为正文直接发布正式版本。
+
+推送 `master` 不会触发发布。手动运行工作流只上传构建产物，不创建 Release。
+
+</details>

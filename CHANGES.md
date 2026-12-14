@@ -1,5 +1,28 @@
 # 修改记录 — SteamTools
 
+## 2026-12-14 — 玩家手账与 Windows 版本校验（v0.3.0）
+
+### 背景与目标
+- 用手账、展架、清单、统计、比对和工具六个书签替换侧栏。账号、资料、愿望单与设置使用双页，批量游戏清单使用跨页表格。
+
+### 影响与兼容性
+- 沿用现有账号、缓存和壁纸存储。隔离配置下先后运行 v0.2.4、v0.3.0 和 v0.2.4，账号列表、当前账号、壁纸参数和图片均保留。
+- Windows 安装包沿用原安装目录和卸载键。版本号统一取自 `wails.json`；标签与版本号不一致或任一安装验证失败都会阻止发布。
+
+### 文件与实现
+| 操作 | 路径 | 说明 |
+|---|---|---|
+| 新增、修改 | `frontend/src/`、`frontend/tests/` | 章节导航、搜索、翻页、账号切换、双页业务视图与回归测试 |
+| 修改 | `internal/steam/errors.go` | 错误提示指向新的设置路径 |
+| 新增、修改 | `wails.json`、`frontend/vite.config.js`、`build/windows/`、`.github/workflows/release.yml` | 统一版本来源，校验安装后主程序、卸载记录和卸载结果 |
+
+### 验证
+- `node --test frontend/tests/*.test.mjs` 69 项通过。`npm --prefix frontend run build`、`go build ./...`、`go test ./...`、`wails build -platform windows/amd64` 通过。静态引用的 16 种图标均有定义。
+- 浏览器使用模拟数据，73 项交互、18 项边界检查通过；覆盖 6 档窗口的浅色、深色和壁纸，以及 2,000 款游戏的示例库。隔离 WebView2 测试构建通过 17 项检查，覆盖账号、设置、缓存与重启恢复。
+
+### 已知限制与后续
+- 未用私人账号逐项验证第三方在线服务。Windows 安装和卸载由 Actions 在候选提交上验证，不能以本地便携版启动结果代替。
+
 ## 2026-09-11 — Codeg 外观对齐与桌面验收收尾（v0.2.4）
 
 - `frontend/src/style.css`：面板 OKLCH 混色、8px 磨砂；可点击 chip 使用控件圆角，静态标签不变。

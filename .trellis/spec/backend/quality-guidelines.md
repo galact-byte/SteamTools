@@ -31,8 +31,12 @@ wails build -platform windows/amd64
 
 Wails会重生成 `frontend/wailsjs/go/models.ts` 及运行时文件；检查有效DTO差异，收敛纯空白噪声，不能覆盖用户已有改动。新增静态图标检查 `frontend/src/components/Icon.vue` 的PATHS；动态键另查定义来源，不能把静态扫描数字当全部运行时覆盖。
 
-`.github/workflows/release.yml` 由v前缀标签触发Windows构建并正式发布，正文来自 `RELEASE_NOTES.md`；手动workflow_dispatch不建Release。推送/发布需用户授权，发布后回读正文、标签及资产；纯规范更新不需要新版本。
+Windows 发布以 `wails.json` 的 `info.productVersion` 为准。界面、便携版、安装包和卸载记录应显示同一版本。更新发布者署名时，保留 `build/windows/installer/project.nsi` 中原有的安装目录和卸载键；分别验证新旧版本读取同一份隔离配置，以及安装、卸载流程。
+
+`.github/workflows/release.yml` 的 `workflow_dispatch` 只构建并上传产物。发布前在候选提交上试构建，核对两个文件的版本资源、安装后主程序与便携版的哈希、卸载记录和卸载结果。试构建通过后再推送 `v<productVersion>` 标签，工作流以 `RELEASE_NOTES.md` 为正文直接发布。推送和发布需用户授权，发布后回读正文、标签及实际资产；纯规范更新不需要新版本。
 
 ## 证据与已知边界
+
+手账改动逐页核对真实画面与入口，不能只测书签可达。浏览器模拟 Wails 返回值时，按 Go 结构体的 JSON 标签填写实际用到的字段，覆盖零值；例如 `GetCacheStats` 返回 `models.CacheKindStats`，空对象不能代表空缓存。桌面验证应独立核对真实绑定。
 
 构建成功不等于真实桌面交互成功，空态不等于账号数据态已覆盖。真实壁纸/文件对话框/迁移验证按[桌面契约](../guides/wallpaper-verification.md)执行。前端大包警告等既有非阻断项应如实报告，不为清警告扩范围。保存测试证据前去除隐私；未运行的检查明确写未运行。
