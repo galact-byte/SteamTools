@@ -1,5 +1,53 @@
 # 修改记录 — SteamTools
 
+## 2026-12-14 — 手账工具、任务与比对内页（v0.3.1）
+
+### 背景与目标
+- 六项常用工具与六项可选实验工具共用左页目录。切换工具只更新右页和选中项，保留目录顺序、说明与滚动位置。关闭任务中心或从设置返回后可接着浏览。
+- 商店浏览和成人商店共用右页筛选夹页。点击「应用筛选」后才查询，返回列表或按 Esc 放弃草稿，保留已应用的条件。
+- 商店浏览、好友列表和运行日志的筛选框不再挤掉顶栏「找游戏」。有游戏库时按 `/` 搜全库，按 `Ctrl+F` 定位当前页筛选框；清单及带搜索框的跨页表格仍就地搜索。
+- 账号表单、备份恢复、壁纸市场移入手账。游戏库历史对比与导出预览改用整页清单，危险操作保留确认步骤。
+- 统计页增加游玩最多的游戏封面和时长占比。六项比对可直接在右页查看结果，跨页模式保留详细表格和导出操作。
+
+### 影响与兼容性
+- 账号配置与历史快照格式不变。新闻条目增加 `image` 字段，旧缓存和无图新闻仍可按序号与标题浏览。Humble 同时兼容旧版和分段脚本页面。
+
+### 文件与实现
+| 操作 | 路径 | 说明 |
+|---|---|---|
+| 新增、修改 | `frontend/src/App.vue`、`frontend/src/components/`、`frontend/src/toolReader.css`、`frontend/src/utils/toolReader.js` | 手账目录、阅读器、任务双页、比对结果及整页夹页，调整连续任务通知的位置 |
+| 修改 | `internal/models/types.go`、`internal/steam/platform_news.go`、`frontend/wailsjs/go/models.ts` | 解析、校验并传递 Steam 社群新闻封面 |
+| 新增、修改 | `internal/steam/humble*.go`、`internal/steam/news_image_test.go`、`frontend/tests/journal-*.test.mjs` | 解析礼包档位与条目，覆盖无效页面、缺图和手账交互回归 |
+
+### 验证
+- `node --test frontend/tests/*.test.mjs` 100 项通过。`npm --prefix frontend run build`、`go test ./...`、`go vet ./...`、`go build ./...`、`wails build -platform windows/amd64` 通过。
+- 浏览器检查覆盖 900×600 至 1920×1080 六档窗口的亮色、暗色和模拟壁纸布局，另验证 74 项页面流程、18 项边界场景及六项实验工具的详情与返回。900×600 亮色和 1440×900 暗色下逐项切换全部 12 项工具，检查目录位置、选中项、顶栏与搜索快捷键。离线示例验证了六项比对、筛选、切换跨页及导出字段联动。
+- Windows 客户端使用隔离数据目录实测新闻翻页、等级计算入口、任务中心与返回、无账号统计及比对入口；启用商店浏览后，核对与等级经验往返切换的目录及选中效果，并实测联网应用筛选、重置与取消。
+
+### 已知限制与后续
+- 带账号的资料、比对、备份与导出界面使用样例数据验证，未在真实账号上执行恢复、覆盖或文件导出。壁纸市场界面使用样例数据，未验证线上下载。
+
+## 2026-12-14 — 双页实验室（v0.3.1）
+
+### 背景与目标
+- 工具页隐藏入口和账号管理中的固定入口现在都打开手账双页，左页显示本机统计，右页切换实验功能。返回时回到来源页。
+
+### 影响与兼容性
+- 保留两层触发方式、已保存的开关与固定入口设置，不改变账号数据或配置格式。
+
+### 文件与实现
+| 操作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `frontend/src/App.vue`、`frontend/src/components/JournalFrame.vue`、`frontend/src/components/AccountsView.vue` | 统一实验室入口与返回路径 |
+| 修改 | `frontend/src/components/EggLabPanel.vue`、`frontend/src/components/EggMenu.vue`、`frontend/src/utils/egg.js`、`frontend/src/style.css` | 使用手账双页承载统计与开关，保留解锁动效，适配小窗口 |
+| 修改 | `frontend/tests/journal-bindings.test.mjs` | 检查双页挂载与旧浮窗回归 |
+
+### 验证
+- `node --test frontend/tests/*.test.mjs` 70 项通过，前端与 Windows 构建通过。产品前端与离线稿共 24 组窗口和主题组合通过；Windows 原生窗口实测两层触发与返回工具页。
+
+### 已知限制与后续
+- 实验工具按本机开关显示，第三方页面的可用性取决于网络与上游站点。
+
 ## 2026-12-14 — 玩家手账与 Windows 版本校验（v0.3.0）
 
 ### 背景与目标

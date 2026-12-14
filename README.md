@@ -1,17 +1,23 @@
 <h1 align="center">
-  <img src="frontend/public/steam-icon.svg" alt="" width="42" align="absmiddle">
+  <img src=".github/assets/steamtools.svg" alt="" width="42" align="absmiddle">
   SteamTools
 </h1>
 
 <p align="center">
-  <strong>Steam 多账号比对、游戏统计与愿望单比价</strong><br>
-  <sub>Windows 10 / 11 · 无需启动 Steam · 账号配置保存在本机</sub>
+  <strong>一本管理多个 Steam 账号的玩家手账</strong><br>
+  无需启动 Steam，就能对比游戏库、查看游玩时长，追踪愿望单折扣。
 </p>
 
 <p align="center">
-  <a href="https://github.com/galact-byte/SteamTools/releases"><strong>版本发布</strong></a> ·
+  <a href="https://github.com/galact-byte/SteamTools/releases/latest"><img src="https://img.shields.io/github/v/release/galact-byte/SteamTools" alt="最新版本"></a>
+  <a href="https://github.com/galact-byte/SteamTools/releases"><img src="https://img.shields.io/github/downloads/galact-byte/SteamTools/total" alt="发布文件总下载次数"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 / 11">
+</p>
+
+<p align="center">
+  <a href="https://github.com/galact-byte/SteamTools/releases/latest"><strong>下载最新版</strong></a> ·
   <a href="#快速上手">快速上手</a> ·
-  <a href="#主要功能">主要功能</a> ·
+  <a href="#界面预览">界面预览</a> ·
   <a href="https://github.com/galact-byte/SteamTools/issues">问题反馈</a>
 </p>
 
@@ -21,52 +27,61 @@
 
 ## 快速上手
 
-在 [Releases](https://github.com/galact-byte/SteamTools/releases) 查看 Windows 64 位版本。便携版（`*-windows-amd64.exe`）下载后直接运行，安装版（`*-setup.exe`）按向导安装。若暂无发布包，可[从源码构建](#从源码构建)。
+打开[最新版下载页](https://github.com/galact-byte/SteamTools/releases/latest)，在 **Assets** 中任选一个 Windows 64 位版本：
+
+- **便携版**（`*-windows-amd64.exe`）：下载后直接运行。
+- **安装版**（`*-setup.exe`）：按向导安装。
+
+升级时，替换便携版程序或运行新版安装包即可。账号配置、缓存和壁纸保存在本机，无需重新导入。
 
 1. **添加账号**　点击右上角的「添加账号」或当前账号名，进入账号管理。从本机 Steam 登录记录导入，或手动填写 SteamID64 和区服。
 2. **配置 API Key**　点击右上角齿轮，在「设置 → API Key」保存自己的 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。多个账号可共用一份，也可为单个账号单独设置。申请 Key 需要登录 Steam。
 3. **查看游戏库**　回到手账，点击「查询游戏库」。用右侧书签切换到「展架」看封面、「清单」筛选游戏或「统计」看时长排行。点击「找游戏」或按 `/` 可以按名称或 AppID 搜索。
 
-从旧版升级时，直接替换便携版程序或运行安装包即可。原有账号、缓存和壁纸仍保存在本机。
-
 > [!TIP]
-> 没有 API Key 也可以先看新闻、榜单、Humble 捆绑和饰品挂刀。直接添加 SteamID64 不需要 Key；解析自定义 URL 和部分资料查询需要 Key。
+> 不添加账号、不配置 API Key，也可以在「工具」里查看 Steam 新闻、Steam 榜单、Humble 捆绑和饰品挂刀。直接添加 SteamID64 不需要 Key；解析自定义 URL 和部分资料查询需要 Key。
 
 ## 主要功能
 
-<table>
-  <thead>
-    <tr><th width="108">功能</th><th align="left">可以做什么</th></tr>
-  </thead>
-  <tbody>
-    <tr><th>账号总览</th><td>查看资料、徽章和好友列表，批量检查昵称、等级、游戏数、VAC 封禁与注册时间。</td></tr>
-    <tr><th>游戏库</th><td>筛选游戏，查看最近游玩记录，补全价格、评测和标签，导出 JSON、CSV 或 Excel。</td></tr>
-    <tr><th>游戏统计</th><td>查看时长排行、未玩过的游戏和类型分布，结合商店数据分析折扣与评测。</td></tr>
-    <tr><th>账号比对</th><td>找出多个账号共同或独有的游戏，对比愿望单、成就、好友和游玩时长，从汇总结果进入明细。</td></tr>
-    <tr><th>愿望单</th><td>补全商店价格后跨区比价，折扣达到设定阈值时接收 Windows 桌面通知。</td></tr>
-  </tbody>
-</table>
+右侧的六枚书签对应六个章节：
+
+- **手账**：看最近玩过的游戏和累计时长，查看个人资料、徽章、好友和封禁记录。
+- **展架**：按封面翻找游戏，打开愿望单跨区比价，折扣达到设定值时接收 Windows 桌面通知。
+- **清单**：筛选游戏，补全价格、评测和标签，将结果导出为 JSON、CSV 或 Excel。
+- **统计**：查看时长排行、未玩过的游戏和类型分布，查询单款游戏的成就。
+- **比对**：找出多个账号共有或独有的游戏，对比愿望单、成就、好友和游玩时长，批量检查账号状态。
+- **工具**：浏览 Steam 新闻、榜单和 Humble 游戏捆绑，查询 CDK 价格、饰品挂刀比例和升级所需经验。
 
 <details>
 <summary><strong>游戏查询、价格工具与实验室</strong></summary>
 
 - **游戏查询**：按 AppID 查询成就，浏览 Steam 公开新闻与官方榜单。等级工具支持计算升级所需经验、按等级查经验和按经验反查等级。
-- **Humble 捆绑**：无需账号，价格随站点地区变化。
+- **Humble 捆绑**：选中捆绑即可查看截止时间和购买档位。切换档位，可以看到该档包含的游戏与 DLC，以及比上一档新增的内容。价格因地区而异，以 [Humble 官网](https://www.humblebundle.com/games) 显示为准。
 - **SteamPy 国区 CDK**：保存 token 后可浏览货架、按名称搜索和查看最低价，不提供下单与取码。货架实时请求，不在本地缓存。
 - **饰品挂刀**：查看 smis.club 公开的 CS2 / Dota 2 倒余额列表，无需登录。挂刀比例和汇率换算仅供参考，实际结算以对应站点为准。
-- **实验室**：浏览实验性商店以及 Hikari Field、SteamGalgame、DLsite 公开目录。封禁下架目录支持按状态、年份筛选和搜索、查看详情；成人向分区仅限年满 18 岁的用户。
+- **实验室**：浏览实验性商店以及 Hikari Field、SteamGalgame、DLsite 公开目录。商店筛选可按价格、语言、商品类型和标签组合查询，按 `Esc` 可取消本次修改。封禁下架目录支持按状态、年份筛选和搜索、查看详情；成人向分区仅限年满 18 岁的用户。
 
 </details>
 
 <details>
 <summary><strong>账号管理、后台任务与外观</strong></summary>
 
-- **账号管理**：在弹窗中添加或编辑账号，用密码加密导出、导入账号备份。旧版账号 Key 配置可自动迁移。
+- **账号管理**：在左页选择账号，在右页添加或编辑账号、导出加密备份或从备份恢复。旧版账号 Key 配置可自动迁移。
 - **任务中心**：在后台补全商店信息、评测和标签，可重试失败项。在「设置 → 本地缓存」可按类型清理价格、评测、标签等缓存。
 - **外观**：切换浅色或深色主题，线性图标随主题变化。可使用本地静态 PNG、JPEG、WebP 图片（最大 16 MB），也可从 Wallhaven 搜索、预览并应用壁纸。
 - **壁纸调节**：调整填充方式、随主题变化的遮罩、面板不透明度和图片模糊。壁纸保存在本机，下次启动时自动启用。
 
 </details>
+
+## 界面预览
+
+以下截图使用示例账号和模拟数据。点击图片可查看原图。
+
+| 游戏展架 · 浅色 | 时长排行 · 深色 |
+| :---: | :---: |
+| [![游戏展架与封面索引](.github/assets/journal-shelf.png)](.github/assets/journal-shelf.png) | [![游玩统计与时长排行](.github/assets/journal-stats.png)](.github/assets/journal-stats.png) |
+| **游戏库比对 · 浅色** | **工具目录 · 深色** |
+| [![多个账号之间的游戏归属对照](.github/assets/journal-compare.png)](.github/assets/journal-compare.png) | [![工具目录与等级经验计算](.github/assets/journal-tools.png)](.github/assets/journal-tools.png) |
 
 ## 查询与数据
 
