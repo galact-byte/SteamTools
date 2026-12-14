@@ -1,4 +1,5 @@
-import { execSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
@@ -6,28 +7,21 @@ import vue from '@vitejs/plugin-vue'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-function git(cmd, fallback = '') {
-  try {
-    return execSync(cmd, { encoding: 'utf8', cwd: root }).trim()
-  } catch {
-    return fallback
-  }
-}
-
-function appVersion() {
-  return git('git describe --tags --abbrev=0', '0.0.0').replace(/^v/i, '')
-}
+// 试构建与正式包使用同一版本，避免未打标签时显示上一版。
+const { info } = JSON.parse(readFileSync(path.join(root, 'wails.json'), 'utf8'))
 
 function appBuildTime() {
-  const tag = git('git describe --tags --abbrev=0')
-  if (!tag) return new Date().toISOString().slice(0, 10)
-  return git(`git log -1 --format=%cs ${tag}`, new Date().toISOString().slice(0, 10))
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%cs', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
 }
 
 export default defineConfig({
   plugins: [vue()],
   define: {
-    __APP_VERSION__: JSON.stringify(appVersion()),
+    __APP_VERSION__: JSON.stringify(info.productVersion),
     __APP_BUILD_TIME__: JSON.stringify(appBuildTime()),
   },
 })

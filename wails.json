@@ -7,14 +7,13 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "SingSing",
-    "email": "1501083690@qq.com"
+    "name": "Galact"
   },
   "info": {
-    "companyName": "SingSing",
+    "companyName": "Galact",
     "productName": "SteamTools",
-    "productVersion": "1.3.0",
-    "copyright": "Copyright © 2026 SingSing",
+    "productVersion": "0.3.0",
+    "copyright": "Copyright © 2026 SingSing; modifications © 2026 Galact",
     "comments": "Steam 本地查询"
   }
 }
