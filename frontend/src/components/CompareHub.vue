@@ -10,6 +10,7 @@ import { compareState, replaceCompare, cancelCompare, comparePayloadOf, hydrateC
 import { failuresFromResult } from '../utils/steamIdList.js'
 import CompareShell from './CompareShell.vue'
 import LibraryCompareView from './LibraryCompareView.vue'
+import CompareLeaf from './CompareLeaf.vue'
 import WishlistCompareView from './WishlistCompareView.vue'
 import AchievementCompareView from './AchievementCompareView.vue'
 import FriendsCompareView from './FriendsCompareView.vue'
@@ -94,7 +95,7 @@ async function onSubmit(payload) {
     :restore-app-id="restoreAppId"
     :from-cache="!!job.fromCache"
     :cached-at="job.cachedAt || ''"
-    v-slot="{ hasResult }"
+    v-slot="{ hasResult, wide }"
     :kinds="kinds"
     :kind="kind"
     @update:kind="kind = $event"
@@ -103,9 +104,13 @@ async function onSubmit(payload) {
     @cancel="cancelCompare(kind)"
     @toast="emit('toast', $event)"
   >
+    <div v-if="hasResult && kind !== 'inspect'" v-show="!wide">
+      <CompareLeaf :key="resultKey" :kind="kind" :result="job.result" :accounts="accounts" />
+    </div>
     <KeepAlive :max="6">
       <component
-        v-if="hasResult"
+        v-if="hasResult && (wide || kind === 'inspect')"
+        v-bind="kind === 'inspect' ? { compact: !wide } : {}"
         :is="resultView"
         :key="resultKey + '-' + (viewGen[kind] || 0)"
         :accounts="accounts"

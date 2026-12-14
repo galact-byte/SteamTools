@@ -5,7 +5,9 @@ import JournalLibrary from './JournalLibrary.vue'
 import JournalShelf from './JournalShelf.vue'
 import JournalIndex from './JournalIndex.vue'
 import JournalSearch from './JournalSearch.vue'
+import EggLabPanel from './EggLabPanel.vue'
 import TaskCenter from './TaskCenter.vue'
+import { taskCenter, toggleTaskPanel } from '../utils/taskCenter.js'
 import Icon from './Icon.vue'
 import { chapters, newBookmark, openRecord, goBack, pushPage, resetTrail } from '../utils/journal.js'
 import '../journal.css'
@@ -13,9 +15,9 @@ import '../journal.css'
 const page = defineModel({ type: String, required: true })
 const props = defineProps({
   accounts: Array, activeId: String, results: Object, busy: Boolean, error: String,
-  tools: Array, dark: Boolean, hint: String,
+  dark: Boolean, hint: String,
 })
-const emit = defineEmits(['query', 'batch', 'credit', 'compare'])
+const emit = defineEmits(['query', 'batch', 'compare'])
 const book = ref(null), search = ref(null)
 const account = computed(() => props.accounts.find(a => a.id === props.activeId))
 const bookmarks = reactive(new Map())
@@ -38,9 +40,12 @@ const empty = computed(() => !games.value.length && ['list','stats','shelf'].inc
 const origin = computed(() => mark.value.trail.at(-1))
 const backLabel = computed(() => {
   const target = origin.value?.page
+  if (target === 'accounts') return '账号管理'
+  if (target === 'lab') return '实验室'
   return chapters[target] || (isSetting(target) ? '设置' : target ? '上一页' : '')
 })
 function open(id) {
+  toggleTaskPanel(false)
   if (id in chapters) return chapter(id)
   page.value = id
 }
@@ -67,7 +72,11 @@ function shelf(id) {
   mark.value.shelf = id
   page.value = 'shelf'
 }
+watch(() => taskCenter.open, open => {
+  if (open) search.value?.close(false)
+})
 watch(page, (id, prev) => {
+  if (taskCenter.open) toggleTaskPanel(false)
   // 业务组件也能直接改变当前页，统一在此记录夹页来源。
   if (id !== returningTo) {
     if (!(id in chapters)) {
@@ -120,7 +129,7 @@ function turn(d) {
   mark.value.sheet += d
 }
 function down(event) {
-  if (!event.isPrimary || event.button || page.value !== 'book' || event.target.closest('button:not(.fold),input,nav')) return
+  if (taskCenter.open || !event.isPrimary || event.button || page.value !== 'book' || event.target.closest('button:not(.fold),input,nav')) return
   const side = event.target.closest('.paper')
   if (!side) return
   const d = side.classList.contains('right-page') ? 1 : -1
@@ -152,9 +161,11 @@ function release(event) {
 function shortcuts(e) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || document.querySelector('[aria-modal="true"],dialog[open],#task-center-panel')) return
   if (e.key === 'Escape' && search.value?.open) return search.value.close()
+  if (e.key === 'Escape' && page.value === 'lab') return back()
   if (e.target.closest?.('input,select,textarea,[contenteditable]')) return
   if (e.key === '/' && page.value !== 'list') {
-    const field = book.value.querySelector('.search-input, input[type=search]')
+    // 双页内的筛选用 Ctrl+F；仅跨页表格替代顶栏「找游戏」。
+    const field = book.value.querySelector('.leaf-wide :is(.search-input, input[type=search])')
     if (field || search.value) {
       e.preventDefault()
       if (field) field.focus()
@@ -175,12 +186,13 @@ onBeforeUnmount(() => { document.removeEventListener('keydown',shortcuts); clean
         <div class="rail">
           <button title="切换或管理账号" @click="open('accounts')"><Icon name="user" /><span id="player">{{ account?.steamName || account?.label || account?.steamId || '添加账号' }}</span></button>
           <button class="mini" aria-label="设置" @click="isSetting(page) ? back() : open('appearance')"><Icon name="settings" /></button>
-          <TaskCenter :accounts="accounts" />
-          <span v-if="backLabel || insert" id="backlink"><button @click="back">返回{{ backLabel || chapters[mark.chapter] }}</button></span>
-          <JournalSearch v-if="page !== 'list' && games.length" ref="search" :games="games" @record="record" @all="record(0,$event)" />
+          <TaskCenter :accounts="accounts" @open="open" />
+          <span v-if="taskCenter.open" id="backlink"><button @click="toggleTaskPanel(false)">返回{{ insert ? '上一页' : chapters[mark.chapter] }}</button></span>
+          <span v-else-if="backLabel || insert" id="backlink"><button @click="back">返回{{ backLabel || chapters[mark.chapter] }}</button></span>
+          <JournalSearch v-if="!taskCenter.open && page !== 'list' && games.length" ref="search" :games="games" @record="record" @all="record(0,$event)" />
         </div>
       </header>
-      <main ref="book" class="book" aria-label="玩家手账" :data-chapter="mark.chapter" :class="{ wide: insert }"
+      <main ref="book" class="book" aria-label="玩家手账" :data-chapter="mark.chapter" :class="{ wide: insert && !taskCenter.open, 'tasks-open': taskCenter.open }"
         @pointerdown="down" @pointermove="move" @pointerup="release" @pointercancel="release">
         <JournalHome v-if="page === 'book'" :account="account" :profile="results.profile" :games="games" :sheet="mark.sheet"
           :loaded="!!results.owned" :busy="busy" :error="error" @open="open" @query="emit('query')" @record="record" @turn="turn" />
@@ -197,18 +209,28 @@ onBeforeUnmount(() => { document.removeEventListener('keydown',shortcuts); clean
         </template>
         <JournalShelf v-else-if="page === 'shelf'" :games="games" :selected="mark.shelf" @select="mark.shelf = $event" @record="record" @open="open" />
         <JournalLibrary v-else-if="page === 'list'" :games="games" :state="mark.list" :selected="mark.selected" @select="mark.selected = $event" @shelf="shelf" @batch="emit('batch', $event)" />
-        <JournalIndex v-else-if="!insert" :page="page" :accounts="accounts" :games="games" :items="tools" @open="open" @record="record" @credit="emit('credit')" @compare="emit('compare',$event)" />
+        <EggLabPanel v-else-if="page === 'lab'" :accounts="accounts" />
+        <slot v-else-if="page === 'tools'" name="tools" />
+        <JournalIndex v-else-if="!insert" :page="page" :accounts="accounts" :games="games" @open="open" @record="record" @compare="emit('compare',$event)" />
         <slot v-else />
+        <div id="task-pages"></div>
         <div class="rings" aria-hidden="true"><i v-for="n in 12" :key="n" /></div>
         <nav class="tabs" aria-label="手账章节">
-          <button v-for="(label,id) in chapters" :key="id" :aria-current="mark.chapter === id ? 'page' : null" @click="chapter(id)">{{ label }}</button>
+          <button v-for="(label,id) in chapters" :key="id" :aria-current="mark.chapter === id ? 'page' : null" @click="toggleTaskPanel(false); chapter(id)">{{ label }}</button>
         </nav>
       </main>
-      <div v-if="insert" class="library-refresh"><slot name="notice" /></div>
-      <div v-else-if="account && ['book','list','stats','shelf'].includes(page) && games.length" class="library-refresh">
+      <div v-if="!taskCenter.open && insert" class="library-refresh"><slot name="notice" /></div>
+      <div v-else-if="!taskCenter.open && account && ['book','list','stats','shelf'].includes(page) && games.length" class="library-refresh">
         <span role="status">{{ busy ? '正在刷新…' : error || hint }}</span>
         <button :disabled="busy" @click="emit('query')"><Icon name="refresh" :size="14" />刷新游戏库</button>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+#task-pages { display: contents; }
+/* 保持来源页实例与滚动位置，任务结束后原位继续。 */
+.journal .book.tasks-open > :deep(.paper), .journal .book.tasks-open > :deep(.content) { display: none; }
+.journal .book.tasks-open .rings { display: flex; }
+</style>

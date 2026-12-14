@@ -23,7 +23,7 @@ function render(name, api = {}) {
     })
     const mod = {}
     new Function('module', 'require', outputFiles[0].text)(mod, id => {
-      if (id === 'vue') return { ...require(id), onMounted: onServerPrefetch }
+      if (id === 'vue' && component === name) return { ...require(id), onMounted: onServerPrefetch }
       if (id.endsWith('/go/main/App')) return api
       if (id.endsWith('/runtime/runtime') || id.endsWith('/errorLog.js')) return {}
       if (id === './PriceText.vue') return props => h('span', props.price)
@@ -36,11 +36,11 @@ function render(name, api = {}) {
   return renderToString(h(load(name)))
 }
 
-test('等级工具的模式选择、账号来源与操作在右页内，不复写页标题', async () => {
+test('等级工具右页仅有一个标题，直接选择模式，默认手填等级', async () => {
   const html = await render('LevelCalcView')
-  assert.equal((html.match(/<select/g) || []).length, 2)
-  for (const text of ['升级计算', '等级查经验', '经验反查等级', '手动输入', '开始计算', '刷新', '重置', 'Key 仅在后端使用']) assert.ok(html.includes(text))
-  assert.ok(!html.includes('等级经验'))
+  assert.equal((html.match(/<h2/g) || []).length, 1)
+  assert.equal((html.match(/aria-pressed=/g) || []).length, 3)
+  for (const text of ['升级计算', '等级查经验', '经验查等级', '当前等级', '目标等级', '使用账号等级', '重置']) assert.ok(html.includes(text), text)
 })
 
 test('缺少全局 Key 时提示设置入口，缺少账号时提示账号管理', () => {
@@ -59,7 +59,9 @@ test('SteamPy 缺少 token 时不请求货架，已有 token 时可用键盘打�
   api.GetSteamPyStatus = () => ({ hasToken: true })
   const html = await render('SteampyCdkView', api)
   assert.equal(calls, 1)
-  assert.ok(/<button[^>]*aria-haspopup="dialog"[^>]*>(?:(?!<\/button>)[^])*缺图测试/.test(html))
+  assert.match(html, /<button[^>]*aria-label="缺图测试"[^>]*aria-pressed="true"/)
+  assert.match(html, /<article[^]*<h3>缺图测试<\/h3>/)
+  assert.doesNotMatch(html, /aria-haspopup="dialog"/)
   for (const text of ['19.00', '25.00', '上一页', '下一页', '不提供下单']) assert.ok(html.includes(text), text)
 })
 
@@ -67,5 +69,6 @@ test('挂刀结果按饰品分行列出报价而非宽表，保留全部筛选�
   const html = await render('SmisExchangeView', { GetSmisExchange: () => ({ items: [{ id: 'a', name: '测试贴纸', platform: 'buff', steamPrice: 42, platPrice: 32, netPrice: 36, ratio: 0.89, steamQty: 63 }] }) })
   assert.ok(!html.includes('<table'))
   assert.equal((html.match(/type="number"/g) || []).length, 6)
+  assert.match(html, /aria-label="饰品游戏"[^]*?全部[^]*?CS2[^]*?Dota 2[^]*?class="filters"/)
   for (const text of ['测试贴纸', '网易 Buff', '42.00', '32.00', '36.00', '89.0%', '63', '7日涨跌', '7 天交易冷却', '套现', '最高求购价']) assert.ok(html.includes(text), text)
 })

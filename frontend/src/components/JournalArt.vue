@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive } from 'vue'
+import { loadedCover } from '../utils/toolReader.js'
 import { displayAppName } from '../utils/storePrices.js'
 
 const props = defineProps({ game: { type: Object, required: true } })
@@ -8,7 +9,7 @@ const failed = reactive(new Set())
 const image = computed(() => {
   const { appId, imgIconUrl, headerImage } = props.game
   const icon = imgIconUrl && `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${imgIconUrl}.jpg`
-  return [headerImage, icon].find(url => url && !failed.has(url) && performance.getEntriesByName(url, 'resource').length)
+  return [headerImage, icon].find(url => url && !failed.has(url) && loadedCover(url))
 })
 </script>
 

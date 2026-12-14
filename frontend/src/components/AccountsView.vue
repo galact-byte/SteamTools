@@ -36,7 +36,6 @@ import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
 import EmptyState from './EmptyState.vue'
 import RegionSelect from './RegionSelect.vue'
 import Icon from './Icon.vue'
-import EggLabPanel from './EggLabPanel.vue'
 import { egg, setEggPinned } from '../utils/egg.js'
 import { normalizeRegion, regionShort, currencyForRegion, FX_CURRENCY_ORDER } from '../utils/regions.js'
 import { fxEnabled, fxUnify, setFxEnabled, setFxUnify, fxManual, fxMeta, fxRates, loadFxRates, refreshFxRates, saveFxManual } from '../composables/useFx.js'
@@ -85,15 +84,41 @@ const backupPassword2 = ref('')
 const backupPassError = ref('')
 const monitor = ref(loadMonitorSettings())
 
-watch(escapeTick, () => {
-  selectedIds.value = []
+const editorOpen = computed(() => accountModalOpen.value || exportOpen.value || importOpen.value)
+const editorHeading = ref(null)
+let editorTrigger = null
+let localRequest = 0
+
+watch(editorOpen, open => {
+  if (open) editorTrigger = document.activeElement
+}, { flush: 'sync' })
+watch(editorHeading, heading => heading?.focus(), { flush: 'post' })
+watch([editorOpen, loading], async ([open, pending]) => {
+  if (open || pending || !editorTrigger) return
+  await nextTick()
+  editorTrigger?.focus()
+  editorTrigger = null
+})
+
+function closeEditor() {
+  closeAccountModal()
   importOpen.value = false
   exportOpen.value = false
-  accountModalOpen.value = false
+  resetBackupSecrets()
+}
+watch(() => props.section, closeEditor)
+watch(escapeTick, () => {
+  if (editorOpen.value) return closeEditor()
+  selectedIds.value = []
 })
 
 const isEditing = computed(() => !!editingId.value)
-const title = computed(() => (isEditing.value ? '编辑账号' : '添加账号'))
+const title = computed(() => {
+  if (exportOpen.value) return '导出账号备份'
+  if (importOpen.value) return '导入账号备份'
+  if (isEditing.value) return '编辑账号'
+  return accountTab.value === 'import' ? '本机导入' : '添加账号'
+})
 watch(() => [form.value.steamId, form.value.webKey], () => { fieldErrors.value.webKey = '' })
 const webKeyPlaceholder = computed(() => {
   if (isEditing.value) return '留空则不修改'
@@ -142,11 +167,14 @@ async function openAccountModal(tab) {
   resetForm()
   accountModalOpen.value = true
   accountTab.value = tab
+  localAvailable.value = false
+  localAccounts.value = []
   await loadLocalAccounts()
-  if (!localAvailable.value) accountTab.value = 'manual'
 }
 
 function closeAccountModal() {
+  localRequest++
+  localBusy.value = false
   accountModalOpen.value = false
   resetForm()
   localPicked.value = []
@@ -154,9 +182,12 @@ function closeAccountModal() {
 }
 
 async function loadLocalAccounts() {
+  const request = ++localRequest
   localBusy.value = true
+  localPicked.value = []
   try {
     const r = await ListLocalSteamAccounts()
+    if (request !== localRequest) return
     localAvailable.value = !!r?.available
     localMessage.value = r?.message || ''
     localAccounts.value = r?.accounts || []
@@ -164,12 +195,16 @@ async function loadLocalAccounts() {
     // 本机 Steam 不记录商店地区，统一以默认区打底，由用户在列表里逐个改
     localRegions.value = Object.fromEntries(localAccounts.value.map(a => [a.steamId, 'CN']))
   } catch (e) {
+    if (request !== localRequest) return
     // 探测失败不弹错：导入只是加速路径，手动输入始终可用
     localAvailable.value = false
     localMessage.value = e?.message || String(e)
     localAccounts.value = []
   } finally {
-    localBusy.value = false
+    if (request === localRequest) {
+      localBusy.value = false
+      if (!localAvailable.value) accountTab.value = 'manual'
+    }
   }
 }
 
@@ -393,16 +428,6 @@ async function exportBackup() {
   exportOpen.value = true
 }
 
-function closeExportModal() {
-  exportOpen.value = false
-  resetBackupSecrets()
-}
-
-function closeImportModal() {
-  importOpen.value = false
-  resetBackupSecrets()
-}
-
 function resetBackupSecrets() {
   backupPassword.value = ''
   backupPassword2.value = ''
@@ -443,6 +468,7 @@ async function doImport(merge) {
   importOpen.value = false
   const password = backupPassword.value.trim()
   if (!merge) {
+    await nextTick()
     const ok = await confirm({
       title: '替换全部账号',
       message: '将清空当前全部账号，再用备份文件覆盖写入。此操作不可撤销，请确认已另行备份。',
@@ -892,8 +918,9 @@ async function onClearCache() {
 </script>
 
 <template>
-  <div v-if="!settingsTab" class="leaf-pair">
-    <section class="leaf">
+  <div :class="settingsTab ? 'settings-host' : 'leaf-pair'">
+    <template v-if="!settingsTab">
+    <section class="leaf" :inert="editorOpen || undefined">
       <header class="leaf-head"><h1>切换账号</h1><Icon name="users" :size="24" /></header>
       <div class="leaf-body">
         <EmptyState v-if="!accounts.length" title="暂无账号" description="在右页添加账号、从本机导入或恢复备份" />
@@ -916,7 +943,7 @@ async function onClearCache() {
         <button type="button" class="btn sm" :disabled="loading || !canInspect" title="请勾选至少一个账号" @click="goCompare('inspect')">巡检</button>
       </footer>
     </section>
-    <section class="leaf">
+    <section v-show="!editorOpen" class="leaf">
       <header class="leaf-head"><h2>账号管理</h2><Icon name="settings" :size="24" /></header>
       <div class="leaf-body">
         <div class="account-actions">
@@ -942,19 +969,15 @@ async function onClearCache() {
           <button type="button" class="btn ghost" :disabled="loading" @click="importBackup">恢复备份</button>
           <button type="button" class="btn ghost" :disabled="loading" @click="exportErrorLog">导出日志</button>
         </div>
-        <section v-if="egg.pinned" class="egg-dock">
-          <header class="card-head">
-            <h3>本机统计与实验功能</h3>
-            <button type="button" class="link" @click="hideEggDock">从本页隐藏</button>
-          </header>
-          <p class="hint">隐藏后实验菜单开关仍保留。</p>
-          <EggLabPanel embedded :accounts="accounts" />
-        </section>
+        <div v-if="egg.pinned" class="account-actions">
+          <button type="button" class="btn ghost" @click="emit('section-change', 'lab')">实验室 〉</button>
+          <button type="button" class="btn ghost" title="保留已启用的实验功能" @click="hideEggDock">从本页隐藏</button>
+        </div>
       </div>
       <footer class="leaf-foot"><button type="button" class="btn ghost" @click="emit('section-change', 'appearance')">设置 〉</button></footer>
     </section>
-  </div>
-  <SettingsLeaves v-else :section="settingsTab" :tabs="SETTINGS_TABS" :account-label="active?.label || active?.steamId" @section-change="emit('section-change', $event)">
+    </template>
+  <SettingsLeaves v-if="settingsTab" :section="settingsTab" :tabs="SETTINGS_TABS" :account-label="active?.label || active?.steamId" @section-change="emit('section-change', $event)">
           <div v-if="settingsTab === 'webkey'" class="stack">
             <p class="cache-time">{{ globalKeyHas ? '本机已保存 Key' : '尚未填写 Key' }}</p>
             <a v-if="!globalKeyHas" class="key-banner" href="#" @click.prevent="openKeyPage">
@@ -1085,20 +1108,18 @@ async function onClearCache() {
           </div>
   </SettingsLeaves>
 
-    <Teleport to="body">
-      <div v-if="accountModalOpen" class="modal-backdrop" @click.self="closeAccountModal">
-        <div class="modal modal-wide">
-          <header class="modal-head">
-            <h3>{{ title }}</h3>
-            <button type="button" class="close-btn" @click="closeAccountModal">×</button>
-          </header>
-
-          <div v-if="!isEditing && localAvailable" class="tabs modal-tabs" role="tablist">
-            <button type="button" class="tab" :class="{ on: accountTab === 'import' }" @click="accountTab = 'import'">从本机 Steam 导入</button>
-            <button type="button" class="tab" :class="{ on: accountTab === 'manual' }" @click="accountTab = 'manual'">手动输入</button>
+    <section v-else-if="editorOpen" class="leaf account-editor" aria-labelledby="editor-title">
+      <header class="leaf-head">
+        <h2 id="editor-title" ref="editorHeading" tabindex="-1">{{ title }}</h2>
+        <button type="button" class="btn ghost" @click="closeEditor">返回账号管理</button>
+      </header>
+      <template v-if="accountModalOpen">
+          <div v-if="!isEditing && localAvailable" class="tabs" role="group" aria-label="添加方式">
+            <button type="button" class="tab" :aria-pressed="accountTab === 'import'" :class="{ on: accountTab === 'import' }" @click="accountTab = 'import'">从本机 Steam 导入</button>
+            <button type="button" class="tab" :aria-pressed="accountTab === 'manual'" :class="{ on: accountTab === 'manual' }" @click="accountTab = 'manual'">手动输入</button>
           </div>
 
-          <div v-if="!isEditing && accountTab === 'import'" class="modal-body">
+          <div v-if="!isEditing && accountTab === 'import'" class="leaf-body">
             <ul v-if="localAccounts.length" class="local-list">
               <li v-for="a in localAccounts" :key="a.steamId" class="local-row" :class="{ off: a.alreadyAdded }">
                 <label class="local-item">
@@ -1110,7 +1131,8 @@ async function onClearCache() {
                   />
                   <span class="local-text">
                     <span class="local-name">{{ a.personaName || a.accountName }}</span>
-                    <span class="local-sub">{{ a.accountName }} · {{ a.steamId }}</span>
+                    <span v-if="a.accountName && a.personaName && a.accountName !== a.personaName" class="local-sub">{{ a.accountName }}</span>
+                    <span class="local-sub">{{ a.steamId }}</span>
                   </span>
                 </label>
                 <span v-if="a.alreadyAdded" class="chip">已添加</span>
@@ -1127,7 +1149,7 @@ async function onClearCache() {
             <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
           </div>
 
-          <form v-else class="modal-body field-group" @submit.prevent="submit">
+          <form v-else class="leaf-body field-group" @submit.prevent="submit">
             <a v-if="!globalKeyHas" class="key-banner" href="#" @click.prevent="openKeyPage">
               <span class="key-icon"><Icon name="key" :size="22" /></span>
               <div>
@@ -1171,8 +1193,8 @@ async function onClearCache() {
             <p v-if="fieldErrors.general" class="error">{{ fieldErrors.general }}</p>
           </form>
 
-          <footer class="modal-foot">
-            <button type="button" class="btn" @click="closeAccountModal">取消</button>
+          <footer class="leaf-foot">
+            <button type="button" class="btn" @click="closeEditor">取消</button>
             <button
               v-if="!isEditing && accountTab === 'import'"
               type="button"
@@ -1184,18 +1206,9 @@ async function onClearCache() {
               {{ loading ? '保存中…' : (isEditing ? '保存修改' : '添加账号') }}
             </button>
           </footer>
-        </div>
-      </div>
-    </Teleport>
-
-    <Teleport to="body">
-      <div v-if="exportOpen" class="modal-backdrop" @click.self="closeExportModal">
-        <div class="modal">
-          <header class="modal-head">
-            <h3>导出账号备份</h3>
-            <button type="button" class="close-btn" @click="closeExportModal">×</button>
-          </header>
-          <div class="modal-body">
+      </template>
+      <template v-else-if="exportOpen">
+          <div class="leaf-body">
             <p>Web API Key 会用密码加随机盐加密后写入文件，导入时需要同一密码。</p>
             <label class="modal-field">
               备份密码
@@ -1207,36 +1220,27 @@ async function onClearCache() {
             </label>
             <p v-if="backupPassError" class="field-error">{{ backupPassError }}</p>
           </div>
-          <footer class="modal-foot">
-            <button type="button" class="btn" @click="closeExportModal">取消</button>
+          <footer class="leaf-foot">
+            <button type="button" class="btn" @click="closeEditor">取消</button>
             <button type="button" class="btn primary" :disabled="loading" @click="confirmExport">导出</button>
           </footer>
-        </div>
-      </div>
-    </Teleport>
-
-    <Teleport to="body">
-      <div v-if="importOpen" class="modal-backdrop" @click.self="closeImportModal">
-        <div class="modal">
-          <header class="modal-head">
-            <h3>导入账号备份</h3>
-            <button type="button" class="close-btn" @click="closeImportModal">×</button>
-          </header>
-          <div class="modal-body">
+      </template>
+      <template v-else>
+          <div class="leaf-body">
             <p>请选择导入方式。替换全部会清空现有账号，属于高危操作。</p>
             <label class="modal-field">
               备份密码
               <input v-model="backupPassword" type="password" autocomplete="off" placeholder="加密备份必填，旧版明文备份可留空" />
             </label>
           </div>
-          <footer class="modal-foot">
-            <button type="button" class="btn" @click="closeImportModal">取消</button>
+          <footer class="leaf-foot">
+            <button type="button" class="btn" @click="closeEditor">取消</button>
             <button type="button" class="btn" :disabled="loading" @click="doImport(true)">合并导入</button>
             <button type="button" class="btn danger" :disabled="loading" @click="doImport(false)">替换全部</button>
           </footer>
-        </div>
-      </div>
-    </Teleport>
+      </template>
+    </section>
+  </div>
 </template>
 
 <style scoped>
@@ -1310,13 +1314,12 @@ async function onClearCache() {
 .min-pt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
 .min-pt input { width: 72px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
 
-.modal-backdrop {
-  position: fixed; inset: 0; background: color-mix(in srgb, var(--text) 35%, transparent); display: grid; place-items: center; z-index: 2000;
-}
-.modal { width: min(420px, 92vw); max-height: 94vh; overflow: auto; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
-.modal-wide { width: min(520px, 94vw); }
-.modal-tabs { padding: 0 18px; }
-.modal-body.field-group { color: var(--text); }
+.settings-host { display: contents; }
+.account-editor .leaf-body { font-size: 13px; line-height: 1.6; padding: 4px; }
+.account-editor .leaf-foot { justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.account-editor button { min-height: 44px; }
+.account-editor input { min-width: 0; }
+.account-editor .field-group > * { flex-shrink: 0; }
 
 .local-list {
   list-style: none;
@@ -1324,11 +1327,11 @@ async function onClearCache() {
   flex-direction: column;
   gap: var(--sp-1);
   margin-bottom: var(--sp-3);
-  max-height: 260px;
-  overflow: auto;
+  padding: 0;
 }
 .local-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-2);
@@ -1343,7 +1346,7 @@ async function onClearCache() {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  flex: 1;
+  flex: 1 1 164px;
   min-width: 0;
   cursor: pointer;
 }
@@ -1353,8 +1356,6 @@ async function onClearCache() {
 .local-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .local-name { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
 .local-sub { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
-.modal-body { padding: 0 18px 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
 .modal-field {
   display: flex;
   flex-direction: column;
@@ -1370,8 +1371,6 @@ async function onClearCache() {
   border-radius: 8px;
   font-size: 13px;
 }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border); }
-.close-btn { font-size: 22px; opacity: .6; }
 .key-banner {
   display: flex;
   align-items: center;
@@ -1427,9 +1426,6 @@ async function onClearCache() {
   line-height: 1.5;
 }
 
-.egg-dock { padding: 0 16px 12px; }
-.egg-dock .card-head { margin: 0 -16px 8px; }
-.egg-dock .hint { margin-bottom: 8px; }
 
 .fx-grid {
   display: grid;

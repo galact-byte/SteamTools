@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 import { useAppConfirm, useEscapeTick } from '../composables/useAppConfirm.js'
 import {
@@ -48,9 +48,9 @@ function taskAccountTitle(t) {
   return raw === 'none' ? '' : raw
 }
 
-const root = ref(null)
+const emit = defineEmits(['open'])
 const trigger = ref(null)
-const panelStyle = ref({})
+const panel = ref(null)
 const escapeTick = useEscapeTick()
 const confirm = useAppConfirm()
 const tasks = currentTasks
@@ -63,48 +63,20 @@ const canClearIgnored = computed(() => {
   return hasIgnored(taskCenter.accountId)
 })
 
-watch(escapeTick, () => { taskCenter.open = false })
-
-watch(() => taskCenter.open, (v) => {
-  if (v) nextTick(placePanel)
-})
-
-function placePanel() {
-  const el = trigger.value
-  if (!el) return
-  const r = el.getBoundingClientRect()
-  const width = 480
-  const left = Math.min(Math.max(12, r.right - width), window.innerWidth - width - 12)
-  panelStyle.value = {
-    top: `${r.bottom + 8}px`,
-    left: `${left}px`,
-    width: `${width}px`,
-  }
+function closePanel() {
+  toggleTaskPanel(false)
+  nextTick(() => trigger.value?.focus())
 }
 
-function onDocDown(e) {
-  if (!taskCenter.open) return
-  const t = e.target
-  if (root.value?.contains(t)) return
-  if (t?.closest?.('#task-center-panel')) return
-  if (t?.closest?.('.modal-backdrop')) return
-  taskCenter.open = false
+function openLogs() {
+  toggleTaskPanel(false)
+  emit('open', 'logs')
 }
 
-function onWin() {
-  if (taskCenter.open) placePanel()
-}
-
-onMounted(() => {
-  document.addEventListener('mousedown', onDocDown)
-  window.addEventListener('resize', onWin)
-  window.addEventListener('scroll', onWin, true)
-})
-onUnmounted(() => {
-  document.removeEventListener('mousedown', onDocDown)
-  window.removeEventListener('resize', onWin)
-  window.removeEventListener('scroll', onWin, true)
-})
+watch(escapeTick, () => { if (taskCenter.open) closePanel() })
+watch(() => taskCenter.open, open => {
+  if (open) panel.value?.querySelector('h1')?.focus({ preventScroll: true })
+}, { flush: 'post' })
 
 function formatTime(ts) {
   if (!ts) return ''
@@ -172,6 +144,16 @@ const taskViews = computed(() => {
   })
 })
 
+const taskPages = computed(() => {
+  const active = []
+  const history = []
+  for (const view of taskViews.value) {
+    if (['running', 'pending', 'suspended'].includes(view.t.status)) active.push(view)
+    else history.push(view)
+  }
+  return [active, history]
+})
+
 function isGroupOpen(taskId, key) {
   return groupOpen.value[`${taskId}:${key}`] === true
 }
@@ -203,12 +185,14 @@ async function onClearIgnored() {
 </script>
 
 <template>
-  <div ref="root" class="task-center">
+  <div class="task-center">
     <button
       ref="trigger"
       type="button"
       class="task-btn"
-      :class="{ spinning: running > 0, open: taskCenter.open }"
+      :class="{ open: taskCenter.open }"
+      :aria-expanded="taskCenter.open"
+      aria-controls="task-pages"
       title="任务中心"
       @click="toggleTaskPanel()"
     >
@@ -216,33 +200,32 @@ async function onClearIgnored() {
         <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
         <path d="M8 9h8M8 12.5h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
-      <span v-if="running > 0" class="badge">{{ running > 99 ? '99+' : running }}</span>
-      <span v-else-if="showDot" class="dot" />
+      <span role="status" aria-atomic="true">任务中心{{ running ? ` (${running})` : '' }}</span>
+      <span v-if="showDot" class="dot" aria-label="有已结束的任务" />
     </button>
+  </div>
 
-    <Teleport to="body">
-      <div
-        v-if="taskCenter.open"
-        id="task-center-panel"
-        class="panel"
-        :style="panelStyle"
-        role="dialog"
-        aria-label="任务中心"
-      >
-        <div class="panel-head">
-          <strong>任务中心</strong>
-          <div class="head-actions">
-            <button type="button" class="text-btn" :disabled="!canClearIgnored" @click="onClearIgnored">清空忽略列表</button>
-            <button type="button" class="text-btn" :disabled="!canClear" @click="clearFinishedTasks">全部清空</button>
+  <Teleport v-if="taskCenter.open" to="#task-pages">
+    <div id="task-center-panel" ref="panel" @pointerdown.stop>
+      <section v-for="(views, side) in taskPages" :key="side" class="paper chapter insert" :class="side ? 'right-page' : 'left-page'">
+        <div class="paperhead">
+          <template v-if="!side">
+            <h1 tabindex="-1">任务中心</h1>
+            <button type="button" @click="closePanel">关闭任务中心</button>
+          </template>
+          <template v-else>
+            <h2>任务历史</h2>
+            <button type="button" :disabled="!canClear" @click="clearFinishedTasks">清空历史</button>
+          </template>
+        </div>
+        <div class="note">
+          <h3 v-if="!side">运行中</h3>
+          <div v-if="!views.length" class="empty">
+            <p>{{ side ? '暂无任务历史' : '暂无进行中的任务' }}</p>
+            <p v-if="!side" class="hint">补全商店信息、评测或开始比对后，可在这里查看进度。</p>
           </div>
-        </div>
-        <div v-if="!tasks.length" class="empty">
-          <p>暂无进行中的任务</p>
-          <p class="hint">在「拥有游戏」补全商店信息（含标签）或评测，或在比对页开始比对后，进度会显示在这里。</p>
-        </div>
-        <div v-else class="list">
           <article
-            v-for="v in taskViews"
+            v-for="v in views"
             :key="v.t.taskId"
             class="card"
             :class="[v.t.status, { hl: taskCenter.highlightId === v.t.taskId }]"
@@ -356,41 +339,21 @@ async function onClearIgnored() {
             </div>
           </article>
         </div>
-      </div>
-    </Teleport>
-  </div>
+        <footer>
+          <template v-if="side">
+            <button type="button" @click="openLogs">运行日志</button>
+            <button type="button" :disabled="!canClearIgnored" @click="onClearIgnored">清空忽略列表</button>
+          </template>
+          <span v-else>{{ running }} 项未结束</span>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
-.task-center { position: relative; }
-.task-btn {
-  position: relative;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-.task-btn:hover, .task-btn.open { background: var(--surface-2); }
-.task-btn.spinning .task-ico { animation: spin 1.1s linear infinite; }
-.badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-}
+.task-btn { position: relative; gap: 4px; }
+.task-btn.open { background: color-mix(in srgb, currentColor 14%, transparent); }
 .dot {
   position: absolute;
   top: 5px;
@@ -398,42 +361,17 @@ async function onClearIgnored() {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--warn);
-  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--gold);
 }
-@keyframes spin {
-  to { transform: rotate(360deg); }
+#task-center-panel {
+  display: contents;
+  --text: var(--ink);
+  --muted: color-mix(in srgb, var(--ink) 79%, var(--paper));
+  --accent: var(--page-accent);
+  --border: var(--rule);
 }
-</style>
-
-<style>
-#task-center-panel.panel {
-  position: fixed;
-  max-height: min(72vh, 560px);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  z-index: 120;
-  color: var(--text);
-}
-#task-center-panel .panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
-  font-size: 14px;
-}
-#task-center-panel .head-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+#task-center-panel .note { overflow-wrap: anywhere; }
+#task-center-panel .note h3 { margin-top: .5em; }
 #task-center-panel .text-btn {
   font-size: 12px;
   color: var(--accent);
@@ -444,26 +382,16 @@ async function onClearIgnored() {
 }
 #task-center-panel .text-btn:disabled { opacity: .4; cursor: default; }
 #task-center-panel .empty {
-  padding: 28px 18px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 13px;
+  padding: 16px;
+  border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 24%, transparent);
 }
 #task-center-panel .empty .hint { margin-top: 8px; font-size: 12px; line-height: 1.5; }
-#task-center-panel .list {
-  overflow: auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 #task-center-panel .card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px;
-  background: var(--surface-2);
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--rule);
 }
-#task-center-panel .card.hl { outline: 2px solid var(--accent); }
+#task-center-panel .card.hl { background: var(--hover); }
 #task-center-panel .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #task-center-panel .title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #task-center-panel .name { font-size: 13px; font-weight: 650; }
@@ -475,7 +403,7 @@ async function onClearIgnored() {
   border-radius: 999px;
 }
 #task-center-panel .tag.running,
-#task-center-panel .tag.pending { color: #1468b3; background: var(--accent-soft); }
+#task-center-panel .tag.pending { color: var(--ink); background: var(--hover); }
 #task-center-panel .tag.success { color: var(--success); background: var(--success-soft); }
 #task-center-panel .tag.failed { color: var(--danger); background: var(--danger-soft); }
 #task-center-panel .tag.canceled,
@@ -486,14 +414,13 @@ async function onClearIgnored() {
   flex: 1;
   height: 6px;
   border-radius: 999px;
-  background: rgba(26, 159, 255, 0.16);
+  background: var(--rule);
   overflow: hidden;
 }
 #task-center-panel .fill {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
-  transition: width .25s ease;
 }
 #task-center-panel .card.failed .fill { background: var(--danger); }
 #task-center-panel .card.success .fill { background: var(--success); }
@@ -505,7 +432,7 @@ async function onClearIgnored() {
   margin-top: 8px;
   padding: 8px;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--paper);
   border: 1px solid var(--border);
 }
 #task-center-panel .fail-head {
@@ -517,11 +444,7 @@ async function onClearIgnored() {
   font-weight: 650;
   margin-bottom: 6px;
 }
-#task-center-panel .fail-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+#task-center-panel .tag { white-space: nowrap; }
 #task-center-panel .fail-group {
   margin-top: 8px;
 }
@@ -592,7 +515,5 @@ async function onClearIgnored() {
 }
 #task-center-panel .summary { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 #task-center-panel .time { margin-top: 4px; font-size: 11px; color: var(--muted); }
-#task-center-panel .actions { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
-[data-theme="dark"] #task-center-panel .tag.running,
-[data-theme="dark"] #task-center-panel .tag.pending { color: #7ec8ff; }
+#task-center-panel .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; justify-content: flex-end; }
 </style>

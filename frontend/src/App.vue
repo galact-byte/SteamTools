@@ -60,19 +60,20 @@ import CompareHub from './components/CompareHub.vue'
 import AccountInspectView from './components/AccountInspectView.vue'
 import DashboardView from './components/DashboardView.vue'
 import LogsView from './components/LogsView.vue'
-import MiniToolsHost from './components/MiniToolsHost.vue'
+import LevelCalcView from './components/LevelCalcView.vue'
+import ToolDirectory from './components/ToolDirectory.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import JournalFrame from './components/JournalFrame.vue'
 import EggMenu from './components/EggMenu.vue'
 import Icon from './components/Icon.vue'
 import { loadWallpaper } from './composables/useWallpaper.js'
 import { loadFxRates, fxEnabled, fxMeta } from './composables/useFx.js'
-import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, LAB_NAV_ITEMS, labNavGroup } from './utils/egg.js'
+import { egg, onCreditClick as tapAuthorCredit, bumpPage, bumpQuery, startEggClock, stopEggClock, hydrateEggSettings, visibleLabItems, labNavGroup } from './utils/egg.js'
 import { bindTaskToast, setTaskAccount, suspendOtherAccountTasks } from './utils/taskCenter.js'
 import { ensureTaskSystem } from './utils/enrichTasks.js'
 import { rememberGameNames } from './utils/gameNameIndex.js'
 import { COMPARE_PAGE_KIND } from './compareConfigs.js'
-import { MINI_TOOLS, isMiniToolPage, miniNavItems } from './utils/minitools.js'
+import { MINI_TOOLS, miniNavItems } from './utils/minitools.js'
 
 const fxOn = fxEnabled
 const version = __APP_VERSION__
@@ -134,28 +135,15 @@ const navGroups = [
 const accountsNav = { id: 'accounts', label: '账号管理', icon: 'settings' }
 const appearanceNav = { id: 'appearance', label: '外观', icon: 'image' }
 const logsNav = { id: 'logs', label: '运行日志', icon: 'clipboard' }
-const visibleNavGroups = computed(() => {
-  const extra = LAB_NAV_ITEMS.filter(i => egg.labNav[i.id] && (!i.secret || egg.adultUnlock))
-  const toTools = extra.filter(i => labNavGroup(i) === 'tools')
-  const toAdult = extra.filter(i => labNavGroup(i) === 'adult')
-  let groups = navGroups
-  if (toTools.length) {
-    groups = groups.map(g => g.id !== 'tools' ? g : { ...g, items: [...g.items, ...toTools] })
-  }
-  if (toAdult.length) {
-    groups = [...groups, { id: 'adult', label: '成人内容', items: toAdult }]
-  }
-  return groups
-})
-const allNavItems = computed(() => {
-  const items = [accountsNav, appearanceNav, logsNav]
-  visibleNavGroups.value.forEach(g => items.push(...g.items))
-  const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
-  if (lab && !items.some(i => i.id === lab.id)) items.push(lab)
-  return items
+const allNavItems = [accountsNav, appearanceNav, logsNav, ...navGroups.flatMap(g => g.items)]
+const regularTools = navGroups.filter(g => ['tools', 'utilities'].includes(g.id))
+  .flatMap(g => g.items).filter(i => !['achievements', 'minitools'].includes(i.id))
+const labTools = computed(() => {
+  const enabled = visibleLabItems().filter(i => egg.labNav[i.id])
+  return [...enabled.filter(i => labNavGroup(i) === 'tools'), ...enabled.filter(i => labNavGroup(i) === 'adult')]
 })
 
-const noAccountPages = ['appearance', 'accounts', 'logs', 'about', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
+const noAccountPages = ['tools', 'appearance', 'accounts', 'logs', 'about', 'lab', 'news', 'players', 'humble', 'steampy', 'smis', 'storebrowse', 'adultonly', 'hikari', 'steamgal', 'dlsite', 'bannedgames', ...MINI_TOOLS.map(t => t.id)]
 const selfQueryPages = ['achievements']
 const removedPages = { store: 'owned', reviews: 'owned', dossier: 'minitools', achievequery: 'minitools', appidlookup: 'minitools', steamidconv: 'minitools', badgecraft: 'minitools', xptable: 'levelcalc', cardfarm: 'minitools' }
 const multiAccountPages = ['compare', 'inspect']
@@ -169,8 +157,11 @@ const QUERY_API = {
 }
 
 const page = ref('book')
-const journalTools = computed(() => visibleNavGroups.value
-  .filter(g => ['tools', 'utilities', 'adult'].includes(g.id)).flatMap(g => g.items))
+const toolId = ref('news')
+const toolScroll = ref(0)
+const toolPages = computed(() => [...regularTools, ...labTools.value])
+const labTool = computed(() => labTools.value.find(t => t.id === toolId.value))
+let previousTool = 'news'
 const libraryHint = computed(() => {
   if (!fromCacheMap.value.owned) return ''
   const hit = readQueryCache('owned', currentSteamId())
@@ -204,15 +195,13 @@ let offBatchProgress = null
 const { state: confirmState, confirm: appConfirm, settle: settleConfirm } = createConfirmState()
 provideAppServices({ confirm: appConfirm, escapeTick, queryTick })
 
-const pageTitle = computed(() => allNavItems.value.find(n => n.id === page.value)?.label || '')
-const pageIcon = computed(() => allNavItems.value.find(n => n.id === page.value)?.icon || '')
+const pageTitle = computed(() => allNavItems.find(n => n.id === page.value)?.label || '')
+const pageIcon = computed(() => allNavItems.find(n => n.id === page.value)?.icon || '')
 const pageBusy = computed(() => !!loading.value[page.value])
 const settingsSection = computed(() => SETTINGS_TABS.find(t => page.value === `prefs-${t.id}`)?.id)
 const needsAccount = computed(() => !settingsSection.value && !noAccountPages.includes(page.value))
 const playerPages = [...navGroups[0].items, navGroups[1].items.find(i => i.id === 'recent')]
 const playerLeaf = computed(() => playerPages.some(item => item.id === page.value))
-const toolPages = computed(() => journalTools.value.filter(i => !['achievements', 'minitools'].includes(i.id)))
-const toolLeaf = computed(() => toolPages.value.some(i => i.id === page.value) || LAB_NAV_ITEMS.some(i => i.id === page.value))
 const accountLabel = computed(() => {
   const account = accounts.value.find(a => a.id === activeAccountId.value)
   return account?.steamName || account?.label || account?.steamId || ''
@@ -257,12 +246,23 @@ watch(() => `${activeAccountId.value}:${currentSteamId()}`, () => {
   }
 }, { immediate: true, flush: 'sync' })
 
-watch(() => `${LAB_NAV_ITEMS.map(i => !!egg.labNav[i.id]).join(',')}|${egg.adultUnlock}`, () => {
-  const lab = LAB_NAV_ITEMS.find(i => i.id === page.value)
-  if (lab && (!egg.labNav[lab.id] || (lab.secret && !egg.adultUnlock))) leaveLabPage()
+watch(toolPages, items => {
+  if (!items.some(t => t.id === toolId.value)) leaveLabPage()
 })
 
+watch(() => page.value === 'tools' && toolId.value, id => {
+  if (id === 'players') enterChartsPage()
+  if (id === 'news') enterNewsPage()
+  if (id === 'humble') enterHumblePage()
+})
+function chooseTool(id) {
+  if (!toolPages.value.some(t => t.id === id)) return
+  if (toolId.value !== id) previousTool = toolId.value
+  toolId.value = id
+  page.value = 'tools'
+}
 watch(page, (p, prev) => {
+  if (toolPages.value.some(t => t.id === p)) return chooseTool(p)
   const hubKind = COMPARE_PAGE_KIND[p]
   if (hubKind) {
     compareKind.value = hubKind
@@ -276,20 +276,11 @@ watch(page, (p, prev) => {
   if (prev && prev !== p) {
     if (!inflightQueries.has(prev)) setLoading(prev, false)
     batchProgress.value = null
-    bumpPage(p)
+    if (p !== 'lab') bumpPage(p)
   }
   hydrateFromCache(p)
   if (p === 'gamestats' || p === 'achievements') hydrateFromCache('owned')
   if (inflightQueries.has(p)) setLoading(p, true)
-  if (p === 'players') {
-    enterChartsPage()
-  }
-  if (p === 'news') {
-    enterNewsPage()
-  }
-  if (p === 'humble') {
-    enterHumblePage()
-  }
 })
 
 let toastSeq = 0
@@ -309,7 +300,7 @@ function showToast(msg, duration) {
 }
 
 function handleCreditClick() {
-  if (tapAuthorCredit()) showToast('已固定到账号管理，可在该页开关实验功能')
+  if (tapAuthorCredit()) page.value = 'lab'
 }
 
 function currentSteamId() {
@@ -797,7 +788,7 @@ async function handleChartsQuery(silent) {
 }
 
 function leaveLabPage() {
-  page.value = 'tools'
+  toolId.value = toolPages.value.some(t => t.id === previousTool) ? previousTool : 'news'
 }
 function openOwnedFromStats(filter) {
   ownedFocus.value = { ...(filter || {}), t: Date.now() }
@@ -864,7 +855,8 @@ async function openProfileNav(target, extra) {
 }
 
 function refreshCurrentPage() {
-  const id = page.value
+  const id = page.value === 'tools' ? toolId.value : page.value
+  if (id === 'levelcalc' || (page.value === 'tools' && labTool.value)) return
   if (['book', 'list', 'stats', 'shelf'].includes(id)) return queryLibrary()
   if (id === 'players') {
     handleChartsQuery(false)
@@ -978,9 +970,6 @@ onMounted(async () => {
     await loadAccounts()
     if (accounts.value.length) {
       hydrateFromCache(page.value)
-      if (page.value === 'players') enterChartsPage()
-      if (page.value === 'news') enterNewsPage()
-      if (page.value === 'humble') enterHumblePage()
     }
   } catch (e) {
     showToast(e?.message || String(e))
@@ -1000,17 +989,43 @@ onUnmounted(() => {
 <template>
   <div class="shell">
     <div class="app-bg" aria-hidden="true"></div>
-    <JournalFrame v-model="page" :accounts="accounts" :active-id="activeAccountId" :tools="journalTools"
+    <JournalFrame v-model="page" :accounts="accounts" :active-id="activeAccountId"
       :dark="theme === 'dark'" :results="results" :busy="!!loading.owned" :error="errors.owned" :hint="libraryHint"
-      @query="queryLibrary" @batch="openOwnedFromStats" @credit="handleCreditClick"
+      @query="queryLibrary" @batch="openOwnedFromStats"
       @compare="kind => { compareKind = kind; page = 'compare' }">
+      <template #tools>
+        <ToolDirectory v-model:scroll="toolScroll" :items="toolPages" :selected="toolId" @choose="chooseTool" @credit="handleCreditClick" />
+        <KeepAlive>
+          <NewsView v-if="toolId === 'news'" :result="results.news" :loading="loading.news" :error="errors.news"
+            @refresh="handleSteamNewsQuery(false)" @toast="showToast" />
+          <PlayersOnlineView v-else-if="toolId === 'players'" :result="results.players" :loading="loading.players" :error="errors.players"
+            @refresh="handleChartsQuery(false)" @toast="showToast" />
+          <HumbleBundlesView v-else-if="toolId === 'humble'" :result="results.humble" :loading="loading.humble" :error="errors.humble"
+            @refresh="handleHumbleQuery(false)" @toast="showToast" />
+          <SteampyCdkView v-else-if="toolId === 'steampy'" ref="steampyView" @toast="showToast" />
+          <SmisExchangeView v-else-if="toolId === 'smis'" ref="smisView" @toast="showToast" />
+          <LevelCalcView v-else-if="toolId === 'levelcalc'" :accounts="accounts" :active-id="activeAccountId" />
+        </KeepAlive>
+        <section v-if="labTool" :key="toolId" id="tool-reader" class="paper chapter insert right-page" :aria-label="labTool.label">
+          <div class="paperhead"><h2>{{ labTool.label }}</h2></div>
+          <div class="content leaf-body">
+            <HikariFieldView v-if="toolId === 'hikari'" @toast="showToast" @leave="leaveLabPage" />
+            <SteamGalView v-else-if="toolId === 'steamgal'" @toast="showToast" @leave="leaveLabPage" />
+            <DlsiteView v-else-if="toolId === 'dlsite'" @toast="showToast" @leave="leaveLabPage" />
+            <BannedGamesView v-else-if="toolId === 'bannedgames'" @toast="showToast" @leave="leaveLabPage" />
+            <StoreBrowseView v-else-if="toolId === 'storebrowse' || toolId === 'adultonly'"
+              :mode="toolId === 'adultonly' ? 'adultonly' : 'store'" :accounts="accounts" :active-id="activeAccountId"
+              :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'" @toast="showToast" @leave="leaveLabPage" />
+          </div>
+        </section>
+      </template>
       <template #notice>
         <span v-if="statusText" role="status">{{ statusText }}</span>
         <button v-if="cacheHint && !pageBusy" @click="refreshCurrentPage">刷新</button>
       </template>
       <section class="content">
-        <JournalLeaves :page="page" :title="pageTitle" :icon="pageIcon" :player="playerLeaf"
-          :entries="playerLeaf ? playerPages : toolLeaf ? toolPages : null"
+        <JournalLeaves :page="page" :title="pageTitle" :icon="pageIcon"
+          :entries="playerLeaf ? playerPages : null"
           :accounts="accounts" :active-id="activeAccountId" @change="handleAccountChange"
           @navigate="page = $event" @toast="showToast">
           <template #query>
@@ -1168,87 +1183,16 @@ onUnmounted(() => {
             :error="errors.bans"
             :steam-name="accounts.find(a => a.id === activeAccountId)?.steamName || ''"
           />
-          <NewsView
-            v-else-if="page === 'news'"
-            :result="results.news"
-            :loading="loading.news"
-            :error="errors.news"
-            @refresh="handleSteamNewsQuery(false)"
-            @toast="showToast"
-          />
-          <PlayersOnlineView
-            v-else-if="page === 'players'"
-            :result="results.players"
-            :loading="loading.players"
-            :error="errors.players"
-            @refresh="handleChartsQuery(false)"
-            @toast="showToast"
-          />
-          <HumbleBundlesView
-            v-else-if="page === 'humble'"
-            :result="results.humble"
-            :loading="loading.humble"
-            :error="errors.humble"
-            @refresh="handleHumbleQuery(false)"
-            @toast="showToast"
-          />
-          <SteampyCdkView
-            v-else-if="page === 'steampy'"
-            ref="steampyView"
-            @toast="showToast"
-          />
-          <SmisExchangeView
-            v-else-if="page === 'smis'"
-            ref="smisView"
-            @toast="showToast"
-          />
-          <HikariFieldView
-            v-else-if="page === 'hikari'"
-            @toast="showToast"
-            @leave="leaveLabPage"
-          />
-          <SteamGalView
-            v-else-if="page === 'steamgal'"
-            @toast="showToast"
-            @leave="leaveLabPage"
-          />
-          <DlsiteView
-            v-else-if="page === 'dlsite'"
-            @toast="showToast"
-            @leave="leaveLabPage"
-          />
-          <BannedGamesView
-            v-else-if="page === 'bannedgames'"
-            @toast="showToast"
-            @leave="leaveLabPage"
-          />
-          <MiniToolsHost
-            v-else-if="isMiniToolPage(page)"
-            :tool="page"
-            :accounts="accounts"
-            :active-id="activeAccountId"
-            @navigate="page = $event"
-          />
-          <StoreBrowseView
-            v-else-if="page === 'storebrowse' || page === 'adultonly'"
-            :key="page"
-            :mode="page === 'adultonly' ? 'adultonly' : 'store'"
-            :accounts="accounts"
-            :active-id="activeAccountId"
-            :region="accounts.find(a => a.id === activeAccountId)?.region || 'CN'"
-            @toast="showToast"
-            @leave="leaveLabPage"
-          />
         </JournalLeaves>
       </section>
 
     </JournalFrame>
 
-    <div v-if="toasts.length" class="toast-stack">
+    <div v-if="toasts.length" class="toast-stack" role="status">
       <div v-for="t in toasts" :key="t.id" class="toast">{{ t.msg }}</div>
     </div>
 
-    <EggMenu :accounts="accounts" />
+    <EggMenu />
 
     <ConfirmDialog
       :open="confirmState.open"
@@ -1293,22 +1237,32 @@ html:not(.has-wallpaper) .app-bg { display: none; }
 
 .toast-stack {
   position: fixed;
-  right: 24px;
-  bottom: calc(var(--statusbar-h) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   z-index: 70;
-  align-items: flex-end;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* 模态夹页位于浏览器顶层，连续任务通知并排放在书本下沿。 */
+.shell:has(:deep(.journal-insert[open])) .toast-stack {
+  flex-direction: row;
+  width: max-content;
+  max-width: 96vw;
 }
 
 .toast {
-  background: #1a2332;
-  color: #fff;
-  padding: 12px 16px;
-  border-radius: 10px;
-  font-size: 13px;
+  background: var(--text);
+  color: var(--surface);
+  padding: 7px 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-base);
   box-shadow: var(--shadow);
-  max-width: 360px;
+  max-width: min(360px, 40vw);
+  overflow-wrap: anywhere;
 }
 </style>

@@ -1,266 +1,224 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
-import MiniToolFrame from './MiniToolFrame.vue'
+import { computed, ref, watch } from 'vue'
 import SteamIdSource from './SteamIdSource.vue'
 import { GetSteamLevel } from '../../wailsjs/go/main/App'
 import { mapSteamError } from '../utils/errorMapper.js'
-import { xpNeeded, cardSetsNeeded, lookupByLevel, levelFromTotalXp, MAX_TARGET_LEVEL } from '../utils/steamLevel.js'
-import { logApp } from '../utils/errorLog.js'
+import { cardSetsNeeded, levelFromTotalXp, lookupByLevel, MAX_TARGET_LEVEL, XP_PER_SET, xpFromZero } from '../utils/steamLevel.js'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] },
   activeId: { type: String, default: '' },
-  showBack: { type: Boolean, default: true },
 })
-const emit = defineEmits(['back'])
-const sidRef = ref(null)
+const modes = { upgrade: '升级计算', byLevel: '等级查经验', byXp: '经验查等级' }
+const maxXp = xpFromZero(MAX_TARGET_LEVEL)
 const mode = ref('upgrade')
+const current = ref('')
+const target = ref('')
+const level = ref('')
+const totalXp = ref('')
+const useAccount = ref(false)
+const sidRef = ref(null)
 const source = ref('account')
 const accountId = ref('')
 const manualId = ref('')
-const targetLevel = ref('')
-const lookupLevel = ref('')
-const lookupXp = ref('')
+const accountLevel = ref(null)
 const loading = ref(false)
 const error = ref('')
-const fieldError = ref('')
-const result = ref(null)
-const preview = ref(null)
-const byLevel = ref(null)
-const byXp = ref(null)
-let gen = 0
+let generation = 0
 
-const steamId = computed(() => sidRef.value?.steamId?.() || '')
-const knownLevel = computed(() => (preview.value?.steamId === steamId.value ? preview.value.level : null))
-const minTarget = computed(() => (Number.isInteger(knownLevel.value) ? knownLevel.value + 1 : 1))
+const steamId = computed(() => sidRef.value?.steamId() || '')
+watch(() => props.activeId, id => {
+  accountId.value = props.accounts.some(a => a.id === id) ? id : (props.accounts[0]?.id || '')
+})
 
-// 等选择器收到新属性后再读取 SteamID，旧请求不得覆盖新选择。
-watch([source, accountId, manualId], () => {
-  gen++
+// 等选择器更新后再查询，切换来源或计算模式时丢弃旧请求。
+watch([steamId, source, useAccount, mode], () => {
+  generation++
   loading.value = false
-  fieldError.value = error.value = ''
-  result.value = null
-  preview.value = null
-  if (mode.value === 'upgrade' && source.value === 'account') loadLevel()
+  error.value = ''
+  accountLevel.value = null
+  if (mode.value === 'upgrade' && useAccount.value && source.value === 'account' && steamId.value) loadLevel()
 }, { flush: 'post' })
 
 async function loadLevel() {
   const sid = steamId.value
-  if (!/^\d{17}$/.test(sid)) return
-  const g = ++gen
+  error.value = sidRef.value.validate()
+  if (error.value) return
+  const request = ++generation
   loading.value = true
-  error.value = ''
+  accountLevel.value = null
   try {
     const dto = await GetSteamLevel(sid)
-    if (g !== gen) return
-    preview.value = { steamId: dto.steamId || sid, level: Number(dto.playerLevel) }
+    if (request !== generation) return
+    if ((dto.steamId && dto.steamId !== sid) || !Number.isInteger(dto.playerLevel) || dto.playerLevel < 0) {
+      error.value = '未取得有效的账号等级，请刷新重试。'
+      return
+    }
+    accountLevel.value = dto.playerLevel
   } catch (e) {
-    if (g !== gen) return
-    preview.value = null
-    error.value = mapSteamError(e)
+    if (request === generation) error.value = mapSteamError(e)
   } finally {
-    if (g === gen) loading.value = false
+    if (request === generation) loading.value = false
   }
 }
 
 function reset() {
-  targetLevel.value = ''
-  lookupLevel.value = ''
-  lookupXp.value = ''
-  result.value = null
-  byLevel.value = null
-  byXp.value = null
-  error.value = ''
-  fieldError.value = ''
-  manualId.value = ''
-  source.value = 'account'
+  if (mode.value === 'byLevel') level.value = ''
+  else if (mode.value === 'byXp') totalXp.value = ''
+  else {
+    current.value = target.value = manualId.value = accountId.value = ''
+    useAccount.value = false
+    source.value = 'account'
+  }
 }
 
-function refresh() {
-  if (mode.value === 'upgrade') loadLevel()
-  else lookup()
-}
-
-function switchMode(next) {
-  gen++
-  loading.value = false
-  mode.value = next
-  error.value = ''
-  fieldError.value = ''
-  if (next === 'upgrade' && source.value === 'account') loadLevel()
-}
-
-function lookup() {
-  error.value = ''
-  fieldError.value = ''
-  byLevel.value = null
-  byXp.value = null
+const valid = (n, max = MAX_TARGET_LEVEL) => Number.isInteger(n) && n >= 0 && n <= max
+const result = computed(() => {
   if (mode.value === 'byLevel') {
-    const n = parseInt(String(lookupLevel.value).trim(), 10)
-    if (!Number.isInteger(n) || n < 0 || n > MAX_TARGET_LEVEL) {
-      fieldError.value = `请输入 0–${MAX_TARGET_LEVEL} 的等级`
-      return
-    }
-    byLevel.value = lookupByLevel(n)
-    return
+    if (level.value === '') return null
+    if (!valid(level.value)) return { error: `请输入 0 到 ${MAX_TARGET_LEVEL} 之间的整数等级。` }
+    const info = lookupByLevel(level.value)
+    return { level: info.level, lines: [
+      ['所属档位', info.band, ''], ['本级所需', info.xpThisLevel, '经验'],
+      ['累计所需', info.xpFromZero, '经验'], ['从零合成', info.cardSets, '套卡牌'],
+    ] }
   }
-  const n = parseInt(String(lookupXp.value).trim(), 10)
-  if (!Number.isInteger(n) || n < 0) {
-    fieldError.value = '请输入有效的总经验（非负整数）'
-    return
+  if (mode.value === 'byXp') {
+    if (totalXp.value === '') return null
+    if (!valid(totalXp.value, maxXp)) return { error: `请输入 0 到 ${maxXp} 之间的整数经验值。` }
+    const info = levelFromTotalXp(totalXp.value)
+    return {
+      level: info.level, target: Math.min(info.level + 1, MAX_TARGET_LEVEL),
+      progress: info.xpForThisLevel ? info.intoLevel / info.xpForThisLevel : 1,
+      lines: [['本级已有', info.intoLevel, '经验'], ['下级还需', info.xpToNext, '经验'], ['合成徽章', info.setsToNext, '套卡牌']],
+    }
   }
-  byXp.value = { xp: n, ...levelFromTotalXp(n) }
-}
-
-async function calculate() {
-  error.value = ''
-  fieldError.value = ''
-  result.value = null
-  const sidErr = sidRef.value?.validate?.() || ''
-  if (sidErr) { fieldError.value = sidErr; return }
-  const sid = steamId.value
-  const target = parseInt(String(targetLevel.value).trim(), 10)
-  const g = ++gen
-  loading.value = true
-  try {
-    let current = knownLevel.value
-    let id = sid
-    if (!Number.isInteger(current)) {
-      const dto = await GetSteamLevel(sid)
-      if (g !== gen) return
-      current = Number(dto.playerLevel)
-      id = dto.steamId || sid
-      preview.value = { steamId: id, level: current }
-    }
-    if (!Number.isInteger(target) || target < 1) {
-      fieldError.value = '请输入有效的目标等级'
-      return
-    }
-    if (target <= current) {
-      fieldError.value = `目标等级须大于当前等级 ${current}`
-      return
-    }
-    if (target > MAX_TARGET_LEVEL) {
-      fieldError.value = `目标等级最高 ${MAX_TARGET_LEVEL}`
-      return
-    }
-    const xp = xpNeeded(current, target)
-    result.value = { steamId: id, currentLevel: current, targetLevel: target, xpNeeded: xp, cardSets: cardSetsNeeded(xp) }
-    logApp('info', 'levelcalc', '等级计算', `${id} ${current} → ${target}`)
-  } catch (e) {
-    if (g !== gen) return
-    error.value = mapSteamError(e)
-    logApp('error', 'levelcalc', '等级计算', e)
-  } finally {
-    if (g === gen) loading.value = false
+  const from = useAccount.value ? accountLevel.value : current.value
+  const to = target.value
+  if (from == null || from === '' || to === '') return null
+  if (!valid(from) || !valid(to) || to <= from) {
+    return { error: `目标等级须高于当前等级，两项都应为 0 到 ${MAX_TARGET_LEVEL} 之间的整数。` }
   }
-}
-
-function submit() {
-  if (mode.value === 'upgrade') calculate()
-  else lookup()
-}
+  const earned = xpFromZero(from)
+  const goal = xpFromZero(to)
+  const need = goal - earned
+  return { level: from, target: to, progress: earned / goal, lines: [
+    ['升级还需', need, '经验'], ['合成徽章', cardSetsNeeded(need), '套卡牌'], ['目标累计', goal, '经验'],
+  ] }
+})
 </script>
 
 <template>
-  <MiniToolFrame tool="levelcalc" :loading="loading" :error="error" :show-back="showBack" @back="emit('back')" @refresh="refresh" @reset="reset">
-    <form class="level-form" @submit.prevent="submit">
-      <label class="tool-field">
-        模式
-        <select :value="mode" @change="switchMode($event.target.value)">
-          <option value="upgrade">升级计算</option>
-          <option value="byLevel">等级查经验</option>
-          <option value="byXp">经验反查等级</option>
-        </select>
-      </label>
-
+  <section class="paper chapter insert folio right-page inline levelcalc" id="tool-reader" aria-labelledby="level-title">
+    <div class="paperhead"><h2 id="level-title">等级经验</h2></div>
+    <div class="drawer reader calc">
+      <div class="choices" role="group" aria-label="计算模式">
+        <button v-for="(label, key) in modes" :key="key" :aria-pressed="mode === key" @click="mode = key">{{ label }}</button>
+      </div>
       <template v-if="mode === 'upgrade'">
-        <SteamIdSource
-          ref="sidRef"
-          :accounts="accounts"
-          :active-id="activeId"
-          :source="source"
-          :account-id="accountId"
-          :manual-id="manualId"
-          @update:source="source = $event"
-          @update:account-id="accountId = $event"
-          @update:manual-id="manualId = $event"
-        />
-        <div v-if="knownLevel != null" class="tool-value">当前等级 <strong>{{ knownLevel }}</strong></div>
-        <label class="tool-field">
-          目标等级
-          <input v-model="targetLevel" type="number" :min="minTarget" :max="MAX_TARGET_LEVEL" step="1" placeholder="须大于当前等级" :class="{ invalid: fieldError }" />
-        </label>
-        <div class="tool-actions"><button type="submit" class="btn primary lg" :disabled="loading">{{ loading ? '正在获取等级…' : '开始计算' }}</button></div>
-        <p class="tool-note">一套卡牌合成徽章获得 100 经验。Key 仅在后端使用。</p>
+        <form v-if="useAccount" @submit.prevent="loadLevel">
+          <SteamIdSource ref="sidRef" :accounts="accounts" :active-id="activeId"
+            v-model:source="source" v-model:account-id="accountId" v-model:manual-id="manualId" />
+          <div class="request"><small>Key 仅在后端使用</small>
+            <button type="submit" :disabled="loading">{{ loading ? '正在获取等级…' : source === 'manual' ? '获取等级' : '刷新' }}</button>
+          </div>
+          <p v-if="error" role="alert">{{ error }}</p>
+        </form>
+        <div class="fields">
+          <label>当前等级
+            <input v-if="useAccount" readonly :value="accountLevel" placeholder="待获取" />
+            <input v-else v-model="current" type="number" min="0" :max="MAX_TARGET_LEVEL" />
+          </label>
+          <label>目标等级<input v-model="target" type="number" min="1" :max="MAX_TARGET_LEVEL" /></label>
+        </div>
       </template>
-
-      <template v-else-if="mode === 'byLevel'">
-        <label class="tool-field">
-          目标等级
-          <input v-model="lookupLevel" type="number" min="0" :max="MAX_TARGET_LEVEL" placeholder="例如 42" :class="{ invalid: fieldError }" />
-        </label>
-      </template>
-
-      <template v-else>
-        <label class="tool-field">
-          总经验
-          <input v-model="lookupXp" type="number" min="0" placeholder="例如 3600" :class="{ invalid: fieldError }" />
-        </label>
-      </template>
-      <div v-if="mode !== 'upgrade'" class="tool-actions"><button type="submit" class="btn primary lg">开始查询</button></div>
-      <span v-if="fieldError" class="tool-error" role="alert">{{ fieldError }}</span>
-    </form>
-
-    <div v-if="mode === 'upgrade' && result" class="out">
-      <div class="tile">
-        <span class="lbl">当前账号</span>
-        <strong class="mono">{{ result.steamId }}</strong>
-        <span class="sub">当前等级 <em>{{ result.currentLevel }}</em></span>
-      </div>
-      <div class="tile">
-        <span class="lbl">目标等级</span>
-        <strong class="num">{{ result.targetLevel }}</strong>
-      </div>
-      <div class="tile accent">
-        <span class="lbl">总共还需要经验</span>
-        <strong class="num">{{ result.xpNeeded.toLocaleString() }}</strong>
-        <span class="sub">点经验</span>
-      </div>
-      <div class="tile accent">
-        <span class="lbl">需要徽章卡牌套数</span>
-        <strong class="num">{{ result.cardSets.toLocaleString() }}</strong>
-        <span class="sub">套（向上取整）</span>
+      <label v-else-if="mode === 'byLevel'">等级<input v-model="level" type="number" min="0" :max="MAX_TARGET_LEVEL" /></label>
+      <label v-else>总经验<input v-model="totalXp" type="number" min="0" :max="maxXp" /></label>
+      <div aria-live="polite" aria-atomic="true">
+        <p v-if="result?.error" role="alert">{{ result.error }}</p>
+        <template v-else-if="result">
+          <div class="milestone">
+            <strong class="seal">{{ result.level }}</strong>
+            <template v-if="result.target != null">
+              <progress :value="result.progress" max="1" aria-label="经验进度"></progress>
+              <strong class="seal">{{ result.target }}</strong>
+            </template>
+          </div>
+          <p v-if="result.progress != null" class="fraction">{{ mode === 'byXp' ? '本级经验' : '目标累计经验' }} · {{ Math.floor(result.progress * 100) }}%</p>
+          <div v-for="[title, value, unit] in result.lines" :key="title" class="numbers">
+            <span>{{ title }}</span><b>{{ value.toLocaleString('zh-CN') }} {{ unit }}</b>
+          </div>
+        </template>
       </div>
     </div>
-    <div v-if="mode === 'byLevel' && byLevel" class="out">
-      <div class="tile"><span class="lbl">等级</span><strong class="num">{{ byLevel.level }}</strong></div>
-      <div class="tile"><span class="lbl">所属档位</span><strong class="num">{{ byLevel.band }}</strong></div>
-      <div class="tile accent"><span class="lbl">本级所需经验</span><strong class="num">{{ byLevel.xpThisLevel }}</strong></div>
-      <div class="tile accent"><span class="lbl">从 0 升到该级累计</span><strong class="num">{{ byLevel.xpFromZero.toLocaleString() }}</strong></div>
-      <div class="tile accent"><span class="lbl">对应卡牌套数</span><strong class="num">{{ byLevel.cardSets.toLocaleString() }}</strong></div>
-    </div>
-    <div v-if="mode === 'byXp' && byXp" class="out">
-      <div class="tile accent"><span class="lbl">当前精准等级</span><strong class="num">{{ byXp.level }}</strong></div>
-      <div class="tile"><span class="lbl">本级已有经验</span><strong class="num">{{ byXp.intoLevel }}</strong><span class="sub">/ {{ byXp.xpForThisLevel }}</span></div>
-      <div class="tile accent"><span class="lbl">下级还需经验</span><strong class="num">{{ byXp.xpToNext.toLocaleString() }}</strong></div>
-      <div class="tile accent"><span class="lbl">下级还需套数</span><strong class="num">{{ byXp.setsToNext }}</strong></div>
-    </div>
-  </MiniToolFrame>
+    <footer>
+      <small>每套卡牌 {{ XP_PER_SET }} 经验</small>
+      <button @click="reset">重置</button>
+      <button v-if="mode === 'upgrade'" @click="useAccount = !useAccount">{{ useAccount ? '手动填写等级' : '使用账号等级' }}</button>
+    </footer>
+  </section>
 </template>
 
 <style scoped>
-.level-form .tool-actions { margin-block: 8px; }
-.out .tile {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  padding-block: 10px;
-  border-bottom: 1px solid var(--line);
+.levelcalc { min-width: 0; min-height: 0; --quiet: color-mix(in srgb, var(--ink) 79%, var(--paper)); }
+.calc {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: clamp(5px, .78vw, 12px);
+  font-size: var(--fine);
 }
-.lbl { margin-right: auto; }
-.accent strong { color: var(--pine); }
-.sub { font-size: 12px; }
-.sub em { color: var(--page-accent); font-style: normal; }
+.choices, .fields, .calc :deep(.sid-src) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.choices button {
+  min-height: 44px;
+  font-size: clamp(13px, calc(1.25 * var(--unit)), 18px);
+  font-weight: 650;
+  justify-content: center;
+  border-bottom: 2px solid var(--rule);
+}
+.choices button[aria-pressed=true] {
+  border-color: var(--page-accent);
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.calc button:hover:not(:disabled) { background: var(--hover); }
+.calc button:disabled { color: var(--quiet); cursor: wait; }
+.calc :deep(label) { display: grid; min-width: 0; gap: 6px; margin-block: 6px; }
+.calc :deep(:is(input, select, .as-trigger)) {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding-inline: 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+}
+.levelcalc :deep(:focus-visible) { outline: 2px solid var(--pine); outline-offset: -3px; }
+.request, .numbers, .milestone { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.request button, .calc [role=alert] { color: var(--page-accent); min-height: 44px; overflow-wrap: anywhere; }
+.milestone { justify-content: center; gap: 10px; margin: 1.25vh 0; }
+.seal {
+  display: grid;
+  place-items: center;
+  border: 3px double var(--pine);
+  border-radius: 50%;
+  background: var(--memo);
+  color: var(--pine);
+  width: clamp(64px, 10vh, 96px);
+  aspect-ratio: 1;
+  font: 700 clamp(18px, 2.7vh, 28px) var(--num);
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+progress { width: 44%; height: 12px; accent-color: var(--pine); }
+.fraction { text-align: center; padding-bottom: 12px; }
+.numbers { padding-block: 4px; border-bottom: 1px solid var(--rule); line-height: 1.4; }
+.numbers b, .fraction { color: var(--pine); font-weight: 700; font-variant-numeric: tabular-nums; }
+.levelcalc footer small, .request small { color: var(--quiet); font-size: var(--fine); }
+@media (max-width: 1000px) {
+  .choices { gap: 1px; }
+  .choices button, .levelcalc footer button, .levelcalc footer small { font-size: 13px; padding-inline: 2px; }
+  .calc :deep(.sid-src) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
 </style>

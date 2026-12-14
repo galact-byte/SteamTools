@@ -190,10 +190,10 @@ function submit(force) {
         <Icon v-else name="compare" :size="24" />
       </header>
       <div class="leaf-body">
-        <div v-show="!wide" class="params">
+        <div v-show="!wide && (!hasResult || config.showAppIdInput || config.showCheckbox || config.riskTip)" class="params">
           <CompareGamePick v-if="config.showAppIdInput" v-model="appId" :accounts="accounts" />
           <label v-if="config.showCheckbox" class="check"><input v-model="checkboxOn" type="checkbox" />{{ config.checkboxText }}</label>
-          <p v-if="config.hint" class="hint">{{ config.hint }}</p>
+          <p v-if="!hasResult && config.hint" class="hint">{{ config.hint }}</p>
           <p v-if="config.riskTip" class="hint">{{ config.riskTip }}</p>
         </div>
         <div v-if="loading && !hasResult" role="status">
@@ -208,7 +208,7 @@ function submit(force) {
           <ErrorSummary :items="failures" :accounts="accounts" />
         </template>
         <EmptyState v-else icon="compare" :title="config.emptyTitle" :description="config.emptyDescription" />
-        <div class="result-slot"><slot :hasResult="hasResult" /></div>
+        <div class="result-slot"><slot :hasResult="hasResult" :wide="wide" /></div>
       </div>
       <footer class="leaf-foot actions">
         <button v-if="loading" type="button" class="btn" @click="emit('cancel')">取消</button>

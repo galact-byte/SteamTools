@@ -1,5 +1,6 @@
 <script setup>
-import { ref, nextTick, onBeforeUnmount } from 'vue'
+import { ref, nextTick, watch, onBeforeUnmount } from 'vue'
+import { useEscapeTick } from '../composables/useAppConfirm.js'
 import Icon from './Icon.vue'
 import SettingsLeaves from './SettingsLeaves.vue'
 import { SETTINGS_TABS } from '../utils/journal.js'
@@ -26,10 +27,14 @@ const marketTrigger = ref(null)
 const failedThumbnails = ref({})
 const thumbnailAttempts = ref({})
 let requestSeq = 0
+const escapeTick = useEscapeTick()
+watch(escapeTick, () => { if (marketOpen.value) closeMarket() })
 async function openMarket() {
   marketOpen.value = true
   await nextTick()
-  marketDialog.value?.querySelector('input')?.focus()
+  if (!marketDialog.value) return
+  marketDialog.value.scrollIntoView({ block: 'start' })
+  marketDialog.value.querySelector('input')?.focus({ preventScroll: true })
   await searchMarket(1)
 }
 function closeMarket() {
@@ -37,14 +42,7 @@ function closeMarket() {
   marketOpen.value = false
   requestSeq++
   marketBusy.value = false
-  marketTrigger.value?.focus()
-}
-function trapMarketFocus(event) {
-  if (event.key !== 'Tab') return
-  const controls = [...marketDialog.value.querySelectorAll('button:not(:disabled), input, select, a[href]')]
-  const first = controls[0], last = controls.at(-1)
-  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
-  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+  nextTick(() => marketTrigger.value?.focus())
 }
 function retryThumbnail(id) {
   thumbnailAttempts.value[id] = (thumbnailAttempts.value[id] || 0) + 1
@@ -89,7 +87,7 @@ async function changeImage(remove = false) {
 
 <template>
   <SettingsLeaves section="appearance" :tabs="SETTINGS_TABS" :account-label="accountLabel" @section-change="emit('section-change', $event)">
-    <div class="appearance-view">
+    <div v-show="!marketOpen" class="appearance-view">
       <div class="appearance-actions">
         <button type="button" class="btn ghost theme-toggle" @click="emit('theme-change', theme === 'dark' ? 'light' : 'dark')">
           <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" />{{ theme === 'dark' ? '切换浅色' : '切换深色' }}
@@ -123,28 +121,26 @@ async function changeImage(remove = false) {
         </label>
       </template>
     </div>
-    <Teleport to="body">
-    <div v-if="marketOpen" class="modal-backdrop" @click.self="closeMarket" @keydown.esc.stop.prevent="closeMarket" @keydown="trapMarketFocus">
-    <section ref="marketDialog" class="modal market-modal appearance-section" role="dialog" aria-modal="true" aria-labelledby="market-title" :aria-busy="marketBusy">
-      <header class="market-toolbar"><h2 id="market-title">壁纸市场</h2><button class="btn sm" :disabled="busy" @click="closeMarket">关闭</button></header>
+    <section v-if="marketOpen" ref="marketDialog" class="market-leaf" role="dialog" aria-labelledby="market-title" :aria-busy="marketBusy">
+      <header class="market-toolbar"><h3 id="market-title">壁纸市场</h3><button type="button" class="btn ghost" :disabled="busy" @click="closeMarket">返回外观</button></header>
       <p class="hint">仅显示 SFW 壁纸。图片下载后由本机后端校验并保存。</p>
       <div class="market-toolbar"><input v-model="query" aria-label="搜索壁纸关键词" placeholder="搜索壁纸关键词" @keyup.enter="searchMarket(1)" /><select aria-label="壁纸分类" v-model="category" @change="searchMarket(1)"><option value="all">全部</option><option value="general">风景</option><option value="anime">动漫</option><option value="people">人物</option></select><button class="btn" :disabled="marketBusy" @click="searchMarket(1)">搜索</button></div>
       <p v-if="marketError" role="alert" class="appearance-error">{{ marketError }} <button class="btn sm" :disabled="marketBusy" @click="searchMarket(marketPage)">重新加载</button></p><p v-if="marketBusy" class="hint">正在加载壁纸…</p><p v-else-if="!results.length && !marketError" class="hint">没有找到壁纸，请换个关键词或分类。</p>
       <div class="market-grid"><article v-for="item in results" :key="item.id" class="market-item"><div v-if="failedThumbnails[item.id]" class="thumbnail-error"><span>图片加载失败</span><button class="btn sm" @click="retryThumbnail(item.id)">重试</button></div><button v-else type="button" class="market-image" :disabled="busy" :aria-label="`应用壁纸 ${item.id}`" :aria-busy="applyingId === item.id" @click="applyOnline(item)"><img :src="`/__wallhaven/thumbnail/${encodeURIComponent(item.id)}?url=${encodeURIComponent(item.thumbURL)}&retry=${thumbnailAttempts[item.id] || 0}`" :alt="`Wallhaven ${item.id}`" loading="lazy" @error="failedThumbnails[item.id] = true" /><span v-if="applyingId === item.id" class="market-progress" role="status"><span class="market-spinner" />正在应用…</span></button><a :href="item.url" target="_blank" rel="noreferrer">Wallhaven · {{ item.width }}×{{ item.height }}</a></article></div>
       <div v-if="results.length" class="market-pages"><button class="btn sm" :disabled="marketPage <= 1 || marketBusy" @click="searchMarket(marketPage - 1)">上一页</button><span>第 {{ marketPage }} / {{ marketLastPage }} 页</span><button class="btn sm" :disabled="marketPage >= marketLastPage || marketBusy" @click="searchMarket(marketPage + 1)">下一页</button></div>
     </section>
-    </div>
-    </Teleport>
   </SettingsLeaves>
 </template>
 
 <style scoped>
 .appearance-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 8px; }
-.appearance-view h3 { font-size: 15px; margin: 0; }
+h3 { font-size: 15px; margin: 0; }
 .appearance-actions:first-child { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .theme-toggle { color: var(--page-accent); padding-inline: 4px; }
-.appearance-section { padding: 24px; display: grid; align-content: start; gap: 16px; min-width: 0; }
-h2 { margin: 0; font-size: 16px; }
+.market-leaf { padding: 4px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.market-leaf header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.market-leaf :is(button, input, select) { min-height: 44px; }
+.market-pages { justify-content: center; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .appearance-field, .appearance-slider { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; font-size: 13px; padding-block: 8px; border-bottom: 1px solid var(--line); }
 .appearance-slider .hint { grid-column: 1 / -1; }
@@ -153,13 +149,10 @@ h2 { margin: 0; font-size: 16px; }
 .appearance-slider input { width: 100%; min-width: 0; accent-color: var(--pine); }
 .appearance-error { color: var(--danger); }
 .market-toolbar, .market-pages { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.market-toolbar input { flex: 1 1 220px; }
-.modal-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 35%, transparent); padding: 24px; }
-.market-modal { width: min(880px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; }
-.market-modal header { justify-content: space-between; }
+.market-toolbar input { flex: 1 1 120px; min-width: 0; }
 .thumbnail-error { aspect-ratio: 16/10; display: grid; place-content: center; gap: 8px; background: var(--surface-2); color: var(--muted); font-size: 12px; }
-.market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-.market-item { display: grid; gap: 6px; min-width: 0; }
+.market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 12px; }
+.market-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .market-image { position: relative; display: block; padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; background: var(--surface-2); }
 .market-image img { display: block; }
 .market-image:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -169,6 +162,6 @@ h2 { margin: 0; font-size: 16px; }
 @keyframes market-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .market-spinner { animation: none; } }
 .market-item img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
-.market-item a { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 800px) { .appearance-section { padding: 16px; } }
+.market-item a { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1024px) { .market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

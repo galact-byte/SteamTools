@@ -35,6 +35,16 @@ return os.WriteFile(configPath, data, 0o600)
 
 `internal/settings/wallpaper.go` 保存参数及 `wallpaper.<ext>` 原图：静态PNG/JPEG/WebP、最大16MB、按内容识别并拒绝动画。前端仅存设置/引用，不持久化base64原图；旧data URL仅用于迁移。`app.go` 的 `SaveWallpaperSettings` 强制保留后端File/Stamp，防止客户端重指定文件。
 
+### 工具内页的数据契约
+
+1. **适用范围**：修改 `internal/steam` 新闻、Humble 页面解析或对应手账阅读器时，兼容旧缓存和上游缺字段的情况。
+2. **签名**：`GetSteamNews() (models.NewsResult, error)`、`GetHumbleBundles() (models.HumbleBundleListResult, error)`、`GetHumbleBundleDetail(path string) (models.HumbleBundleDetailResult, error)`；同名 `Peek` 入口只读缓存，不主动刷新。
+3. **字段**：`models.NewsItem.Image` 对应 JSON `image`。`partnerNewsImage(clanID, data string) string` 按 `localized_capsule_image` 的索引 6、0 取首个合法文件，用社群 ID 低 32 位构造 Steam CDN 地址。Humble 档位引用按源顺序解析，解析完再按价格排列，前端按档位标出新增游戏。
+4. **校验与错误**：社群 ID 无效、媒体 JSON 解析失败或无合法文件名时返回空串，不丢弃新闻。Humble 页面无有效条目时不能覆盖缓存；读取失败有缓存则返回缓存与警告，无缓存则返回 `ErrHumbleUnavailable`。
+5. **正常与边界**：简中封面可用时优先展示；旧缓存缺图、RSS 或加载失败时仍可用序号选中条目并查看完整标题。Humble 同时覆盖旧版页面与分段脚本数据。
+6. **验证**：`go test ./internal/steam -run 'TestPartnerNewsImage|TestHumble'` 检查图片文件名、跨脚本解析、乱序价格、无效页和旧版回退；`node --test frontend/tests/journal-reader.test.mjs` 检查阅读器缺图与档位展示。
+7. **反例与正例**：不能直接把媒体字符串当外链。`../image.jpg` 应得到 `""`，只有 40 位十六进制文件名加 `jpg`、`jpeg`、`png` 或 `webp` 扩展名才可用于拼接地址；否则保留无图条目。
+
 ## 测试隔离
 
 参考 `internal/settings/accounts_test.go` 的 `withTempConfig`：`t.TempDir()`、替换包级路径、`t.Cleanup`恢复。此类共享全局路径测试不要使用 `t.Parallel()`。桌面APPDATA与WebView存储的区别见[桌面验证契约](../guides/wallpaper-verification.md)。

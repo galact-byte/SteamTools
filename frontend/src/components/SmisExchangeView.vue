@@ -2,8 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { GetSmisDetail, GetSmisExchange } from '../../wailsjs/go/main/App'
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
-import MiniToolFrame from './MiniToolFrame.vue'
-import MarketDetail from './MarketDetail.vue'
+import ToolReader from './ToolReader.vue'
 import PriceText from './PriceText.vue'
 import {
   SMIS_PLATS, defaultSmisQuery, smisCover, smisGameName, smisHint, smisMatchName,
@@ -29,6 +28,7 @@ const error = ref('')
 const listSeq = ref(0)
 const detail = ref(null)
 const detailBusy = ref(false)
+const detailError = ref('')
 const detailSeq = ref(0)
 let reloadTimer = 0
 
@@ -102,6 +102,8 @@ function closeDetail() {
 }
 
 async function openDetail(item) {
+  closeDetail()
+  detailError.value = ''
   if (!item?.id) return
   const seq = ++detailSeq.value
   detailBusy.value = true
@@ -112,7 +114,7 @@ async function openDetail(item) {
     detail.value = data
   } catch (e) {
     if (seq !== detailSeq.value) return
-    emit('toast', e?.message || String(e))
+    detailError.value = e?.message || String(e)
   } finally {
     if (seq === detailSeq.value) detailBusy.value = false
   }
@@ -136,7 +138,16 @@ defineExpose({ loadList })
 </script>
 
 <template>
-  <MiniToolFrame :loading="loading" :error="error">
+  <ToolReader kind="smis" title="饰品挂刀" :rows="filteredItems" :image="row => smisCover(row.cover)" :loading="loading" :error="error"
+    :empty="page > 1 && !items.length ? '没有更多条目' : '本页没有匹配的饰品'" :filtered="!!nameQ" @refresh="loadList(page)" @select="openDetail">
+    <template #modes>
+      <div class="choices" role="group" aria-label="饰品游戏">
+        <button v-for="game in [{ id: '', label: '全部' }, { id: '730', label: 'CS2' }, { id: '570', label: 'Dota 2' }]"
+          :key="game.id" :disabled="loading" :aria-pressed="appId === game.id"
+          @click="appId = game.id; loadList(1)">{{ game.label }}</button>
+      </div>
+    </template>
+    <template #filters>
     <form @submit.prevent="loadList(1)">
       <label class="tool-field">饰品<input v-model="nameQ" type="search" placeholder="筛选本页饰品名" /></label>
       <label class="tool-field">方向
@@ -150,12 +161,7 @@ defineExpose({ loadList })
         </select>
       </label>
       <details>
-        <summary>游戏、平台与价格筛选</summary>
-        <label class="tool-field">游戏
-          <select v-model="appId" :disabled="loading" @change="loadList(1)">
-            <option value="">全部</option><option value="730">CS2</option><option value="570">Dota 2</option>
-          </select>
-        </label>
+        <summary>平台与价格筛选</summary>
         <div class="tool-field">平台
           <div class="tool-actions">
             <button v-for="p in SMIS_PLATS" :key="p.id" type="button" class="btn sm"
@@ -189,20 +195,10 @@ defineExpose({ loadList })
         </template>
       </div>
     </form>
-    <p class="tool-note">smis.club 公开列表，无需登录，仅 CS2 / Dota 2。{{ smisHint(model) }}</p>
-    <template v-if="result && !error && !loading">
-      <p class="tool-note" role="status">
-        第 {{ page }} 页 · 本页 {{ items.length }} 条
-        <template v-if="nameQ.trim()"> · 名称命中 {{ filteredItems.length }} 条</template>
-        · {{ lastPage ? '已到末页' : '可能还有' }}
-      </p>
-      <p v-if="!items.length">{{ page > 1 ? '没有更多条目' : '当前筛选没有条目' }}</p>
-      <p v-else-if="!filteredItems.length">本页没有匹配该名称的饰品</p>
-      <button v-for="it in filteredItems" :key="it.id" type="button" class="tool-item" aria-haspopup="dialog" @click="openDetail(it)">
-        <strong class="item-name" :title="it.hashName || it.name">
-          <img v-if="smisCover(it.cover)" :src="smisCover(it.cover)" alt="" loading="lazy" @error="$event.target.hidden = true" />
-          {{ it.name || it.hashName }}
-        </strong>
+      <small v-if="result">第 {{ page }} 页 · 本页 {{ items.length }} 条 · {{ lastPage ? '已到末页' : '可能还有' }}</small>
+    </template>
+    <template #default="{ row: it }">
+        <h3 :title="it.hashName || it.name">{{ it.name || it.hashName }}</h3>
         <span class="tool-value">{{ smisGameName(it.appId) }} <strong>{{ smisPlatName(it.platform) }}</strong></span>
         <span class="tool-value">{{ smisSteamCol(model) }} <PriceText v-bind="smisPriceProps(it.steamPrice)" /></span>
         <span class="tool-value">{{ smisPlatCol(model) }} <PriceText v-bind="smisPriceProps(it.platPrice)" /></span>
@@ -211,46 +207,25 @@ defineExpose({ loadList })
         <span class="tool-value">7日涨跌 <span>{{ smisWeek(it.weekChange) }}</span></span>
         <span class="tool-value">日成交量 <span>{{ it.steamQty || '—' }}</span></span>
         <span class="tool-value" :title="it.updated || ''">更新时间 <span>{{ fmtUpdated(it.updated) }}</span></span>
-        <span class="tool-link">查看各平台报价 ›</span>
-      </button>
+        <span v-if="steamOtherPrice != null" class="tool-value">{{ smisSteamOtherCol(model) }} <PriceText v-bind="smisPriceProps(steamOtherPrice)" /></span>
+        <p v-if="detailError" role="alert">{{ detailError }} <button class="outlet" @click="openDetail(it)">重试</button></p>
+        <p v-else-if="!quotes.length" role="status">{{ detailBusy ? '加载报价…' : '暂无平台报价' }}</p>
+        <div v-for="q in quotes" :key="q.platform" class="quote">
+          <div class="outlets"><strong>{{ smisPlatName(q.platform) }}</strong><button v-if="q.url" class="outlet" @click="openUrl(q.url)">打开平台 ↗</button></div>
+          <div class="tool-value">最低卖价 <PriceText v-bind="smisPriceProps(q.sellPrice)" />　最高求购价 <PriceText v-bind="smisPriceProps(q.buyPrice)" /></div>
+          <div class="tool-value">挂刀比例 {{ smisRatio(q.toSteamSell) }}　套现比例 {{ smisRatio(q.steamToSell) }}</div>
+        </div>
+        <button v-if="detail?.item?.steamUrl" class="outlet" @click="openUrl(detail.item.steamUrl)">Steam 市场 ↗</button>
     </template>
-    <MarketDetail v-if="detail || detailBusy" @close="closeDetail">
-      <p v-if="detailBusy && !detail?.item?.name">加载详情…</p>
-      <template v-else-if="detail?.item">
-        <h3 class="item-name">
-          <img v-if="smisCover(detail.item.cover)" :src="smisCover(detail.item.cover)" alt="" />
-          {{ detail.item.name || detail.item.hashName }}
-        </h3>
-        <p>{{ smisSteamCol(model) }} <PriceText v-bind="smisPriceProps(detail.item.steamPrice)" />
-          · {{ smisSteamOtherCol(model) }} <PriceText v-bind="smisPriceProps(steamOtherPrice)" />
-          · {{ smisNetCol(model) }} <PriceText v-bind="smisPriceProps(detail.item.netPrice)" />
-        </p>
-        <table v-if="quotes.length">
-          <thead><tr><th>平台</th><th>最低卖价</th><th>最高求购价</th><th>挂刀比例</th><th>套现比例</th><th>链接</th></tr></thead>
-          <tbody>
-            <tr v-for="q in quotes" :key="q.platform">
-              <td>{{ smisPlatName(q.platform) }}</td>
-              <td><PriceText v-bind="smisPriceProps(q.sellPrice)" /></td>
-              <td><PriceText v-bind="smisPriceProps(q.buyPrice)" /></td>
-              <td>{{ smisRatio(q.toSteamSell) }}</td>
-              <td>{{ smisRatio(q.steamToSell) }}</td>
-              <td><button v-if="q.url" type="button" class="btn sm" @click="openUrl(q.url)">打开</button></td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else>{{ detailBusy ? '加载报价…' : '暂无平台报价' }}</p>
-        <button v-if="detail.item.steamUrl" type="button" class="btn" @click="openUrl(detail.item.steamUrl)">Steam 市场</button>
-      </template>
-    </MarketDetail>
-  </MiniToolFrame>
+    <template #after><small>smis.club 公开列表，仅 CS2 / Dota 2。{{ smisHint(model) }}</small></template>
+  </ToolReader>
 </template>
 
 <style scoped>
 summary { line-height: 44px; color: var(--page-accent); cursor: pointer; }
 details[open] { margin-bottom: 8px; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 4px; }
-.item-name { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.item-name img { width: 44px; height: 44px; object-fit: contain; }
-.tool-link { display: block; margin-top: 8px; }
+.tool-value { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding-block: 5px; border-bottom: 1px solid var(--rule); }
+.quote { padding-block: 6px; }
 .tool-value strong { color: var(--pine); }
 </style>

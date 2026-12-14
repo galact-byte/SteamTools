@@ -1675,8 +1675,9 @@ html.has-wallpaper .journal .book::before {
   background: transparent;
 }
 /* 业务页与六章共用纸张比例。滚动只发生在页身，页眉、页脚和装订位置固定。 */
-.journal .book > .content {
-  grid-column: 1 / -1;
+.journal .book > .content { grid-column: 1 / -1; }
+.journal .book > .content,
+.journal .right-page > .content {
   min-width: 0;
   min-height: 0;
   color: var(--ink);
@@ -1725,7 +1726,7 @@ html.has-wallpaper .journal .book::before {
 .leaf-wide { height: 100%; padding: var(--pad) calc(3.5*var(--unit)); background-image: url(./journal-grain.png); background-blend-mode: soft-light; }
 .journal.night .leaf:first-child { background-image: linear-gradient(to left,var(--shadow),transparent 10%); }
 .journal.night .leaf-wide { background-image: none; }
-.journal .desktop:has(.content :is(.search-input,input[type=search])) .find { display: none; }
+.journal .desktop:has(.book .leaf-wide :is(.search-input, input[type=search])) .find { display: none; }
 .about-line {
   display: flex;
   align-items: center;

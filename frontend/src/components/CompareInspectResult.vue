@@ -5,7 +5,7 @@ import { compareState } from '../utils/compareJobs.js'
 import CompareSummary from './CompareSummary.vue'
 import DataTable from './DataTable.vue'
 
-const props = defineProps({ accounts: { type: Array, default: () => [] } })
+const props = defineProps({ compact: Boolean, accounts: { type: Array, default: () => [] } })
 const emit = defineEmits(['toast', 'navigate'])
 const rows = computed(() => compareState.inspect.result?.rows || [])
 const okN = computed(() => rows.value.filter(r => r.status === 'ok').length)
@@ -37,7 +37,19 @@ const tableColumns = computed(() => [
 </script>
 
 <template>
-  <div>
+  <div v-if="compact">
+    <section v-for="row in rows" :key="row.steamId">
+      <h3>{{ row.label || row.personaName || row.steamId }}</h3>
+      <dl v-if="row.status === 'ok'">
+        <dt>资料</dt><dd>{{ row.isPublic ? '公开' : '非公开' }}</dd>
+        <dt>等级</dt><dd>{{ row.playerLevel }}</dd>
+        <dt>可查看游戏</dt><dd>{{ row.gameCount }}</dd>
+        <dt>封禁状态</dt><dd>{{ banLabel(row) }}</dd>
+      </dl>
+      <p v-else>{{ row.message || '查询未成功' }}</p>
+    </section>
+  </div>
+  <div v-else>
     <CompareSummary :items="summaryItems" />
     <DataTable
       :columns="tableColumns"
@@ -48,3 +60,9 @@ const tableColumns = computed(() => [
     />
   </div>
 </template>
+
+<style scoped>
+dl { display: grid; grid-template-columns: 1fr 1fr; }
+dt, dd { padding: .6em 0; border-bottom: 1px solid var(--line); }
+dd { margin: 0; text-align: right; color: var(--pine); }
+</style>

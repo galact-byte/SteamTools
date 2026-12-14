@@ -66,15 +66,21 @@ function initCC(r) {
 const cc = ref(initCC(props.region))
 const lang = ref('schinese')
 const search = ref('')
-const tagInput = ref('')
-const tagCSV = ref('')
 const catalog = ref([])
 const appIdLookup = ref(null)
-const priceValue = ref(sliderMaxOf(cc.value))
-const onlyDiscount = ref(false)
-const hideFree = ref(false)
-const chineseOnly = ref(false)
-const typeState = ref(defaultTypeState())
+const preferences = [
+  { key: 'onlyDiscount', label: '仅折扣' },
+  { key: 'hideFree', label: '隐藏免费' },
+  { key: 'chineseOnly', label: '支持中文', title: '简体或繁体中文均可' },
+]
+function defaultFilters() {
+  return { price: sliderMaxOf(cc.value), onlyDiscount: false, hideFree: false, chineseOnly: false,
+    types: defaultTypeState(), tags: '', tagIds: '' }
+}
+const filters = ref(defaultFilters())
+const draft = ref(null)
+const filterButton = ref(null)
+const filterTitle = ref(null)
 const BROWSE_PAGE = 50
 const list = ref([])
 const total = ref(0)
@@ -94,18 +100,24 @@ let reloadTimer = 0
 
 const steamId = computed(() => props.accounts.find(a => a.id === props.activeId)?.steamId || '')
 const owned = computed(() => new Set(ownedGamesFromCache(steamId.value).map(g => Number(g.appId))))
-const hasSearch = computed(() => !!search.value.trim())
 const priceCap = computed(() => priceCapOf(cc.value))
 const priceStep = computed(() => priceStepOf(cc.value))
 const sliderMax = computed(() => sliderMaxOf(cc.value))
-const anyPrice = computed(() => isAnyPrice(priceValue.value, cc.value))
+const anyPrice = computed(() => isAnyPrice(filters.value.price, cc.value))
 const unifyOn = computed(() => fxEnabled.value && fxUnify.value)
-const priceLabel = computed(() => anyPrice.value ? '任意价格' : formatNativePrice(priceValue.value, cc.value))
-const priceCnyHint = computed(() => {
-  void fxEnabled.value
-  return anyPrice.value ? '' : formatCapCNY(priceValue.value, cc.value)
+function priceLabel(price) {
+  if (isAnyPrice(price, cc.value)) return '任意价格'
+  return price === 0 ? '免费' : `≤ ${formatNativePrice(price, cc.value)}`
+}
+const priceCnyHint = computed(() => draft.value && !isAnyPrice(draft.value.price, cc.value)
+  ? formatCapCNY(draft.value.price, cc.value) : '')
+const category1 = computed(() => category1Of(filters.value.types))
+const summary = computed(() => {
+  const f = filters.value
+  const types = BROWSE_TYPES.filter(t => f.types[t.id])
+  return [types.length > 1 ? `${types.length} 种商品` : types[0]?.label, priceLabel(f.price),
+    ...preferences.filter(p => f[p.key]).map(p => p.label), f.tags].filter(Boolean).join(' · ')
 })
-const category1 = computed(() => category1Of(typeState.value))
 const quickTags = computed(() => {
   const byId = new Map(catalog.value.map(t => [t.id, t]))
   return QUICK_IDS.map(id => byId.get(id)).filter(t => t && t.name)
@@ -113,7 +125,7 @@ const quickTags = computed(() => {
 const cards = computed(() => {
   let rows = list.value || []
   if (!anyPrice.value) {
-    const cap = Number(priceValue.value) || 0
+    const cap = Number(filters.value.price) || 0
     const unify = unifyOn.value
     rows = rows.filter(g => passesPriceCap({
       isFree: freeOf(g),
@@ -152,7 +164,7 @@ const hasMorePages = computed(() => {
 })
 
 function splitTags(s) {
-  return String(s || '').split(',').map(t => t.trim()).filter(Boolean)
+  return String(s || '').split(/[,，]/).map(t => t.trim()).filter(Boolean)
 }
 
 function sameName(a, b) {
@@ -165,7 +177,7 @@ function findTag(token) {
 }
 
 function inputHasTag(t) {
-  return splitTags(tagInput.value).some(x => sameName(x, t.name) || sameName(x, t.nameEn))
+  return splitTags(draft.value.tags).some(x => sameName(x, t.name) || sameName(x, t.nameEn))
 }
 
 function cap(item) {
@@ -249,9 +261,9 @@ function mergeUnique(prev, items) {
 
 function sentinelInView() {
   const el = sentinel.value
-  if (!el) return false
+  if (!el?.getClientRects().length) return false
   const r = el.getBoundingClientRect()
-  const root = el.closest('.content')
+  const root = el.closest('.lab-list')
   if (root) {
     const cr = root.getBoundingClientRect()
     return r.top < cr.bottom + 160
@@ -301,14 +313,14 @@ async function runSearch(reset, force) {
       cc: cc.value,
       lang: lang.value,
       start: start.value,
-      tagIds: tagCSV.value,
-      maxPrice: steamMaxPriceOf(priceValue.value, cc.value),
-      specials: onlyDiscount.value,
-      hideFree: hideFree.value,
+      tagIds: filters.value.tagIds,
+      maxPrice: steamMaxPriceOf(filters.value.price, cc.value),
+      specials: filters.value.onlyDiscount,
+      hideFree: filters.value.hideFree,
       category1: category1.value,
       filter: '',
       adultOnly: adultMode.value,
-      chineseOnly: chineseOnly.value,
+      chineseOnly: filters.value.chineseOnly,
       force: !!force && !!reset,
     })
     if (my !== reqSeq) return
@@ -360,6 +372,7 @@ async function loadTags() {
 
 function resolveTokens(tokens) {
   const ids = []
+  const names = []
   const unknown = []
   const seen = new Set()
   for (const tok of tokens) {
@@ -368,31 +381,43 @@ function resolveTokens(tokens) {
     if (seen.has(hit.id)) continue
     seen.add(hit.id)
     ids.push(hit.id)
+    names.push(hit.name || tok)
   }
-  return { ids, unknown }
+  return { ids, names, unknown }
 }
 
-function bindTagCSV(tokens) {
-  if (!tokens.length) { tagCSV.value = ''; return true }
-  if (!catalog.value.length) { emit('toast', '标签列表不可用'); return false }
-  const r = resolveTokens(tokens)
-  if (r.unknown.length) { emit('toast', `未识别标签：${r.unknown.join(',')}`); return false }
-  tagCSV.value = r.ids.join(',')
-  return true
+function openFilters() {
+  draft.value = { ...filters.value, types: { ...filters.value.types } }
+  nextTick(() => filterTitle.value?.focus())
 }
 
-function applyFilter() {
-  if (!bindTagCSV(splitTags(tagInput.value))) return
+function closeFilters() {
+  draft.value = null
+  nextTick(() => filterButton.value?.focus({ preventScroll: true }))
+}
+
+function resetFilters() {
+  draft.value = defaultFilters()
+}
+
+function applyFilters() {
+  const f = draft.value
+  if (!category1Of(f.types)) return emit('toast', '请至少选择一种商品类型')
+  const tokens = splitTags(f.tags)
+  if (tokens.length && !catalog.value.length) return emit('toast', '标签列表不可用')
+  const { ids, names, unknown } = resolveTokens(tokens)
+  if (unknown.length) return emit('toast', `未识别标签：${unknown.join('、')}`)
+  filters.value = { ...f, tagIds: ids.join(','), tags: names.join('，') }
+  closeFilters()
+  clearTimeout(reloadTimer)
   runSearch(true)
 }
 
 function toggleQuick(t) {
-  const tokens = splitTags(tagInput.value)
-  const idx = tokens.findIndex(x => sameName(x, t.name) || sameName(x, t.nameEn))
-  if (idx >= 0) tokens.splice(idx, 1)
-  else tokens.push(t.name)
-  tagInput.value = tokens.join(',')
-  applyFilter()
+  const tokens = splitTags(draft.value.tags)
+  draft.value.tags = (inputHasTag(t)
+    ? tokens.filter(x => !sameName(x, t.name) && !sameName(x, t.nameEn))
+    : [...tokens, t.name]).join('，')
 }
 
 function onRefresh() {
@@ -404,18 +429,10 @@ function scheduleReload(ms) {
   reloadTimer = window.setTimeout(() => runSearch(true), ms == null ? 400 : ms)
 }
 
-function onPriceInput() {
-  scheduleReload(500)
-}
-
-function onDiscountChange() {
-  scheduleReload(250)
-}
-
 function syncPriceSlider(prevCC) {
-  const wasAny = isAnyPrice(priceValue.value, prevCC || cc.value)
-  if (wasAny) priceValue.value = sliderMax.value
-  else if (priceValue.value > priceCap.value) priceValue.value = sliderMax.value
+  for (const f of [filters.value, draft.value]) {
+    if (f && (isAnyPrice(f.price, prevCC) || f.price > priceCap.value)) f.price = sliderMax.value
+  }
 }
 
 async function openDetail(item) {
@@ -475,7 +492,7 @@ watch(lang, () => {
 
 watch(search, (v, prev) => {
   if (String(v || '').trim() || !String(prev || '').trim()) return
-  applyFilter()
+  runSearch(true)
 })
 
 function openAdultHub() {
@@ -499,7 +516,7 @@ onMounted(async () => {
   loadFeatured()
   loadTags()
   observer = new IntersectionObserver(onScrollEnd, {
-    root: sentinel.value?.closest('.content') || null,
+    root: sentinel.value?.closest('.lab-list') || null,
     rootMargin: '160px',
   })
   if (sentinel.value) observer.observe(sentinel.value)
@@ -517,6 +534,49 @@ watch(sentinel, (el, prev) => {
 
 <template>
   <div v-if="ready" class="browse" @click="menu = null">
+    <form v-if="draft" class="filter-sheet" aria-label="筛选条件" @submit.prevent="applyFilters" @keydown.esc.stop.prevent="closeFilters">
+      <div class="filter-head">
+        <h3 ref="filterTitle" tabindex="-1">筛选条件</h3>
+        <button type="button" class="btn ghost" @click="resetFilters">重置</button>
+      </div>
+      <div class="filter-body">
+        <div class="filter-price">
+          <label for="browse-price">最高价格</label>
+          <input id="browse-price" v-model.number="draft.price" type="range" min="0" :max="sliderMax" :step="priceStep" :aria-valuetext="priceLabel(draft.price)" />
+          <output for="browse-price">{{ priceLabel(draft.price) }}<small v-if="priceCnyHint"> ≈ {{ priceCnyHint }}</small></output>
+        </div>
+        <fieldset>
+          <legend>偏好</legend>
+          <div class="choices">
+            <button v-for="p in preferences" :key="p.key" type="button" class="btn" :title="p.title" :aria-pressed="draft[p.key]" @click="draft[p.key] = !draft[p.key]">
+              <Icon v-if="draft[p.key]" name="check" :size="16" />{{ p.label }}
+            </button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>商品类型</legend>
+          <div class="choices">
+            <button v-for="t in BROWSE_TYPES" :key="t.id" type="button" class="btn" :aria-pressed="draft.types[t.id]" @click="draft.types[t.id] = !draft.types[t.id]">
+              <Icon v-if="draft.types[t.id]" name="check" :size="16" />{{ t.label }}
+            </button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>游戏标签</legend>
+          <input v-model="draft.tags" aria-label="标签筛选" type="search" class="search" placeholder="输入标签名称，多个标签用逗号分隔" />
+          <div v-if="quickTags.length" class="quick-tags">
+            <button v-for="t in quickTags" :key="t.id" type="button" class="btn sm ghost" :aria-pressed="inputHasTag(t)" @click="toggleQuick(t)">
+              <Icon v-if="inputHasTag(t)" name="check" :size="16" />{{ t.name }}
+            </button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="filter-actions">
+        <button type="button" class="btn ghost" @click="closeFilters">返回列表</button>
+        <button type="submit" class="btn primary">应用筛选 <Icon name="arrow-right" :size="16" /></button>
+      </div>
+    </form>
+    <div class="lab-list">
     <div class="warn"><Icon name="alert" :size="14" class="warn-ico" /><span>{{ adultMode ? '该分区对应 Steam 成人内容商店，仅限年满 18 岁。实验性功能，商店接口存在限流、不稳定风险。' : '实验性功能，商店接口存在限流、不稳定风险，仅供探索' }}</span></div>
     <div class="browse-tools">
       <select v-model="cc" aria-label="商店地区" class="ctl">
@@ -525,68 +585,16 @@ watch(sentinel, (el, prev) => {
       <select v-model="lang" aria-label="商店语言" class="ctl">
         <option v-for="l in LANGS" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
-      <input v-model="search" aria-label="搜索游戏名或游戏编号" type="search" class="search" placeholder="搜索游戏名 / 游戏编号" @keydown.enter="applyFilter" />
-      <button type="button" class="btn" @click="applyFilter">搜索</button>
-      <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
       <button v-if="adultMode" type="button" class="btn" @click="openAdultHub">Steam 官网分区</button>
-    </div>
-    <details class="filters">
-      <summary>
-        <span>筛选条件</span>
-        <span class="price-readout">
-          <span>{{ priceLabel }}</span>
-          <span v-if="priceCnyHint" class="cny">≈ {{ priceCnyHint }}</span>
-        </span>
-      </summary>
-      <div class="filter-price">
-        <input
-          aria-label="最高价格"
-          v-model.number="priceValue"
-          class="price-range"
-          type="range"
-          min="0"
-          :max="sliderMax"
-          :step="priceStep"
-          @input="onPriceInput"
-        />
-        <div class="filter-checks">
-          <label class="check">
-            <input v-model="onlyDiscount" type="checkbox" @change="onDiscountChange" />
-            仅显示折扣商品
-          </label>
-          <label class="check">
-            <input v-model="hideFree" type="checkbox" @change="scheduleReload(250)" />
-            隐藏免费游戏
-          </label>
-          <label class="check" title="简体或繁体中文均可">
-            <input v-model="chineseOnly" type="checkbox" @change="scheduleReload(250)" />
-            仅显示支持中文
-          </label>
-        </div>
+      <div class="browse-search">
+        <input v-model="search" aria-label="搜索游戏名或游戏编号" type="search" class="search" placeholder="游戏名或编号" @keydown.enter="runSearch(true)" />
+        <button type="button" class="btn" @click="runSearch(true)">搜索</button>
+        <button type="button" class="btn" :disabled="loading" @click="onRefresh">刷新</button>
       </div>
-      <div class="filter-types">
-        <label v-for="t in BROWSE_TYPES" :key="t.id" class="check">
-          <input v-model="typeState[t.id]" type="checkbox" @change="scheduleReload(250)" />
-          {{ t.label }}
-        </label>
-      </div>
-    <div v-if="!hasSearch" class="tags">
-      <button
-        v-for="t in quickTags"
-        :key="t.id"
-        class="tag-choice"
-        :aria-pressed="inputHasTag(t)"
-        @click="toggleQuick(t)"
-      >{{ t.name }}</button>
-      <input
-        v-model="tagInput"
-        aria-label="标签筛选"
-        class="search"
-        placeholder="输入标签筛选（如：开放世界,魂类）"
-        @keydown.enter="applyFilter"
-      />
     </div>
-    </details>
+    <button ref="filterButton" type="button" class="filter-summary" :disabled="detailBusy" :title="summary" @click="openFilters">
+      <span>{{ summary }}</span><strong>筛选条件</strong><Icon name="arrow-right" :size="16" />
+    </button>
     <p v-if="warning" class="hint">{{ warning }}</p>
     <p v-else-if="total && cards.length" class="hint">已加载 {{ cards.length }} / {{ total }}</p>
     <p v-if="loading && !cards.length" role="status">正在加载商店…</p>
@@ -632,9 +640,10 @@ watch(sentinel, (el, prev) => {
       <button type="button" @click="openStore(menu.item.appId); menu = null">外部浏览器打开商店</button>
     </div>
 
-    <dialog v-if="detail && !detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="detail = null">
-      <div class="dlg">
-        <form method="dialog"><button aria-label="关闭">×</button></form>
+    </div>
+    <dialog v-if="detail && !detailBusy" class="detail" aria-label="游戏详情" closedby="closerequest" @vue:mounted="v => v.el.show()" @close="detail = null">
+      <div class="detail-body">
+        <form method="dialog"><button class="btn ghost">返回列表</button></form>
           <img v-if="detail.headerImage" class="hero" :src="detail.headerImage" alt="" />
           <h3>{{ detail.name }}</h3>
           <p class="sum">{{ detail.summary || '暂无简介' }}</p>
@@ -657,40 +666,57 @@ watch(sentinel, (el, prev) => {
 </template>
 
 <style scoped>
-.browse { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
+.browse { height: 100%; color: var(--ink); overflow-wrap: anywhere; line-height: 1.55; font-size: 13px; }
 .warn { display: flex; align-items: center; gap: 8px; padding: 8px; border-left: 3px solid var(--page-accent); background: color-mix(in srgb,var(--marker,var(--page-accent)) 32%,transparent); font-size: 12px; }
 .warn-ico { flex: none; color: var(--page-accent); }
-.browse-tools, .tags, .filter-types, .filter-checks, .price { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.browse-tools, .price { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .ctl, .search { background: var(--paper); color: var(--ink); border: 1px solid var(--line); max-width: 100%; min-width: 0; }
-.search { flex: 1 1 156px; }
-.filters { border-block: 1px solid var(--line); }
-summary { cursor: pointer; padding: 12px 4px; min-height: 44px; font-weight: bold; }
-.price-readout { float: right; color: var(--pine); }
-.price-range { width: 100%; accent-color: var(--pine); }
-.check { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 12px; cursor: pointer; }
-.tags { padding-bottom: 8px; }
-.tag-choice { padding: 0 4px; min-height: 44px; color: var(--pine); }
-.tag-choice[aria-pressed=true] { font-weight: bold; border-bottom: 2px solid var(--page-accent); }
+.browse-search { display: flex; flex: 1 1 252px; min-width: 0; gap: 8px; }
+.browse-search .search { flex: 1; }
+.filter-summary { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--control-h); padding: 0 4px; color: var(--pine); border-block: 1px solid var(--rule); white-space: nowrap; }
+.filter-summary:hover { background: var(--hover); }
+.filter-summary span { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; margin-right: 4px; }
+.filter-summary strong { color: var(--page-accent); }
+.filter-sheet + .lab-list { display: none; }
+.filter-sheet { --ghost-ink: var(--pine); height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+.filter-head, .filter-actions, .filter-price { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.filter-head { border-bottom: 1px solid var(--rule); }
+.filter-head h3 { margin: 0; font: bold 20px var(--title); }
+.filter-head h3:focus-visible { outline: none; box-shadow: inset 0 -0.4em var(--marker); }
+.filter-actions { border-top: 1px solid var(--rule); padding-top: 8px; }
+.filter-body { overflow: auto; overscroll-behavior: contain; padding: 8px 4px; scrollbar-width: thin; }
+.filter-price input { flex: 1; width: 0; padding: 0; margin: 0; accent-color: var(--pine); cursor: pointer; }
+.filter-price output { font-weight: bold; color: var(--pine); }
+.filter-body fieldset { min-width: 0; padding: 0; margin: clamp(8px, 1.5vh, 18px) 0 0; border: 0; }
+.filter-body legend, .filter-price label { font: bold 15px var(--title); }
+.filter-body legend { padding: 0; margin-bottom: 8px; }
+.filter-body .search { width: 100%; }
+.choices, .quick-tags { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px 8px; }
+.choices { --sp-3: 4px; --surface: transparent; --border: var(--rule); --text: var(--quiet); }
+.quick-tags { margin-top: 8px; --sp-2: 4px; }
+.quick-tags button { white-space: normal; height: auto; min-height: var(--control-h-sm); line-height: 1.3; }
+.filter-body button[aria-pressed=true] { background: var(--marker); color: var(--ink); border-color: transparent; font-weight: bold; }
+.filter-body button[aria-pressed=true]:hover { background: var(--memo); }
+.filter-body :deep(.icon) { width: 16px; height: 16px; }
 .hint { margin: 0; font-size: 12px; color: var(--pine); }
 .record:first-child { margin-block: 12px; padding: 16px 12px; background: var(--memo); box-shadow: 1px 3px 4px var(--line); }
 .record:first-child .price > :deep(.price-text) { font: bold 22px var(--title); }
 .record[aria-disabled=true] { cursor: progress; opacity: .65; }
 .record { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--line); white-space: normal; text-align: left; color: inherit; line-height: 1.5; }
-.record:hover, .record:focus-visible, .menu button:hover, summary:hover { background: var(--hover); }
+.record:hover, .record:focus-visible, .menu button:hover { background: var(--hover); }
 .record img { width: 32%; aspect-ratio: 460/215; object-fit: cover; }
 .body { flex: 1; min-width: 0; }
 strong, h3 { font: bold 16px/1.4 var(--title); }
 .price { color: var(--page-accent); font-size: 16px; }
-.was, .cny, .own, .off { color: var(--pine); font-size: 12px; }
+.was, .own, .off { color: var(--pine); font-size: 12px; }
 .own { margin-left: 8px; }
 .sent { height: 1px; }
 .menu { position: fixed; margin: 0; inset: auto; width: 200px; padding: 4px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
 .menu button { width: 100%; text-align: left; min-height: 44px; font-size: 13px; }
-dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
-.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
-.dlg form { position: absolute; top: 4px; right: 4px; background: var(--paper); }
-.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
-.dlg h3 { padding-right: 32px; }
+.lab-list { height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 8px; }
+.browse:has(> .detail[open]) > .lab-list { display: none; }
+.detail { position: static; width: 100%; height: 100%; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+.detail-body { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
 .hero, .shots img { width: 100%; }
 .shots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 </style>

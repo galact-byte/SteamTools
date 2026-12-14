@@ -14,12 +14,12 @@ import (
 )
 
 type humbleDetailCacheFile struct {
-	Version int                                    `json:"version"`
-	Items   map[string]humbleDetailCacheRec         `json:"items"`
+	Version int                             `json:"version"`
+	Items   map[string]humbleDetailCacheRec `json:"items"`
 }
 
 type humbleDetailCacheRec struct {
-	At     string                           `json:"at"`
+	At     string                          `json:"at"`
 	Result models.HumbleBundleDetailResult `json:"result"`
 }
 
@@ -98,11 +98,7 @@ func (c *Client) fetchHumbleDetail(path string) (models.HumbleBundleDetailResult
 	if err != nil {
 		return models.HumbleBundleDetailResult{}, err
 	}
-	raw, err := extractScriptJSON(body, "webpack-bundle-page-data")
-	if err != nil {
-		return models.HumbleBundleDetailResult{}, err
-	}
-	item, ok := parseHumbleDetail(raw, path)
+	item, ok := parseHumbleDetailPage(body, path)
 	if !ok {
 		return models.HumbleBundleDetailResult{}, errHumbleEmpty
 	}

@@ -71,6 +71,7 @@ import { useVirtualList } from '../composables/useVirtualList.js'
 import EmptyState from './EmptyState.vue'
 import AppIdLink from './AppIdLink.vue'
 import ExportPicker from './ExportPicker.vue'
+import JournalInsert from './JournalInsert.vue'
 import PriceText from './PriceText.vue'
 import ProgressBar from './ProgressBar.vue'
 import PriceComparePanel from './PriceComparePanel.vue'
@@ -1094,47 +1095,39 @@ async function exportCSV() {
       </div>
     </Teleport>
 
-    <Teleport to="body">
-      <div v-if="histOpen" class="modal-backdrop" @click.self="histOpen = false">
-        <div class="modal">
-          <header class="modal-head">
-            <h3>游戏库历史对比</h3>
-            <button type="button" class="close-btn" @click="histOpen = false">×</button>
-          </header>
-          <p class="hint">仅保留最近 10 次查询快照，数据只存在本机。</p>
-          <div class="snap-row">
-            <label>快照 A
-              <select v-model.number="snapA">
-                <option v-for="(s, i) in snapshots" :key="s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
-              </select>
-            </label>
-            <label>快照 B
-              <select v-model.number="snapB">
-                <option v-for="(s, i) in snapshots" :key="'b'+s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
-              </select>
-            </label>
-          </div>
-          <div class="diff">
-            <div>
-              <h4>新增 {{ histDiff.added.length }}</h4>
-              <ul>
-                <li v-for="g in histDiff.added" :key="'a'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
-              </ul>
-            </div>
-            <div>
-              <h4>移除 {{ histDiff.removed.length }}</h4>
-              <ul>
-                <li v-for="g in histDiff.removed" :key="'r'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
-              </ul>
-            </div>
-          </div>
-          <footer class="modal-foot">
-            <button type="button" class="btn" :disabled="!histRows.length" @click="histExportOpen = true">导出对比</button>
-            <button type="button" class="btn" @click="histOpen = false">关闭</button>
-          </footer>
+    <JournalInsert v-if="histOpen" full-page title="游戏库历史对比" @close="histOpen = false">
+      <p>仅保留最近 10 次查询快照，数据只存在本机。</p>
+      <div class="snap-row">
+        <label>快照 A
+          <select v-model.number="snapA" autofocus>
+            <option v-for="(s, i) in snapshots" :key="s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
+          </select>
+        </label>
+        <label>快照 B
+          <select v-model.number="snapB">
+            <option v-for="(s, i) in snapshots" :key="'b'+s.at" :value="i">{{ s.at }} · {{ s.appIds.length }} 款</option>
+          </select>
+        </label>
+      </div>
+      <div class="diff">
+        <div>
+          <h3>新增 {{ histDiff.added.length }}</h3>
+          <ul>
+            <li v-for="g in histDiff.added" :key="'a'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
+          </ul>
+        </div>
+        <div>
+          <h3>移除 {{ histDiff.removed.length }}</h3>
+          <ul>
+            <li v-for="g in histDiff.removed" :key="'r'+g.appId"><AppIdLink :id="g.appId" /> {{ g.name }}</li>
+          </ul>
         </div>
       </div>
-    </Teleport>
+      <template #actions>
+        <button type="button" class="btn" @click="histOpen = false">返回清单</button>
+        <button type="button" class="btn primary" :disabled="!histRows.length" @click="histExportOpen = true">导出对比</button>
+      </template>
+    </JournalInsert>
   </div>
 </template>
 
@@ -1233,18 +1226,12 @@ async function exportCSV() {
 .warn-banner.enrich-banner.empty { background: var(--accent-soft); border-color: var(--border); color: var(--accent); }
 .empty-state { padding: 32px; text-align: center; color: var(--muted); }
 .muted { color: var(--muted); font-size: 12px; }
-.modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); display: grid; place-items: center; z-index: 110; }
-.modal { width: min(720px, 94vw); max-height: 82vh; overflow: auto; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
-.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px 8px; }
-.hint { padding: 0 18px 8px; font-size: 12px; color: var(--muted); }
-.snap-row { display: flex; gap: 12px; padding: 0 18px 12px; flex-wrap: wrap; }
-.snap-row select { margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); }
-.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 18px 12px; }
-.diff h4 { font-size: 13px; margin-bottom: 6px; }
-.diff ul { list-style: none; font-size: 12px; max-height: 240px; overflow: auto; }
-.diff li { padding: 3px 0; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
-.close-btn { font-size: 22px; opacity: .6; }
+.snap-row, .diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 12px; }
+.snap-row select { display: block; width: 100%; margin-top: 4px; }
+.snap-row select:focus-visible { outline: 2px solid var(--pine); outline-offset: -2px; }
+.diff h3 { font-size: var(--fine); border-bottom: 1px solid var(--rule); }
+.diff ul { list-style: none; }
+.diff li { padding: 4px 0; border-bottom: 1px dashed var(--rule); }
 </style>
 
 <style>

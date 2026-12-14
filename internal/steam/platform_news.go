@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -119,6 +120,25 @@ func (c *Client) fetchSteamNews() (models.NewsResult, error) {
 	return result, nil
 }
 
+var newsCapsuleFile = regexp.MustCompile(`^[a-fA-F0-9]{40}\.(jpg|jpeg|png|webp)$`)
+
+func partnerNewsImage(clanID, data string) string {
+	clan, err := strconv.ParseUint(clanID, 10, 64)
+	var media struct {
+		Images []string `json:"localized_capsule_image"`
+	}
+	if err != nil || uint32(clan) == 0 || json.Unmarshal([]byte(data), &media) != nil {
+		return ""
+	}
+	// Steam 的简中与默认语言槽位；图片目录使用社群 ID 的低 32 位。
+	for _, i := range []int{6, 0} {
+		if i < len(media.Images) && newsCapsuleFile.MatchString(media.Images[i]) {
+			return fmt.Sprintf("https://clan.fastly.steamstatic.com/images/%d/%s", uint32(clan), media.Images[i])
+		}
+	}
+	return ""
+}
+
 func (c *Client) fetchPartnerEventsNews() ([]newsDraft, error) {
 	params := url.Values{}
 	params.Set("appid", strconv.Itoa(steamPlatformAppID))
@@ -136,11 +156,13 @@ func (c *Client) fetchPartnerEventsNews() ([]newsDraft, error) {
 	var parsed struct {
 		Success int `json:"success"`
 		Events  []struct {
-			GID   json.RawMessage `json:"gid"`
-			AppID int             `json:"appid"`
-			Name  string          `json:"event_name"`
-			RTime int             `json:"rtime32_start_time"`
-			Body  struct {
+			ClanID string          `json:"clan_steamid"`
+			Media  string          `json:"jsondata"`
+			GID    json.RawMessage `json:"gid"`
+			AppID  int             `json:"appid"`
+			Name   string          `json:"event_name"`
+			RTime  int             `json:"rtime32_start_time"`
+			Body   struct {
 				Headline string `json:"headline"`
 				Body     string `json:"body"`
 				PostTime int    `json:"posttime"`
@@ -175,6 +197,7 @@ func (c *Client) fetchPartnerEventsNews() ([]newsDraft, error) {
 				URL:      link,
 				Author:   "Steam",
 				Summary:  stripNewsText(ev.Body.Body, 220),
+				Image:    partnerNewsImage(ev.ClanID, ev.Media),
 				Date:     formatUnixTime(ts),
 				FeedName: "Steam平台",
 			},

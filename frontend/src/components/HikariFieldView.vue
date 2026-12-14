@@ -135,6 +135,7 @@ onMounted(async () => {
 
 <template>
   <div v-if="ready" class="shop-list">
+    <div class="lab-list">
       <div class="tools">
         <button type="button" class="btn primary" :disabled="loading" @click="refresh">刷新货架</button>
         <span v-if="cacheHint()" class="muted">{{ cacheHint() }}</span>
@@ -159,9 +160,10 @@ onMounted(async () => {
         </button>
       </div>
     </template>
-    <dialog v-if="detail || detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
-      <div class="dlg">
-        <form method="dialog"><button aria-label="关闭">×</button></form>
+    </div>
+    <dialog v-if="detail || detailBusy" class="detail" aria-label="游戏详情" closedby="closerequest" @vue:mounted="v => v.el.show()" @close="closeDetail">
+      <div class="detail-body">
+        <form method="dialog"><button class="btn ghost">返回列表</button></form>
         <div v-if="detailBusy && !detail?.intro && !detail?.genre" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name || titleOf(detail) }}</h3>
@@ -199,9 +201,9 @@ onMounted(async () => {
 strong, h3 { font: bold 16px/1.4 var(--title); }
 .meta, .muted { font-size: 12px; font-weight: 400; color: var(--pine); }
 .meta :deep(.now), [role=alert] { color: var(--page-accent); font-size: 16px; }
-dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
-.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
-.dlg form { position: absolute; top: 4px; right: 4px; }
-.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
-.dlg h3 { padding-right: 32px; }
+.shop-list { height: 100%; }
+.lab-list { height: 100%; overflow: auto; }
+.shop-list:has(> .detail[open]) > .lab-list { display: none; }
+.detail { position: static; width: 100%; height: 100%; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+.detail-body { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
 </style>

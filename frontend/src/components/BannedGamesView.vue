@@ -226,6 +226,7 @@ onMounted(async () => {
 
 <template>
   <div v-if="ready" class="shop-list">
+    <div class="lab-list">
       <div class="tools">
         <input
           v-model="search"
@@ -295,9 +296,10 @@ onMounted(async () => {
         <span class="muted">还有 {{ filtered.length - visible.length }} 条</span>
       </div>
     </template>
-    <dialog v-if="detail || detailBusy" aria-label="游戏详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
-      <div class="dlg">
-        <form method="dialog"><button aria-label="关闭">×</button></form>
+    </div>
+    <dialog v-if="detail || detailBusy" class="detail" aria-label="游戏详情" closedby="closerequest" @vue:mounted="v => v.el.show()" @close="closeDetail">
+      <div class="detail-body">
+        <form method="dialog"><button class="btn ghost">返回列表</button></form>
         <div v-if="detailBusy && !detail?.name" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <h3>{{ detail.name }}</h3>
@@ -367,14 +369,14 @@ strong, h3 { font: bold 16px/1.4 var(--title); }
 .st-removed .badge, [role=alert] { color: var(--page-accent); }
 .st-available .badge { color: var(--success); }
 .more { padding: 8px; text-align: center; }
-dialog { margin: auto; width: min(720px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
-.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
-.dlg form { position: absolute; top: 4px; right: 4px; }
-.dlg form button { width: 44px; height: 44px; font-size: 22px; }
-.dlg h3 { padding-right: 32px; }
+.shop-list { height: 100%; }
+.lab-list { height: 100%; overflow: auto; }
+.shop-list:has(> .detail[open]) > .lab-list { display: none; }
+.detail { position: static; width: 100%; height: 100%; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+.detail-body { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .shots button, .preview button { padding: 0; }
 .shots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; cursor: zoom-in; }
-.preview { width: fit-content; max-height: 92vh; }
+.preview { margin: auto; width: fit-content; max-height: 92vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
 .preview img { max-width: 92vw; max-height: 90vh; object-fit: contain; cursor: zoom-out; }
 </style>

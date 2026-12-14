@@ -2032,6 +2032,7 @@ export namespace models {
 	    }
 	}
 	export class NewsItem {
+	    image: string;
 	    title: string;
 	    url: string;
 	    author: string;
@@ -2045,6 +2046,7 @@ export namespace models {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.image = source["image"];
 	        this.title = source["title"];
 	        this.url = source["url"];
 	        this.author = source["author"];

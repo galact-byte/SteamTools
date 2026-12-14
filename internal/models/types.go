@@ -302,6 +302,7 @@ type GameStatsResult struct {
 }
 
 type NewsItem struct {
+	Image    string `json:"image"`
 	Title    string `json:"title"`
 	URL      string `json:"url"`
 	Author   string `json:"author"`

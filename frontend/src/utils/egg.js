@@ -146,13 +146,8 @@ export function onCreditClick() {
   clicks += 1
   if (clicks < CLICK_NEED) return false
   clicks = 0
-  const firstPin = !egg.pinned
-  if (firstPin) {
-    egg.pinned = true
-    persistEgg()
-  }
-  openEgg()
-  return firstPin
+  if (!egg.pinned) setEggPinned(true)
+  return true
 }
 
 export function setEggPinned(on) {
@@ -285,6 +280,7 @@ function startCelebrate() {
 function isTypingTarget(el) {
   if (!el || el === document.body || el === document.documentElement) return false
   const tag = String(el.tagName || '').toLowerCase()
+  if (egg.open && tag === 'input' && el.type === 'checkbox') return false
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return true
   if (el.isContentEditable) return true
   return false

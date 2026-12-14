@@ -1,30 +1,15 @@
 <script setup>
-import { watch } from 'vue'
-import { useEscapeTick } from '../composables/useAppConfirm.js'
-import { egg, closeEgg } from '../utils/egg.js'
-import EggLabPanel from './EggLabPanel.vue'
+import { egg } from '../utils/egg.js'
 
-defineProps({
-  accounts: { type: Array, default: () => [] },
-})
-const escapeTick = useEscapeTick()
 const sparks = Array.from({ length: 24 }, (_, i) => ({
   a: `${i * 15}deg`,
   d: `${(i % 6) * 35}ms`,
   c: i % 3 === 0 ? '#ff2bd6' : i % 3 === 1 ? '#66c0f4' : '#ffe66d',
 }))
-watch(escapeTick, () => { if (egg.open) closeEgg() })
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="egg.open" class="egg-root">
-      <div class="egg-mask" @click="closeEgg" />
-      <aside class="egg-card" @click.stop>
-        <p v-if="egg.pinned" class="pin-note">已固定到账号管理，可在该页随时开关</p>
-        <EggLabPanel :accounts="accounts" :flavor="egg.flavor" />
-      </aside>
-    </div>
     <div v-if="egg.celebrate" :key="egg.fxGen" class="egg-fx" aria-hidden="true">
       <div class="egg-fx-grid" />
       <div class="egg-fx-scan" />
@@ -43,35 +28,6 @@ watch(escapeTick, () => { if (egg.open) closeEgg() })
 </template>
 
 <style scoped>
-.egg-root { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
-.egg-mask { position: absolute; inset: 0; pointer-events: auto; }
-.egg-card {
-  pointer-events: auto;
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  width: 320px;
-  max-width: calc(100vw - 32px);
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-  animation: egg-in 0.18s ease-out;
-}
-.pin-note {
-  margin: 0;
-  padding: 8px 14px;
-  font-size: 11px;
-  color: var(--accent);
-  border-bottom: 1px solid var(--border);
-  background: var(--accent-soft);
-}
-@keyframes egg-in {
-  from { transform: scale(0.94); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
-}
-
 .egg-fx {
   position: fixed;
   inset: 0;

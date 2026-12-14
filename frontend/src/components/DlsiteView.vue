@@ -251,6 +251,7 @@ onMounted(async () => {
 
 <template>
   <div v-if="ready" class="shop-list">
+    <div class="lab-list">
       <div class="tools">
         <select aria-label="站点" class="sel" :disabled="loading" :value="site" @change="changeSite($event.target.value)">
           <option v-for="s in SITES" :key="s.id" :value="s.id">{{ s.label }}</option>
@@ -326,9 +327,10 @@ onMounted(async () => {
         <span class="muted">{{ moreBusy ? '加载更多…' : '还有更多' }}</span>
       </div>
     </template>
-    <dialog v-if="detail || detailBusy" aria-label="作品详情" closedby="any" @vue:mounted="v => v.el.showModal()" @close="closeDetail">
-      <div class="dlg">
-        <form method="dialog"><button aria-label="关闭">×</button></form>
+    </div>
+    <dialog v-if="detail || detailBusy" class="detail" aria-label="作品详情" closedby="closerequest" @vue:mounted="v => v.el.show()" @close="closeDetail">
+      <div class="detail-body">
+        <form method="dialog"><button class="btn ghost">返回列表</button></form>
         <div v-if="detailBusy && !detail?.intro && !detail?.price" class="muted">加载详情…</div>
         <template v-else-if="detail">
           <img v-if="detail.image" class="cover" :src="detail.image" :alt="detail.name" />
@@ -386,11 +388,11 @@ strong, h3 { font: bold 16px/1.4 var(--title); }
 .orig { text-decoration: line-through; }
 .sale { color: var(--page-accent); font-weight: 600; }
 .more { padding: 8px; text-align: center; }
-dialog { margin: auto; width: min(640px,90vw); max-height: 80vh; background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: 0; }
-.dlg { padding: 20px; display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
-.dlg form { position: absolute; top: 4px; right: 4px; }
-.dlg button[aria-label] { width: 44px; height: 44px; font-size: 22px; }
-.dlg h3 { padding-right: 32px; }
+.shop-list { height: 100%; }
+.lab-list { height: 100%; overflow: auto; }
+.shop-list:has(> .detail[open]) > .lab-list { display: none; }
+.detail { position: static; width: 100%; height: 100%; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+.detail-body { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
 .cover { width: 160px; height: 160px; object-fit: cover; border-radius: 8px; }
 .intro { margin: 0; font-size: 13px; line-height: 1.55; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

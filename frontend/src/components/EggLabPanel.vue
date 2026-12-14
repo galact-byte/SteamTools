@@ -1,93 +1,76 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { GetCacheStats } from '../../wailsjs/go/main/App'
 import { pageLabel } from '../utils/errorLog.js'
 import {
-  egg, setLabNav,
+  egg, openEgg, closeEgg, setLabNav, visibleLabItems,
   readStats, topPages, formatRun, formatBytes, localStorageBytes,
-  APP_VERSION, APP_BUILD_TIME, visibleLabItems, labNavGroup,
+  APP_VERSION, APP_BUILD_TIME,
 } from '../utils/egg.js'
+import Icon from './Icon.vue'
 
-const props = defineProps({
-  accounts: { type: Array, default: () => [] },
-  flavor: { type: String, default: '' },
-  embedded: { type: Boolean, default: false },
-})
-
-const cacheLine = ref('—')
-const snap = ref(readStats())
-
-const gameTotal = computed(() =>
-  props.accounts.reduce((s, a) => s + (Number(a.gameCount) || 0), 0)
-)
-const topText = computed(() => {
-  const rows = topPages(snap.value.pages)
-  if (!rows.length) return '—'
-  return rows.map(([id, n]) => `${pageLabel(id) || id} ${n}`).join(' · ')
-})
+const props = defineProps({ accounts: { type: Array, default: () => [] } })
+const snap = readStats()
+const popular = topPages(snap.pages).map(([id, n]) => `${pageLabel(id) || id} ${n}`).join(' · ')
+const gameTotal = computed(() => props.accounts.reduce((sum, a) => sum + (Number(a.gameCount) || 0), 0))
 const labItems = computed(() => visibleLabItems())
-const toolLabItems = computed(() => labItems.value.filter(i => labNavGroup(i) !== 'adult'))
-const adultLabItems = computed(() => labItems.value.filter(i => labNavGroup(i) === 'adult'))
+const browserSize = formatBytes(localStorageBytes())
+const disk = ref('正在读取…')
 
-async function refresh() {
-  snap.value = readStats()
-  let disk = '磁盘条数暂不可用'
+onMounted(async () => {
+  openEgg()
   try {
     const s = await GetCacheStats()
-    disk = `商店 ${s.store} · 愿望单 ${s.wishlist} · 评测 ${s.review} · 标签 ${s.genre} · 浏览 ${s.browse || 0}`
-  } catch { /* ignore */ }
-  cacheLine.value = `${formatBytes(localStorageBytes())}（浏览器） · ${disk}`
-}
-
-watch(() => egg.open, (on) => { if (on) refresh() })
-onMounted(refresh)
-defineExpose({ refresh })
+    disk.value = `商店 ${s.store} · 愿望单 ${s.wishlist} · 评测 ${s.review} · 标签 ${s.genre} · 浏览 ${s.browse ?? 0}`
+  } catch {
+    disk.value = '磁盘条数暂不可用'
+  }
+})
+onBeforeUnmount(closeEgg)
 </script>
 
 <template>
-  <div class="lab-panel" :class="{ embedded }">
-    <section class="block">
-      <div class="row"><span>累计查询</span><b>{{ snap.queries }}</b></div>
-      <div class="row"><span>累计补全</span><b>{{ snap.enrich }}</b></div>
-      <div class="row"><span>本地缓存</span><b>{{ cacheLine }}</b></div>
-      <div class="row"><span>账号总游戏数</span><b>{{ gameTotal }}</b></div>
-      <div class="row"><span>累计运行</span><b>{{ formatRun(snap.runMs) }}</b></div>
-      <div class="row"><span>常用功能</span><b>{{ topText }}</b></div>
-    </section>
-    <section class="block">
-      <h4>实验性功能</h4>
-      <label v-for="it in toolLabItems" :key="it.id" class="sw">
-        <input type="checkbox" :checked="!!egg.labNav[it.id]" @change="setLabNav(it.id, $event.target.checked)" />
-        {{ it.label }}
+  <section class="paper chapter insert left-page lab">
+    <div class="paperhead"><h1>隐藏实验室</h1><Icon name="flask" :size="24" /></div>
+    <div class="note" tabindex="0" aria-label="本机统计">
+      <div class="entryline"><span>累计查询</span><b>{{ snap.queries }} 次</b></div>
+      <div class="entryline"><span>数据补全</span><b>{{ snap.enrich }} 次</b></div>
+      <div class="entryline"><span>本地缓存</span><b class="lab-cache">{{ browserSize }}（浏览器）<br>{{ disk }}</b></div>
+      <div class="entryline"><span>全部账号游戏</span><b>{{ gameTotal }} 款</b></div>
+      <div class="entryline"><span>累计运行</span><b>{{ formatRun(snap.runMs) }}</b></div>
+      <div class="entryline"><span>常用功能</span><b>{{ popular || '—' }}</b></div>
+      <p class="lab-memo">{{ egg.flavor }}</p>
+    </div>
+    <footer>v{{ APP_VERSION }} · {{ APP_BUILD_TIME }}</footer>
+  </section>
+  <section class="paper chapter insert right-page lab">
+    <div class="paperhead"><h2>实验目录</h2><span>{{ egg.adultUnlock ? 'Ⅱ' : 'Ⅰ' }}</span></div>
+    <div class="note">
+      <label v-for="item in labItems" :key="item.id" class="entryline lab-switch">
+        <span><Icon name="flask" />{{ item.label.replace(/^实验‑/, '') }}</span>
+        <input type="checkbox" :checked="!!egg.labNav[item.id]" @change="setLabNav(item.id, $event.target.checked)" />
       </label>
-      <p class="hint">勾选后可在「工具」书签下找到</p>
-    </section>
-    <section v-if="adultLabItems.length" class="block">
-      <h4>成人内容</h4>
-      <label v-for="it in adultLabItems" :key="it.id" class="sw">
-        <input type="checkbox" :checked="!!egg.labNav[it.id]" @change="setLabNav(it.id, $event.target.checked)" />
-        {{ it.label }}
-      </label>
-      <p class="hint">解锁双重彩蛋并勾选后，可在「工具」书签下找到</p>
-    </section>
-    <section class="block meta">
-      <p>v{{ APP_VERSION }} · {{ APP_BUILD_TIME }}</p>
-      <p v-if="flavor">{{ flavor }}</p>
-    </section>
-  </div>
+      <p class="lab-memo">勾选后，可在「工具」找到对应的实验功能。</p>
+    </div>
+    <footer></footer>
+  </section>
 </template>
 
 <style scoped>
-.lab-panel { display: flex; flex-direction: column; }
-.block { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.block:last-child { border-bottom: none; }
-.block h4 { margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--text); }
-.row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
-.row b { color: var(--text); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; }
-.sw { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
-.hint { margin: 0; font-size: 11px; color: var(--muted); }
-.meta { color: var(--muted); font-size: 11px; }
-.meta p { margin: 0; line-height: 1.45; }
-.embedded .block { padding: 10px 0; }
-.embedded .block:first-child { padding-top: 4px; }
+.lab .entryline > span { flex-shrink: 0; }
+.lab-cache { word-break: keep-all; text-wrap: balance; }
+@media (max-height: 680px) {
+  .lab.left-page .entryline { min-height: 38px; }
+  .lab .lab-memo { margin-top: 8px; padding: 8px 12px; }
+}
+.lab-switch, .lab-switch input { cursor: pointer; }
+.lab-switch:hover { background: var(--hover); }
+.lab-switch input { margin-inline: 12px; }
+.lab-memo {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  background: var(--memo);
+  border-left: 3px solid var(--gold);
+  font: 600 var(--fine)/1.6 var(--hand);
+}
 </style>

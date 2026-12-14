@@ -65,11 +65,7 @@ func (c *Client) fetchHumbleList() (models.HumbleBundleListResult, error) {
 	if err != nil {
 		return models.HumbleBundleListResult{}, err
 	}
-	raw, err := extractScriptJSON(body, "landingPage-json-data")
-	if err != nil {
-		return models.HumbleBundleListResult{}, err
-	}
-	items := parseHumbleLanding(raw)
+	items := parseHumbleListPage(body)
 	if len(items) == 0 {
 		return models.HumbleBundleListResult{}, errHumbleEmpty
 	}

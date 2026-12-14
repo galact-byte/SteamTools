@@ -39,7 +39,8 @@ components['./DataTable.vue'] = {
   props: ['columns', 'rows', 'exportName'],
   setup: props => () => h('table', `${props.exportName}:${props.columns.map(c => c.key).join(',')}:${props.rows.length}`),
 }
-load('CompareInspectResult')
+const inspection = load('CompareInspectResult')
+const leaf = load('CompareLeaf')
 components['./LibraryCompareView.vue'] = () => h('table', '实际库结果')
 const hub = load('CompareHub')
 const inspect = load('AccountInspectView')
@@ -55,22 +56,39 @@ test('比对和独立检查入口均提供双页、六项目录和正确的默�
 })
 
 test('缓存只展示给相同的账号组，其他预填账号不能展开旧表', async () => {
-  jobs.compareState.library = { result: {} }
+  const validIds = ids.split('\n')
+  jobs.compareState.library = { result: { validIds, union: [{ appId: 3, name: '独有游戏', cells: [{ steamId: validIds[0], hasGame: true }] }] } }
   const render = prefillIds => renderToString(h(hub, { prefillIds }))
   const same = await render(ids.split('\n').reverse().join('\n'))
   assert.ok(same.includes('跨页查看'))
-  assert.ok(same.includes('实际库结果'))
+  assert.match(same, /独有游戏[^]*✓[^]*—/)
+  assert.ok(!same.includes('实际库结果'))
   const changed = await render(ids.replace('002', '003'))
   assert.ok(!changed.includes('跨页查看'))
   assert.ok(!changed.includes('实际库结果'))
+  assert.ok(!changed.includes('独有游戏'))
 })
 
 test('账号检查保留九列、导出标识与封禁摘要', async () => {
   jobs.compareState.inspect = { result: { rows: ids.split('\n').map(steamId => ({ steamId, status: 'ok', vacBanned: true })) } }
   const html = await renderToString(h(inspect, { prefillIds: ids }))
-  assert.ok(html.includes('account_inspect:account,steamId,label,personaName,playerLevel,gameCount,ban,timeCreated,message:2'))
-  assert.ok(html.includes('有封禁'))
+  assert.ok(html.includes('VAC 封禁'))
+  const wide = await renderToString(h(inspection))
+  assert.ok(wide.includes('account_inspect:account,steamId,label,personaName,playerLevel,gameCount,ban,timeCreated,message:2'))
+  assert.ok(wide.includes('有封禁'))
   assert.ok(html.includes('刷新比对'))
+})
+
+test('右页按真实字段区分愿望单、好友、时长与成就，未拥有不等于零时长', async () => {
+  const validIds = ids.split('\n')
+  const render = (kind, result) => renderToString(h(leaf, { kind, result: { validIds, ...result } }))
+  const game = { appId: 4, name: '示例游戏', cells: [{ steamId: validIds[1], hasGame: true, playtimeForever: 0 }] }
+  assert.match(await render('wishlist', { union: [game] }), /示例游戏[^]*—[^]*✓/)
+  assert.match(await render('friends', { union: [{ steamId: '9', personaName: '好友甲', inAccounts: [validIds[0]] }] }), /好友甲[^]*✓[^]*—/)
+  assert.match(await render('playtime', { topGames: [game] }), /示例游戏[^]*—[^]*0 分钟/)
+  assert.match(await render('achievement', { accounts: [{ steamId: validIds[0], status: 'ok', unlockedCount: 3, totalCount: 15 }] }), /3 \/ 15/)
+  assert.match(await render('achievement', { skipped: true, skipReason: '无成就' }), /无成就/)
+  assert.match(await render('library', { validIds: [validIds[0]] }), /有效账号不足/)
 })
 
 test('账号下限、成就游戏编号和正在查询的禁用状态', async () => {

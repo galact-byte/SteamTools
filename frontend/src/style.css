@@ -106,7 +106,6 @@ html.has-wallpaper .main thead th {
 /* 弹窗、下拉等浮层强制实色：半透浮层叠在半透面板上会糊成一片。 */
 html.has-wallpaper .modal,
 html.has-wallpaper .as-panel,
-html.has-wallpaper .egg-card,
 html.has-wallpaper #task-center-panel {
   background: var(--surface);
   backdrop-filter: none;
