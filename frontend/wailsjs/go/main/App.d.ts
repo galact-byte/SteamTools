@@ -12,6 +12,8 @@ export function CancelCompare(arg1:string):Promise<void>;
 
 export function CancelOwnedEnrich(arg1:string):Promise<void>;
 
+export function CheckForUpdates(arg1:string):Promise<models.UpdateCheckResult>;
+
 export function ChooseWallpaperImage():Promise<settings.WallpaperSettings>;
 
 export function ClearLocalCaches(arg1:models.ClearCacheKinds):Promise<models.CacheKindStats>;

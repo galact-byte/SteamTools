@@ -1158,7 +1158,8 @@ async function exportCSV() {
 .extra-group h2 { width: 100%; }
 .min-pt { display: grid; grid-template-columns: 40% minmax(0, 1fr); align-items: center; gap: 4px; }
 .min-pt.scope { grid-template-columns: 3em minmax(0, 1fr); }
-.min-pt input, .min-pt select { width: 100%; min-width: 0; font-size: inherit; padding-inline: 4px; }
+.min-pt input, .min-pt select { width: 100%; min-width: 0; font-size: inherit; padding-inline: 6px; }
+.min-pt select { padding-right: 26px; }
 .ledger-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: 13px; }
 .ledger-actions span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price-cell { display: inline-flex; align-items: center; gap: 6px; }

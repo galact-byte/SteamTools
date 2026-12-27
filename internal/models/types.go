@@ -1119,3 +1119,12 @@ type SmisExchangeDetail struct {
 	SteamBuy  float64          `json:"steamBuy"`
 	Warning   string           `json:"warning"`
 }
+
+type UpdateCheckResult struct {
+	CurrentVersion string `json:"currentVersion"`
+	LatestVersion  string `json:"latestVersion"`
+	HasUpdate      bool   `json:"hasUpdate"`
+	ReleaseURL     string `json:"releaseUrl"`
+	Notes          string `json:"notes"`
+	PublishedAt    string `json:"publishedAt"`
+}

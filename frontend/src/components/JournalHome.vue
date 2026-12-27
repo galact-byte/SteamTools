@@ -1,5 +1,5 @@
 <script setup>
-import { computed, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { displayAppName } from '../utils/storePrices.js'
 import Icon from './Icon.vue'
 import JournalArt from './JournalArt.vue'
@@ -20,6 +20,13 @@ const player = computed(() => {
   return (props.account && profile?.steamId === props.account.steamId && profile?.personaName)
     || props.account?.steamName || props.account?.label || props.account?.steamId || '尚未添加账号'
 })
+const avatarUrl = computed(() => {
+  const profile = props.profile?.profile
+  if (!props.account || profile?.steamId !== props.account.steamId) return ''
+  return String(profile?.avatarFull || '').trim()
+})
+const avatarFailed = ref(false)
+watch(avatarUrl, () => { avatarFailed.value = false })
 const ready = computed(() => props.account && props.loaded)
 const played = computed(() => ready.value ? props.games.filter(game => game.playtimeForever > 0) : [])
 const minutes = computed(() => played.value.reduce((sum, game) => sum + game.playtimeForever, 0))
@@ -53,7 +60,15 @@ function when(timestamp) {
       </div>
       <div class="identity">
         <div class="portrait">
-          <svg viewBox="0 0 160 146" class="mount" aria-hidden="true">
+          <img
+            v-if="avatarUrl && !avatarFailed"
+            :src="avatarUrl"
+            :alt="player"
+            class="mount avatar-photo"
+            decoding="async"
+            @error="avatarFailed = true"
+          />
+          <svg v-else viewBox="0 0 160 146" class="mount" aria-hidden="true">
             <path fill="var(--gold)" d="M0 0h160v146H0z" />
             <circle cx="111" cy="48" r="32" fill="var(--bone)" />
             <path fill="var(--orange)" d="m0 49 31 19 21-7 25 21 42-26 41 25v65H0Z" />
@@ -92,8 +107,8 @@ function when(timestamp) {
               <path :id="arc" d="M19 60a41 41 0 1 1 82 0 41 41 0 1 1 -82 0" stroke="none" />
             </g>
             <g fill="currentColor">
-              <text font-size="10" font-weight="700" letter-spacing="2.2">
-                <textPath :href="`#${arc}`">{{ account ? Array.from(player).slice(0, 8).join('') + ' • ' : '' }}STEAMTOOLS • PLAYER •</textPath>
+              <text font-size="9.2" font-weight="700" letter-spacing="1.5">
+                <textPath :href="`#${arc}`">{{ account ? Array.from(player).slice(0, 7).join('') + ' · ' : '' }}STEAMTOOLS · PLAYER ·</textPath>
               </text>
               <path d="M60 27 66 52 86 60 66 67 60 93 54 67 34 60 54 52ZM39 39l16 8-6 6zm42 0L71 53l-6-6zM39 81l10-14 6 6zm42 0-16-8 6-6Z" />
             </g>
@@ -158,6 +173,7 @@ function when(timestamp) {
 <style scoped>
 .player, .prints button, .snaps, .entry, .snap { min-width: 0; }
 .portrait { flex-shrink: 0; }
+.avatar-photo { aspect-ratio: 1 / 1; object-fit: cover; filter: contrast(0.98) saturate(0.94); }
 .identity .player-name { max-width: 100%; text-decoration: none; }
 .player strong, .signature, .snap strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .signature { max-width: 48%; }

@@ -48,17 +48,17 @@ defineProps({
 
 .empty-state strong {
   color: var(--text);
-  font-size: 15px;
+  font-size: 16.5px;
 }
 
 .empty-state p {
-  font-size: 13px;
-  line-height: 1.5;
-  max-width: 420px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  max-width: 440px;
 }
 
 .empty-hint {
-  font-size: 12px;
+  font-size: 13.5px;
   opacity: 0.85;
 }
 </style>

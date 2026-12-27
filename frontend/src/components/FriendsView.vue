@@ -72,9 +72,9 @@ watch([search, () => props.result], () => { visibleLimit.value = PAGE_SIZE })
 </template>
 
 <style scoped>
-.contacts { color:var(--ink); font-size:14px; }
+.contacts { color:var(--ink); font-size:clamp(15px, calc(var(--unit) * 1.42), 19px); }
 .skeleton { height:36px; margin-bottom:8px; }
-.actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; }
+.actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:clamp(13.5px, calc(var(--unit) * 1.26), 16px); }
 .actions input { flex:1 1 104px; min-width:0; }
 ul { margin:6px 0; padding:0; list-style:none; }
 li { display:flex; gap:9px; align-items:center; border-bottom:1px solid var(--line); padding:10px 0; }
@@ -83,5 +83,5 @@ img { width:24px; height:24px; border-radius:50%; }
 img:not([hidden]) + * { display:none; }
 a { color:var(--ink); overflow-wrap:anywhere; text-decoration:none; }
 a:hover { text-decoration:underline; }
-code { margin-left:auto; font:12px var(--mono); color:var(--pine); }
+code { margin-left:auto; font:clamp(13px, calc(var(--unit) * 1.2), 15px) var(--mono); color:var(--pine); }
 </style>

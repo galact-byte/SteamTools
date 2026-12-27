@@ -72,3 +72,22 @@ test('无账号、未查询、加载中、失败、空库与未游玩分别引�
   assert.match(render({ games: [] }).text, /游戏库为空/)
   assert.match(render({ games: [games[1]] }).text, /暂无游玩记录/)
 })
+
+test('相框仅展示当前账号的真实头像，未匹配或缺失时回退山景插画', () => {
+  const withAvatar = render({
+    profile: { profile: { steamId: '1', personaName: 'Aurora', avatarFull: 'https://example.invalid/a.jpg' } },
+  })
+  const photos = withAvatar.find('avatar-photo')
+  assert.equal(photos.length, 1)
+  assert.equal(photos[0].props.src, 'https://example.invalid/a.jpg')
+
+  const wrongAccount = render({
+    profile: { profile: { steamId: '2', personaName: 'Other', avatarFull: 'https://example.invalid/b.jpg' } },
+  })
+  assert.equal(wrongAccount.find('avatar-photo').length, 0)
+
+  const missingAvatar = render({
+    profile: { profile: { steamId: '1', personaName: 'Aurora', avatarFull: '' } },
+  })
+  assert.equal(missingAvatar.find('avatar-photo').length, 0)
+})

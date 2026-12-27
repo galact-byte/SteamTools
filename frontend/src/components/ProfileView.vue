@@ -145,12 +145,12 @@ onMounted(() => ensureGenreHooks())
 </template>
 
 <style scoped>
-.profile-log { color:var(--ink); font-size:14px; overflow-wrap:anywhere; }
+.profile-log { color:var(--ink); font-size:clamp(15px, calc(var(--unit) * 1.42), 19px); line-height:1.5; overflow-wrap:anywhere; }
 .skeleton { height:38px; margin-bottom:10px; }
 figure { width:86%; max-width:360px; margin:10px auto; padding:6px; background:var(--paper); box-shadow:0 2px 6px var(--line); transform:rotate(-2deg); }
 .photo { width:100%; aspect-ratio:2.8; object-fit:cover; }
 dd img { width:24px; height:24px; margin-right:6px; vertical-align:middle; }
-figcaption { font-size:12px; text-align:center; margin-top:5px; }
+figcaption { font-size:14px; text-align:center; margin-top:5px; }
 dl,ol,ul { margin:0; padding:0; list-style:none; }
 dl div,.links button { display:flex; align-items:baseline; justify-content:space-between; gap:8px; width:100%; border-bottom:1px solid var(--line); padding:11px 0; }
 dt { flex:none; }
@@ -158,7 +158,7 @@ dd { text-align:right; font-weight:700; margin:0; }
 button { padding:0; background:none; border:0; font:inherit; color:var(--pine); cursor:pointer; }
 button:enabled:hover { text-decoration:underline; }
 button:disabled { cursor:default; color:var(--ink); }
-h3 { margin:18px 0 6px; font-size:15px; }
+h3 { margin:18px 0 6px; font-size:clamp(16px, calc(var(--unit) * 1.5), 20px); }
 li { padding:6px 0; }
 ol li { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:6px; align-items:center; }
 progress { width:100%; accent-color:var(--pine); }

@@ -27,11 +27,12 @@ async function copySteamId() {
 </template>
 
 <style scoped>
-.player-card { display: flex; align-items: center; background: color-mix(in srgb,var(--pine) 14%,transparent); padding: 6px; }
+.player-card { display: flex; align-items: center; border-radius: 6px; background: color-mix(in srgb,var(--pine) 12%,transparent); padding: 6px 8px; }
 .player-card .account-select { flex: 1; min-width: 0; }
 .player-card :deep(.as-trigger) { background: transparent; border: none; height: auto; padding: 6px; }
-.player-card :deep(.as-title) { font: bold italic calc(var(--letters) * 1.3) var(--num); }
-.player-card :deep(.as-avatar) { width: 44px; height: 44px; border-radius: 3px; }
+.player-card :deep(.as-title) { font: 700 calc(var(--letters) * 1.15) var(--title); }
+.player-card :deep(.as-sub) { font-size: clamp(13px, calc(var(--unit) * 1.2), 15px); }
+.player-card :deep(.as-avatar) { width: 44px; height: 44px; border-radius: 4px; }
 .player-card > button { width: 44px; height: 44px; border: 0; background: none; color: var(--ink); }
 .player-card > button:hover { color: var(--page-accent); }
 </style>

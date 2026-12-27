@@ -55,7 +55,7 @@ function iconURL(appId, hash) {
 </template>
 
 <style scoped>
-.recent-log { color:var(--ink); overflow-wrap:anywhere; font-size:14px; }
+.recent-log { color:var(--ink); overflow-wrap:anywhere; font-size:clamp(15px, calc(var(--unit) * 1.42), 19px); }
 .skeleton { height:46px; margin-block:8px; }
 ol { margin:6px 0; padding:0; list-style:none; }
 li { display:grid; grid-template-columns:36px 1fr; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
@@ -63,5 +63,5 @@ li { display:grid; grid-template-columns:36px 1fr; align-items:center; gap:12px;
 .stamp img { width:32px; height:32px; }
 .stamp img:not([hidden]) + * { display:none; }
 .recent-log .appid-link { color:var(--ink); font-weight:700; }
-.times { display:flex; flex-wrap:wrap; gap:3px 14px; margin-top:4px; color:var(--pine); font-size:12px; }
+.times { display:flex; flex-wrap:wrap; gap:3px 14px; margin-top:4px; color:var(--pine); font-size:clamp(13.5px, calc(var(--unit) * 1.24), 16px); }
 </style>

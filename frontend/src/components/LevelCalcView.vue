@@ -188,12 +188,15 @@ const result = computed(() => {
   min-width: 0;
   width: 100%;
   height: 44px;
-  padding-inline: 10px;
+  padding-inline: 12px;
   font: inherit;
   color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--quiet);
+  background-color: color-mix(in srgb, var(--paper) 72%, var(--ivory));
+  border: 1px solid var(--line);
   border-radius: 6px;
+}
+.calc :deep(select) {
+  padding-right: 28px;
 }
 .levelcalc :deep(:focus-visible) { outline: 2px solid var(--pine); outline-offset: -3px; }
 .request, .numbers, .milestone { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -211,7 +214,28 @@ const result = computed(() => {
   font: 700 clamp(18px, 2.7vh, 28px) var(--num);
   box-shadow: inset 0 0 0 3px var(--paper);
 }
-progress { width: 44%; height: 12px; accent-color: var(--pine); }
+progress {
+  width: 44%;
+  height: 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--rule);
+}
+progress::-webkit-progress-bar {
+  background: var(--rule);
+  border-radius: 999px;
+}
+progress::-webkit-progress-value {
+  background: var(--pine);
+  border-radius: 999px;
+}
+progress::-moz-progress-bar {
+  background: var(--pine);
+  border-radius: 999px;
+}
 .fraction { text-align: center; padding-bottom: 12px; }
 .numbers { padding-block: 4px; border-bottom: 1px solid var(--rule); line-height: 1.4; }
 .numbers b, .fraction { color: var(--pine); font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -18,6 +18,10 @@ export function CancelOwnedEnrich(arg1) {
   return window['go']['main']['App']['CancelOwnedEnrich'](arg1);
 }
 
+export function CheckForUpdates(arg1) {
+  return window['go']['main']['App']['CheckForUpdates'](arg1);
+}
+
 export function ChooseWallpaperImage() {
   return window['go']['main']['App']['ChooseWallpaperImage']();
 }

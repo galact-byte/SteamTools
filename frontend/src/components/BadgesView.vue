@@ -111,17 +111,17 @@ function openBadge(row) {
 </template>
 
 <style scoped>
-.collection { color:var(--ink); font-size:14px; overflow-wrap:anywhere; }
+.collection { color:var(--ink); font-size:clamp(15px, calc(var(--unit) * 1.42), 19px); overflow-wrap:anywhere; }
 .skeleton { height:48px; margin-bottom:10px; }
-.level,.summary,.tools { display:flex; gap:5px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+.level,.summary,.tools { display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
 progress { display:block; width:100%; height:8px; margin:10px 0; accent-color:var(--pine); }
-.summary,details { font-size:12px; }
+.summary,details { font-size:clamp(13.5px, calc(var(--unit) * 1.26), 16px); }
 summary { cursor:pointer; color:var(--pine); padding:5px 0; }
 .tools { justify-content:flex-start; margin:5px 0; }
 .tools input { flex:1 1 90px; min-width:0; }
 ul { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); list-style:none; gap:14px 8px; margin:8px 0; padding:0; }
 li { text-align:center; }
-.badge { width:100%; display:flex; flex-direction:column; align-items:center; gap:4px; border:none; background:none; color:inherit; font-size:13px; cursor:pointer; padding:0; }
+.badge { width:100%; display:flex; flex-direction:column; align-items:center; gap:4px; border:none; background:none; color:inherit; font-size:clamp(14px, calc(var(--unit) * 1.3), 17px); cursor:pointer; padding:0; }
 .badge:hover strong,summary:hover { text-decoration:underline; }
 .seal { display:grid; place-items:center; width:52px; height:52px; border:4px double currentColor; border-radius:50%; color:var(--pine); }
 li:nth-child(odd) .seal { color:var(--page-accent); }

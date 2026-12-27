@@ -65,10 +65,10 @@ const daysText = computed(() => {
 </template>
 
 <style scoped>
-.ban-record { color:var(--ink); overflow-wrap:anywhere; font-size:14px; }
+.ban-record { color:var(--ink); overflow-wrap:anywhere; font-size:clamp(15px, calc(var(--unit) * 1.42), 19px); }
 .skeleton { height:160px; }
-.stamp { display:flex; gap:14px; align-items:center; padding:18px; color:var(--pine); background:color-mix(in srgb,var(--pine) 14%,transparent); font:bold italic 21px Georgia,serif; }
-.stamp span { font-size:15px; margin-left:auto; }
+.stamp { display:flex; gap:14px; align-items:center; padding:18px; border-radius:6px; color:var(--pine); background:color-mix(in srgb,var(--pine) 14%,transparent); font:700 clamp(19px, calc(var(--unit) * 1.85), 24px) var(--title); }
+.stamp span { font-size:clamp(15px, calc(var(--unit) * 1.38), 18px); margin-left:auto; }
 .alert { color:var(--danger); }
 .stamp.alert { background:color-mix(in srgb,var(--danger) 12%,transparent); }
 dl,ul { margin:6px 0; padding:0; }
@@ -76,5 +76,5 @@ dl div,li,.identity { display:flex; gap:8px; justify-content:space-between; alig
 dt { flex:none; }
 dd { margin:0; text-align:right; font-weight:700; }
 .identity,li { flex-wrap:wrap; }
-.identity { color:var(--pine); font-size:12px; border:0; }
+.identity { color:var(--pine); font-size:clamp(13.5px, calc(var(--unit) * 1.24), 16px); border:0; }
 </style>

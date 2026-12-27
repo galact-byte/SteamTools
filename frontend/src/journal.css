@@ -95,15 +95,16 @@
     --page-surface: var(--desk-bg);
     --on: var(--white);
     --pad: clamp(28px,4.4vw,96px);
-    --cjk: 'Microsoft YaHei UI','Microsoft YaHei',sans-serif;
-    --num: Bahnschrift,var(--cjk);
+    --cjk: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --num: Georgia, "Palatino Linotype", Cambria, "Noto Serif SC", serif;
     --line: color-mix(in srgb,var(--ink) 23%,transparent);
     --quiet: color-mix(in srgb,var(--ink) 79%,var(--page-surface));
     --hover: color-mix(in srgb,var(--ink) 11%,transparent);
     --shadow: var(--pigment-8);
     --dark: var(--pigment-9);
     --light: var(--pigment-10);
-    --title: Georgia,'SimSun',serif;
+    --title: "Noto Serif SC", "Source Han Serif SC", "STZhongsong", "Songti SC", Georgia, "Palatino Linotype", serif;
+    --ring-hole-rim: var(--pigment-42);
     background: var(--desk-bg);
     color: var(--ink);
     font: 16px var(--cjk);
@@ -209,12 +210,12 @@
     --cover: var(--pigment-14);
     --gold: var(--pigment-15);
     --leather: var(--pigment-16);
-    --rail: clamp(68px,10.4vh,118px);
-    --cw: min(84vw,133vh,1640px);
+    --rail: clamp(64px,9.6vh,104px);
+    --cw: min(86vw,136vh,1680px);
     --pad: calc((100vw - var(--cw)) / 2);
     --unit: calc(var(--cw) / 100);
     --line: var(--pigment-17);
-    --num: Georgia,'SimSun',serif;
+    --num: Georgia, "Palatino Linotype", Cambria, "Noto Serif SC", serif;
   }
   :scope .desktop {
     background-image: linear-gradient(var(--pigment-18) 1px,transparent 1px),linear-gradient(90deg,var(--pigment-18) 1px,transparent 1px),linear-gradient(var(--pigment-19) 1px,transparent 1px),linear-gradient(90deg,var(--pigment-19) 1px,transparent 1px);
@@ -230,7 +231,8 @@
     margin: 0 calc(var(--pad) - 10px);
   }
   :scope .brand {
-    font: bold 26px Georgia;
+    font: 700 24px Georgia, "Palatino Linotype", serif;
+    letter-spacing: -0.02em;
   }
   :scope .brand svg {
     color: var(--gold);
@@ -295,9 +297,8 @@
     align-items: center;
   }
   .paperhead h1,.paperhead h2 {
-    font: 900 calc(3.4*var(--unit))/1.2 'SimSun',serif;
-    letter-spacing: -.06em;
-    -webkit-text-stroke: .6px;
+    font: 700 calc(3.2*var(--unit))/1.22 var(--title);
+    letter-spacing: 0.02em;
   }
   .paperhead button {
     font-size: clamp(14px,1.14vw,20px);
@@ -310,12 +311,13 @@
   .paperhead h2:after {
     content: '';
     position: absolute;
-    bottom: 0;
+    bottom: 2px;
     left: -3%;
-    width: 108%;
-    height: 36%;
-    background: var(--gold);
-    transform: rotate(-3deg);
+    width: 106%;
+    height: 32%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--gold) 86%, transparent);
+    transform: rotate(-1.5deg);
     z-index: -1;
   }
   .identity,.ticket {
@@ -351,8 +353,8 @@
     clip-path: polygon(1% 0,100% 0,97% 20%,100% 40%,98% 51%,100% 70%,97% 80%,100% 100%,0 100%,2% 67%,0 52%,3% 21%);
   }
   .identity strong {
-    font: bold italic calc(3.32*var(--unit))/1.35 Georgia;
-    letter-spacing: -.06em;
+    font: 700 calc(3.15*var(--unit))/1.3 var(--title);
+    letter-spacing: -0.01em;
   }
   .identity>div+div>div {
     font-size: clamp(14px,1.17vw,19px);
@@ -386,6 +388,7 @@
   .ticket strong small {
     font: bold clamp(14px,1.24vw,22px) var(--cjk);
     letter-spacing: 0;
+    margin-left: 0.25em;
   }
   .ticket span {
     font-weight: bold;
@@ -456,7 +459,7 @@
     top: 50%;
     transform: translateY(-42%);
     z-index: -1;
-    box-shadow: 0 -2px 1px var(--pigment-42);
+    box-shadow: 0 -2px 1px var(--ring-hole-rim);
   }
   .rings i:after {
     left: auto;
@@ -535,7 +538,7 @@
   }
   .caption b {
     color: var(--page-accent);
-    font: bold calc(2.45*var(--unit))/1.25 KaiTi,'SimSun',serif;
+    font: 700 calc(2.35*var(--unit))/1.25 var(--hand);
   }
   .caption p {
     font-size: clamp(13px,1.15vw,22px);
@@ -771,10 +774,10 @@
     --marker: color-mix(in srgb,var(--gold) 72%,transparent);
     --blue: color-mix(in srgb,var(--pine) 18%,var(--paper));
     --ivory: color-mix(in srgb,var(--paper) 27%,white);
-    --letters: clamp(14px,calc(var(--unit)*1.45),21px);
-    --hand: KaiTi,'SimSun',serif;
-    --fine: clamp(14px,calc(var(--unit)*1.3),19px);
-    --board: min(80vh,calc(var(--cw)*.634));
+    --letters: clamp(15px,calc(var(--unit)*1.5),21px);
+    --hand: "LXGW WenKai", "STKaiti", "Kaiti SC", "KaiTi", "BiauKai", serif;
+    --fine: clamp(14.5px,calc(var(--unit)*1.38),19.5px);
+    --board: min(81vh,calc(var(--cw)*.634));
   }
   :scope .tabs {
     top: 6%;
@@ -906,6 +909,7 @@
   .query select {
     font-weight: 600;
     cursor: pointer;
+    padding: 0 24px 0 6px;
   }
   .rows button {
     width: 100%;
@@ -1155,8 +1159,10 @@
   .contact [aria-current] img {
     outline: 2px solid var(--page-accent);
   }
-  .contact [aria-current] span {
+  .contact [aria-current] > span:last-child {
     background: var(--gold);
+    padding-inline: 4px;
+    border-radius: 2px;
   }
   .ticket .stamp {
     max-height: calc(.18*var(--board));
@@ -1316,8 +1322,11 @@
   .query {
     gap: 2px;
   }
-  .query input,.query select {
+  .query input {
     padding: 0 2px;
+  }
+  .query select {
+    padding: 0 20px 0 4px;
   }
   .query label .icon {
     width: 16px;
@@ -1393,14 +1402,28 @@
     --ivory: var(--pigment-65);
     --line: var(--rule);
     --memo: var(--pigment-66);
-    --marker: var(--pigment-67);
+    --marker: color-mix(in srgb, #d4a14a 34%, transparent);
     --leather: var(--pigment-68);
     --cover: var(--pigment-69);
     --graph: var(--pigment-70);
+    --ring-hole-rim: #4b6161;
   }
-  :scope.night .tabs button:nth-child(n),:scope.night .ticket,:scope.night .snap,:scope.night .snap:hover,:scope.night .print,:scope.night .sleeve,:scope.night .contact [aria-current] span {
+  :scope.night .ticket,:scope.night .snap,:scope.night .snap:hover,:scope.night .print,:scope.night .sleeve,:scope.night .contact [aria-current] > span:last-child {
     background: var(--linen);
     color: var(--ink);
+  }
+  :scope.night .tabs button {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--ink) 20%, #0a1416);
+  }
+  :scope.night .tabs button:nth-child(1) { background: #524429; }
+  :scope.night .tabs button:nth-child(2) { background: #2b473e; }
+  :scope.night .tabs button:nth-child(3) { background: #55362c; }
+  :scope.night .tabs button:nth-child(4) { background: #2d424e; }
+  :scope.night .tabs button:nth-child(5) { background: #354054; }
+  :scope.night .tabs button:nth-child(6) { background: #453f35; }
+  :scope.night .tabs button:hover {
+    filter: brightness(1.14);
   }
   :scope.night .paper:not(.right-page) {
     background-image: linear-gradient(to left,var(--shadow),transparent 10%);
@@ -1455,17 +1478,33 @@
   .turn-leaf.left-page { left: 0; transform-origin: right; }
   .library-empty { display: grid; place-content: center; justify-items: center; gap: 16px; }
   .library-empty button { background: var(--ink); color: var(--paper); }
-  :scope.night .tabs button[aria-current] { background: var(--memo); }
+  :scope.night .tabs button[aria-current] {
+    background: #6a552d;
+    box-shadow: inset -5px 0 var(--page-accent), 0 3px var(--shadow);
+  }
+  :scope.night .tabs button[aria-current]:hover {
+    background: #776034;
+    filter: none;
+  }
   :scope .rail {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
   }
   .rail button {
-    padding: 0 8px;
+    padding: 0 10px;
   }
   .rail #player {
-    font: bold italic 17px Georgia;
+    font: 600 15px var(--title);
+  }
+  .rail #backlink button {
+    border: 1px solid color-mix(in srgb, var(--rail-ink) 28%, transparent);
+    background: color-mix(in srgb, var(--rail-ink) 8%, transparent);
+    font-size: 14px;
+    padding: 0 12px;
+  }
+  .rail #backlink button:hover {
+    background: color-mix(in srgb, var(--rail-ink) 16%, transparent);
   }
   .rail .find {
     padding-inline: 12px;
@@ -1483,9 +1522,6 @@
   }
   :scope .tabs button:nth-child(5) {
     background: var(--tab5);
-  }
-  :scope.night .tabs button:nth-child(5) {
-    background: var(--blue);
   }
   :scope .tabs button[aria-current]:before {
     transform: none;
@@ -1530,14 +1566,14 @@
     margin: 1em 0 .4em;
   }
   .entryline {
-    min-height: 44px;
+    min-height: 46px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     border-bottom: 1px solid var(--rule);
-    padding: 4px 0;
-    font-size: var(--fine);
+    padding: 6px 0;
+    font-size: var(--letters);
   }
   .entryline input[type="checkbox"] {
     width: 18px;
@@ -1610,11 +1646,11 @@
     color: var(--pine);
   }
   :scope .paper.chapter footer .credit {
-    font: 600 clamp(19px,1.6vw,25px)/1.2 'Segoe Script','Bradley Hand ITC',cursive;
+    font: italic 600 clamp(17px,1.45vw,22px)/1.2 Georgia, "Palatino Linotype", "STXingkai", serif;
     color: var(--pine);
     background: none;
     cursor: default;
-    opacity: 1;
+    opacity: 0.9;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
@@ -1744,13 +1780,71 @@ html.has-wallpaper .journal .book::before {
 }
 .leaf-head { border-bottom: 2px solid var(--ink); padding-bottom: 1vh; }
 .leaf-head :is(h1,h2) {
-  font: 900 calc(3.4*var(--unit))/1.2 'SimSun',serif;
-  letter-spacing: -.06em;
-  -webkit-text-stroke: .6px;
+  font: 700 calc(3.2*var(--unit))/1.22 var(--title);
+  letter-spacing: 0.02em;
   margin: 0 auto 0 0;
   overflow-wrap: anywhere;
 }
-.leaf-head h2 { background: linear-gradient(transparent 64%,var(--marker) 64%); }
+.leaf-head h2 {
+  background: linear-gradient(transparent 66%, color-mix(in srgb, var(--gold) 58%, transparent) 66% 94%, transparent 94%);
+  padding-inline: 2px;
+}
+.journal.night .leaf-head h2 {
+  background: linear-gradient(transparent 66%, var(--marker) 66% 94%, transparent 94%);
+}
+/* 宽表夹页在宽屏下自然舒展，保留皮面装订与书签的同时释放表格列宽 */
+@media (min-width: 1180px) {
+  .journal:has(.book .leaf-wide) {
+    --cw: min(91vw, 152vh, 1760px);
+    --board: min(83vh, calc(var(--cw) * .634));
+  }
+}
+/* 业务内页控件继承手账纸面与墨水语言，消灭工作后台感 */
+.journal .book > .content input:where(:not([type='checkbox']):not([type='radio'])),
+.journal .book > .content select,
+.journal .book > .content textarea {
+  background-color: color-mix(in srgb, var(--paper) 72%, var(--ivory));
+  border-color: var(--line);
+  color: var(--ink);
+}
+.journal .book > .content input:where(:not([type='checkbox']):not([type='radio'])):focus-visible,
+.journal .book > .content select:focus-visible,
+.journal .book > .content textarea:focus-visible {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pine) 18%, transparent);
+}
+.journal .book > .content .btn {
+  font-size: clamp(14px, calc(var(--unit) * 1.28), 16px);
+}
+.journal .book > .content .btn.sm {
+  font-size: clamp(13px, calc(var(--unit) * 1.18), 14.5px);
+}
+.journal .book > .content .btn:not(.primary):not(.danger):not(.ghost) {
+  background: color-mix(in srgb, var(--paper) 65%, var(--ivory));
+  border-color: var(--line);
+  color: var(--ink);
+}
+.journal .book > .content .btn:not(.primary):not(.danger):not(.ghost):hover:not(:disabled) {
+  background: var(--row-hover);
+  border-color: var(--muted);
+}
+.journal .book > .content .btn.primary {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: var(--on-accent);
+}
+.journal .book > .content .btn.primary:hover:not(:disabled) {
+  background: var(--page-accent);
+  border-color: var(--page-accent);
+}
+.journal.night .book > .content .btn.primary {
+  background: var(--page-accent);
+  border-color: var(--page-accent);
+  color: #1a2426;
+}
+.journal.night .book > .content .btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
 .leaf-body { min-width: 0; min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .leaf-foot { border-top: 1px solid var(--line); padding-top: 6px; font-size: var(--fine); }
 .leaf-lines > button {

@@ -41,7 +41,7 @@ const label = computed(() => {
   margin-bottom: 14px;
   padding: 12px 14px;
   background: var(--accent-soft);
-  border: 1px solid #b8dcf5;
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
@@ -50,7 +50,7 @@ const label = computed(() => {
   justify-content: space-between;
   font-size: 13px;
   margin-bottom: 8px;
-  color: #1a5a8a;
+  color: var(--text);
 }
 
 .pct {
@@ -59,7 +59,7 @@ const label = computed(() => {
 
 .progress-track {
   height: 6px;
-  background: rgba(26, 159, 255, 0.15);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 999px;
   overflow: hidden;
 }

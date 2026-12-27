@@ -27,6 +27,11 @@ wails build -platform windows/amd64
 
 局部Go改动可先 `go test ./internal/settings` 等聚焦验证；跨层、合并、发行前执行上述全链。构建需要已安装Go/Node/Wails及现有依赖；`main.go`嵌入前端dist，缺少产物时先构建前端。前端package.json没有test脚本，测试使用上面的Node命令。
 
+## 桌面绑定回归
+
+- 新增 Wails 返回类型时，在隔离副本执行 `wails generate module`，同时核对 `App.js`、`App.d.ts` 和 `models.ts`。Vite 构建成功不能证明返回类型已生成。
+- 比对入口的 `navigate-compare` 事件携带页面和换行分隔的 SteamID 字符串。中间组件须透传两个参数；直接打开时 `prefillIds` 为空字符串。运行 `node --test frontend/tests/journal-compare.test.mjs` 覆盖直接进入、比对与巡检。
+
 ## 生成物与发布
 
 Wails会重生成 `frontend/wailsjs/go/models.ts` 及运行时文件；检查有效DTO差异，收敛纯空白噪声，不能覆盖用户已有改动。新增静态图标检查 `frontend/src/components/Icon.vue` 的PATHS；动态键另查定义来源，不能把静态扫描数字当全部运行时覆盖。

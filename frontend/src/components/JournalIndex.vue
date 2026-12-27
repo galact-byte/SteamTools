@@ -95,8 +95,9 @@ const hours = minutes => (minutes / 60).toLocaleString('zh-CN', { minimumFractio
 .favorite .snap :deep(img), .favorite .snap :deep(.art-fallback) {
   width: 100%; height: clamp(64px, min(12vh, 9.4vw), 192px); object-fit: cover;
 }
-.ranks.index-lines button { gap: 8px; min-height: clamp(44px, 7.5vh, 80px); }
+.ranks.index-lines button { gap: 10px; min-height: clamp(44px, 7.5vh, 80px); }
 .ranks strong { min-width: 5em; text-align: right; font-family: var(--num); }
-.rank-track { width: 20%; height: 8px; background: var(--rule); }
-.rank-track b { display: block; height: 100%; background: var(--pine); }
+.rank-track { width: 22%; height: 7px; border-radius: 999px; overflow: hidden; background: var(--rule); }
+.rank-track b { display: block; height: 100%; border-radius: 999px; background: var(--pine); }
+.ranks.index-lines button:first-of-type .rank-track b { background: var(--page-accent); }
 </style>

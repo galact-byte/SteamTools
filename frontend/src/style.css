@@ -5,58 +5,58 @@
 }
 
 :root {
-  /* --bg-solid 始终是实色主题背景；开壁纸时 --bg 会变透明让壁纸透出来，
-     但遮罩层仍要从实色派生，否则遮罩自己也会变透明。 */
-  --bg-solid: #f3f5f8;
+  /* 晴日画廊（浅色默认：Arc / macOS 清透桌面美学，与晴雾票根图标同源） */
+  --bg-solid: #e7ecf2;
   --bg: var(--bg-solid);
   --surface: #ffffff;
-  --surface-2: #eef2f6;
-  --border: #d7dee8;
-  --border-strong: #b7c7d8;
-  --text: #1a2332;
-  --muted: #5b6b7c;
-  --accent: #1a9fff;
-  --accent-hover: #1488e0;
-  --accent-soft: #e8f4fc;
-  --success: #1a9f5c;
-  --success-soft: #e6f7ef;
-  --warn: #c47a10;
-  --warn-soft: #fff4e0;
-  --danger: #d64545;
-  --danger-soft: #fdecec;
-  --danger-border: #f3d0d0;
-  --row-hover: #f7fbff;
-  --thead-bg: #f8fafc;
+  --surface-2: #f2f6fb;
+  --border: rgba(15, 35, 55, 0.10);
+  --border-strong: rgba(15, 35, 55, 0.17);
+  --text: #132536;
+  --muted: #5a6d80;
+  --accent: #0f768a;
+  --accent-hover: #0b5f70;
+  --accent-soft: rgba(15, 118, 138, 0.11);
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --success-soft: rgba(21, 128, 61, 0.12);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --danger: #c95d3e;
+  --danger-soft: rgba(201, 93, 62, 0.13);
+  --danger-border: rgba(201, 93, 62, 0.34);
+  --row-hover: #eef4fa;
+  --thead-bg: #f3f7fb;
   --statusbar-h: 28px;
-  --font: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: "SF Mono", "Cascadia Code", "Menlo", "Consolas", "Courier New", monospace;
-  --shadow: 0 1px 2px rgba(26, 35, 50, 0.06), 0 8px 24px rgba(26, 35, 50, 0.04);
-  --scrollbar-thumb: #c5ced9;
+  --font: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", "SF Mono", "Menlo", "Consolas", monospace;
+  --shadow: 0 2px 6px rgba(15, 35, 55, 0.06), 0 10px 28px rgba(15, 35, 55, 0.08);
+  --scrollbar-thumb: rgba(15, 35, 55, 0.22);
 
   /* 工作区背景（壁纸）参数，由 useWallpaper 写到 documentElement 上 */
-  --wp-mask: 0.82;
-  --wp-panel: 0.30;
+  --wp-mask: 0.70;
+  --wp-panel: 0.62;
   --wp-blur: 0px;
 
   /* 圆角阶梯 */
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-md: 9px;
+  --radius: 12px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
 
   /* 字号阶梯 */
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-base: 13px;
-  --fs-md: 14px;
-  --fs-lg: 16px;
-  --fs-xl: 20px;
+  --fs-xs: 12.5px;
+  --fs-sm: 13.5px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 21px;
 
   /* 控件高度 */
-  --control-h-sm: 26px;
-  --control-h: 32px;
-  --control-h-lg: 36px;
+  --control-h-sm: 30px;
+  --control-h: 36px;
+  --control-h-lg: 40px;
 
   /* 间距 */
   --sp-1: 4px;
@@ -68,21 +68,29 @@
 }
 
 [data-theme="dark"] {
-  --bg-solid: #0f1419;
-  --surface: #1a2332;
-  --surface-2: #243044;
-  --border: #3a4a5c;
-  --border-strong: #4a5a6c;
-  --text: #e8eef4;
-  --muted: #9aa8b8;
-  --accent-soft: #1a3a52;
-  --success-soft: #1a3a2a;
-  --warn-soft: #3a2a10;
-  --danger-soft: #3a1a1a;
-  --row-hover: #243044;
-  --thead-bg: #1e2a3a;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.15);
-  --scrollbar-thumb: #3a4a5c;
+  color-scheme: dark;
+  --bg-solid: #080c12;
+  --surface: #141c27;
+  --surface-2: #1c2635;
+  --border: rgba(185, 212, 240, 0.11);
+  --border-strong: rgba(185, 212, 240, 0.20);
+  --text: #e6eef7;
+  --muted: #8b9eb2;
+  --accent: #38bdf8;
+  --accent-hover: #67cefa;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --on-accent: #071924;
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.15);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.15);
+  --danger: #fb9275;
+  --danger-soft: rgba(251, 146, 117, 0.16);
+  --danger-border: rgba(251, 146, 117, 0.36);
+  --row-hover: #1e2938;
+  --thead-bg: #182230;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 12px 32px rgba(0, 0, 0, 0.42);
+  --scrollbar-thumb: rgba(185, 212, 240, 0.22);
 }
 
 /* 启用壁纸时：主内容区透出壁纸，常驻面板改为半透玻璃保障可读性。
@@ -128,7 +136,7 @@ html.has-wallpaper #task-center-panel {
 }
 
 [data-theme="dark"] .skeleton {
-  background: linear-gradient(90deg, #1e2a3a 25%, #2a3a4a 50%, #1e2a3a 75%);
+  background: linear-gradient(90deg, #213436 25%, #2f4648 50%, #213436 75%);
   background-size: 200% 100%;
 }
 
@@ -174,6 +182,63 @@ textarea {
    轨道却画满整宽，拖不到两端。只清 padding，高度/边框保持原样。 */
 input[type="range"] {
   padding: 0;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* 隐藏 Windows 浏览器默认的亮白数字微调箭头，避免在暖纸与深色页面上突兀 */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 统一原生下拉框的箭头与纸面质感 */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%235b6d6c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+}
+[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238b9eb2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+/* 统一原生 progress 样式，告别默认灰条 */
+progress {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 999px;
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
 }
 
 textarea {
@@ -376,7 +441,7 @@ button.chip:hover:not(:disabled) { border-color: var(--border-strong); color: va
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background: linear-gradient(90deg, #ede6cc 25%, #e3dac0 50%, #ede6cc 75%);
   background-size: 200% 100%;
   animation: shimmer 1.2s ease-in-out infinite;
   border-radius: 6px;
@@ -455,8 +520,8 @@ button.chip:hover:not(:disabled) { border-color: var(--border-strong); color: va
   padding: 12px 16px;
   border-radius: var(--radius);
   background: var(--warn-soft);
-  border: 1px solid #f0d090;
-  color: #8a5a00;
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent);
+  color: var(--warn);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -472,8 +537,8 @@ button.chip:hover:not(:disabled) { border-color: var(--border-strong); color: va
   padding: 12px 16px;
   border-radius: var(--radius);
   background: var(--accent-soft);
-  border: 1px solid #b8dcf5;
-  color: #1a5a8a;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
   font-size: 13px;
 }
 

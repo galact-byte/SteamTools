@@ -119,19 +119,20 @@ async function onExport() {
 .filters [aria-pressed=true] { color: var(--page-accent); font-weight: 700; border-bottom: 2px solid currentColor; }
 .log-controls input { flex: 1 1 140px; min-width: 0; color: var(--ink); background: var(--paper); border-color: var(--line); }
 .log-list { list-style: none; padding: 0; margin: 0; }
-.cap-hint { padding-block: 8px; font-size: 12px; color: var(--pine); }
+.cap-hint { padding-block: 8px; font-size: 13.5px; color: var(--pine); }
 .log-row {
   display: grid;
-  grid-template-columns: min(31%, 132px) minmax(0, 1fr);
+  grid-template-columns: min(31%, 136px) minmax(0, 1fr);
   gap: 8px;
   padding-block: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 14.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.log-row time { color: var(--pine); font-size: 12px; font-variant-numeric: tabular-nums; }
+.log-row time { color: var(--pine); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .log-entry { text-align: right; }
-.lvl { color: var(--pine); font-size: 12px; margin-right: 6px; }
+.lvl { color: var(--pine); font-size: 13.5px; margin-right: 6px; }
 .lvl.warn { color: var(--warn); }
 .lvl.error { color: var(--danger); }
 </style>

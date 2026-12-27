@@ -134,15 +134,15 @@ async function changeImage(remove = false) {
 
 <style scoped>
 .appearance-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 8px; }
-h3 { font-size: 15px; margin: 0; }
+h3 { font-size: 16px; margin: 0; }
 .appearance-actions:first-child { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .theme-toggle { color: var(--page-accent); padding-inline: 4px; }
 .market-leaf { padding: 4px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .market-leaf header { justify-content: space-between; border-bottom: 1px solid var(--line); }
 .market-leaf :is(button, input, select) { min-height: 44px; }
 .market-pages { justify-content: center; }
-.hint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.appearance-field, .appearance-slider { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; font-size: 13px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.hint { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.appearance-field, .appearance-slider { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 16px; font-size: 14.5px; padding-block: 10px; border-bottom: 1px solid var(--line); }
 .appearance-slider .hint { grid-column: 1 / -1; }
 .appearance-field select { min-width: 0; width: min(100%, 280px); justify-self: end; }
 .appearance-actions, .appearance-check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

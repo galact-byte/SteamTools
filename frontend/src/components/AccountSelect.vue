@@ -198,7 +198,7 @@ onUnmounted(() => {
 .as-trigger:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(26, 159, 255, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .as-trigger:disabled {
@@ -246,22 +246,22 @@ onUnmounted(() => {
 }
 
 .as-title {
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .as-sub,
 .as-placeholder {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .as-caret {
   flex-shrink: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   margin-left: 4px;
 }
 

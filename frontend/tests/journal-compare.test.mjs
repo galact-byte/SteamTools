@@ -45,6 +45,15 @@ components['./LibraryCompareView.vue'] = () => h('table', '实际库结果')
 const hub = load('CompareHub')
 const inspect = load('AccountInspectView')
 
+test('桌面比对入口可直接打开，账号管理传入的多行 SteamID 可用于比对和巡检', async () => {
+  const desktop = load('DesktopCompareSpace')
+  await renderToString(h(desktop))
+  for (const tab of ['compare', 'inspect']) {
+    const html = await renderToString(h(desktop, { tab, prefillIds: ids }))
+    for (const id of ids.split('\n')) assert.ok(html.includes(id))
+  }
+})
+
 test('比对和独立检查入口均提供双页、六项目录和正确的默认选项', async () => {
   for (const [view, title] of [[hub, '游戏库'], [inspect, '账号检查']]) {
     const html = await renderToString(h(view, { prefillIds: ids }))
