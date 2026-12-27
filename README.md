@@ -4,7 +4,7 @@
 </h1>
 
 <p align="center">
-  <strong>一本管理多个 Steam 账号的玩家手账</strong><br>
+  <strong>管理多个 Steam 账号的 Windows 桌面工具</strong><br>
   无需启动 Steam，就能对比游戏库、查看游玩时长，追踪愿望单折扣。
 </p>
 
@@ -21,9 +21,9 @@
   <a href="https://github.com/galact-byte/SteamTools/issues">问题反馈</a>
 </p>
 
-![玩家手账首页，左页为玩家档案与累计游玩时长，右页为最近游玩的游戏](.github/assets/player-journal.png)
+![游戏库首页，顶部切换账号，下方按海报浏览游戏](.github/assets/desktop-library.png)
 
-<p align="center"><sub>玩家手账 · 浅色主题 · 示例账号与模拟数据</sub></p>
+<p align="center"><sub>游戏库 · 浅色主题 · 示例账号与模拟数据</sub></p>
 
 ## 快速上手
 
@@ -34,23 +34,21 @@
 
 升级时，替换便携版程序或运行新版安装包即可。账号配置、缓存和壁纸保存在本机，无需重新导入。
 
-1. **添加账号**　点击右上角的「添加账号」或当前账号名，进入账号管理。从本机 Steam 登录记录导入，或手动填写 SteamID64 和区服。
-2. **配置 API Key**　点击右上角齿轮，在「设置 → API Key」保存自己的 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。多个账号可共用一份，也可为单个账号单独设置。申请 Key 需要登录 Steam。
-3. **查看游戏库**　回到手账，点击「查询游戏库」。用右侧书签切换到「展架」看封面、「清单」筛选游戏或「统计」看时长排行。点击「找游戏」或按 `/` 可以按名称或 AppID 搜索。
+1. **添加账号**　点击顶部的「+ 添加账号」或「+ 管理」，进入账号管理。从本机 Steam 登录记录导入，或手动填写 SteamID64 和区服。
+2. **配置 API Key**　点击左下角的「外观与设置」，在「API Key」中保存自己的 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。多个账号可共用一份，也可为单个账号单独设置。申请 Key 需要登录 Steam。
+3. **查看游戏库**　回到「游戏库」，点击右上角「刷新库」。按 `/` 或 `Ctrl+K` 搜索游戏，点击「详情与跨区比价」查看哪些账号拥有它，以及国区、港区、日区和美区的价格。
+4. **检查更新**　点击左下角账号头像，选择「检查更新」。发现新版本后，可打开 GitHub 下载页。
 
 > [!TIP]
-> 不添加账号、不配置 API Key，也可以在「工具」里查看 Steam 新闻、Steam 榜单、Humble 捆绑和饰品挂刀。直接添加 SteamID64 不需要 Key；解析自定义 URL 和部分资料查询需要 Key。
+> 不添加账号、不配置 API Key，也可以在「发现与小工具」查看 Steam 新闻和榜单，或在「愿望单与淘折扣」浏览 Humble 捆绑和饰品挂刀。直接添加 SteamID64 不需要 Key；解析自定义 URL 和部分资料查询需要 Key。
 
 ## 主要功能
 
-右侧的六枚书签对应六个章节：
-
-- **手账**：看最近玩过的游戏和累计时长，查看个人资料、徽章、好友和封禁记录。
-- **展架**：按封面翻找游戏，打开愿望单跨区比价，折扣达到设定值时接收 Windows 桌面通知。
-- **清单**：筛选游戏，补全价格、评测和标签，将结果导出为 JSON、CSV 或 Excel。
-- **统计**：查看时长排行、未玩过的游戏和类型分布，查询单款游戏的成就。
-- **比对**：找出多个账号共有或独有的游戏，对比愿望单、成就、好友和游玩时长，批量检查账号状态。
-- **工具**：浏览 Steam 新闻、榜单和 Humble 游戏捆绑，查询 CDK 价格、饰品挂刀比例和升级所需经验。
+- **游戏库**：用海报或宽图浏览收藏，切到「专业表格」筛选游戏、补全价格和评测，导出 JSON、CSV 或 Excel。
+- **愿望单与淘折扣**：追踪愿望单降价，查看 SteamPy CDK、Humble 捆绑和饰品挂刀。
+- **多号比对中心**：找出多个账号共有或独有的游戏，对比愿望单、成就、好友和游玩时长，批量检查账号状态。
+- **游玩统计与档案**：查看时长排行、最近游玩、成就、个人资料、徽章、封禁记录和好友列表。
+- **发现与小工具**：浏览 Steam 榜单和社区新闻，计算升级所需经验。
 
 <details>
 <summary><strong>游戏查询、价格工具与实验室</strong></summary>
@@ -66,7 +64,7 @@
 <details>
 <summary><strong>账号管理、后台任务与外观</strong></summary>
 
-- **账号管理**：在左页选择账号，在右页添加或编辑账号、导出加密备份或从备份恢复。旧版账号 Key 配置可自动迁移。
+- **账号管理**：添加或编辑账号、导出加密备份或从备份恢复。旧版账号 Key 配置可自动迁移。
 - **任务中心**：在后台补全商店信息、评测和标签，可重试失败项。在「设置 → 本地缓存」可按类型清理价格、评测、标签等缓存。
 - **外观**：切换浅色或深色主题，线性图标随主题变化。可使用本地静态 PNG、JPEG、WebP 图片（最大 16 MB），也可从 Wallhaven 搜索、预览并应用壁纸。
 - **壁纸调节**：调整填充方式、随主题变化的遮罩、面板不透明度和图片模糊。壁纸保存在本机，下次启动时自动启用。
@@ -77,11 +75,9 @@
 
 以下截图使用示例账号和模拟数据。点击图片可查看原图。
 
-| 游戏展架 · 浅色 | 时长排行 · 深色 |
+| 游戏详情与跨区比价 · 浅色 | 宽图游戏库 · 深色 |
 | :---: | :---: |
-| [![游戏展架与封面索引](.github/assets/journal-shelf.png)](.github/assets/journal-shelf.png) | [![游玩统计与时长排行](.github/assets/journal-stats.png)](.github/assets/journal-stats.png) |
-| **游戏库比对 · 浅色** | **工具目录 · 深色** |
-| [![多个账号之间的游戏归属对照](.github/assets/journal-compare.png)](.github/assets/journal-compare.png) | [![工具目录与等级经验计算](.github/assets/journal-tools.png)](.github/assets/journal-tools.png) |
+| [![游戏详情与四区价格](.github/assets/desktop-drawer.png)](.github/assets/desktop-drawer.png) | [![深色主题宽图游戏库](.github/assets/desktop-wide.png)](.github/assets/desktop-wide.png) |
 
 ## 查询与数据
 
