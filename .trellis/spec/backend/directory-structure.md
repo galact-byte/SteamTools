@@ -5,6 +5,8 @@
 - `main.go`：嵌入 `frontend/dist`、配置Wails窗口、绑定App及壁纸资源中间件。新增业务不堆在启动函数。
 - `app.go`：App生命周期、账号操作、外观/壁纸、本机账号导入等前端绑定入口。
 - `extra.go`、`extra_smis.go`、`extra_steampy.go`：同一 `package main` 的扩展绑定；不是独立服务。
+- `extra_update.go`：检查 GitHub 最新发布、比较版本并校验发布链接；由 `DesktopAccountDrawer.vue` 调用，边界见[桌面绑定回归](./quality-guidelines.md#桌面绑定回归)。
+- `frontend/src/App.vue`：持有 `space`、账号和游戏抽屉状态。`frontend/src/components/DesktopShell.vue` 提供微轨导航与搜索，`DesktopLibraryView.vue` 和各 `Desktop*Space.vue` 组织业务视图。排查入口先沿实际挂载链查找，不凭测试文件名推断当前界面。
 - `internal/models/types.go`：跨绑定的数据对象，保持既有JSON字段名。
 - `frontend/wailsjs/go/`、`frontend/wailsjs/runtime/`：Wails生成绑定；Go修改后生成、检查差异，不在这里实现业务。
 
